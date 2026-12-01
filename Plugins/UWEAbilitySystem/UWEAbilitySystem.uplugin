@@ -69,6 +69,18 @@
     {
       "Name": "UWEGameConfiguration",
       "Enabled": true
+    },
+    {
+      "Name": "UWEAnim",
+      "Enabled": true
+    },
+    {
+      "Name": "ModelViewViewModel",
+      "Enabled": true
+    },
+    {
+      "Name": "UWEPhysics",
+      "Enabled": true
     }
   ]
 }

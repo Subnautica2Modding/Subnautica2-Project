@@ -45,6 +45,10 @@
     {
       "Name": "UWEImGui",
       "Enabled": true
+    },
+    {
+      "Name": "UWEAIDirector",
+      "Enabled": true
     }
   ]
 }

@@ -62,6 +62,14 @@
     {
       "Name": "UWEUtilities",
       "Enabled": true
+    },
+    {
+      "Name": "CommonLoadingScreen",
+      "Enabled": true
+    },
+    {
+      "Name": "PCG",
+      "Enabled": true
     }
   ]
 }

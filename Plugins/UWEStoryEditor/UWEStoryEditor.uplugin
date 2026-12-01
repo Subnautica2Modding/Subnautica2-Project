@@ -53,6 +53,14 @@
     {
       "Name": "UWEComputerTextInterface",
       "Enabled": true
+    },
+    {
+      "Name": "UWEStringTableEditor",
+      "Enabled": true
+    },
+    {
+      "Name": "UWEUtilities",
+      "Enabled": true
     }
   ]
 }

@@ -23,7 +23,11 @@
       "Enabled": true
     },
     {
-      "Name": "UWESonar",
+      "Name": "FMODStudio",
+      "Enabled": true
+    },
+    {
+      "Name": "UWESecurity",
       "Enabled": true
     }
   ]

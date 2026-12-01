@@ -35,6 +35,10 @@
       "Enabled": true
     },
     {
+      "Name": "CommonUser",
+      "Enabled": true
+    },
+    {
       "Name": "UWESonarAPI",
       "Enabled": true
     }

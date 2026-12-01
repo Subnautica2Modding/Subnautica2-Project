@@ -29,6 +29,10 @@
     {
       "Name": "UWETickAggregation",
       "Enabled": true
+    },
+    {
+      "Name": "UWEStoryGoals",
+      "Enabled": true
     }
   ]
 }

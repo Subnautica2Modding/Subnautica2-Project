@@ -23,6 +23,14 @@
       "Enabled": true
     },
     {
+      "Name": "CommonLoadingScreen",
+      "Enabled": true
+    },
+    {
+      "Name": "CommonUser",
+      "Enabled": true
+    },
+    {
       "Name": "CommonUI",
       "Enabled": true
     },

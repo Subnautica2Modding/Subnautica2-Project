@@ -33,6 +33,10 @@
     {
       "Name": "UWEUtilities",
       "Enabled": true
+    },
+    {
+      "Name": "UWEProxyWorld",
+      "Enabled": true
     }
   ]
 }

@@ -25,6 +25,10 @@
     {
       "Name": "UWEGameplay",
       "Enabled": true
+    },
+    {
+      "Name": "UWEGameplayTime",
+      "Enabled": true
     }
   ]
 }

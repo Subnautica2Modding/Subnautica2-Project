@@ -33,6 +33,10 @@
     {
       "Name": "UWEActorUID",
       "Enabled": true
+    },
+    {
+      "Name": "UWEProxyWorld",
+      "Enabled": true
     }
   ]
 }

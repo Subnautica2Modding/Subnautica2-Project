@@ -49,6 +49,14 @@
     {
       "Name": "UWEGameModeTypes",
       "Enabled": true
+    },
+    {
+      "Name": "CommonLoadingScreen",
+      "Enabled": true
+    },
+    {
+      "Name": "UWESonarAPI",
+      "Enabled": true
     }
   ]
 }

@@ -45,6 +45,14 @@
     {
       "Name": "UWEGameModeTypes",
       "Enabled": true
+    },
+    {
+      "Name": "UWEUtilities",
+      "Enabled": true
+    },
+    {
+      "Name": "UWEVoiceChat",
+      "Enabled": true
     }
   ]
 }

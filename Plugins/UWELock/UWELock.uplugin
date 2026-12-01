@@ -41,6 +41,10 @@
     {
       "Name": "UWEDialogue",
       "Enabled": true
+    },
+    {
+      "Name": "UWEPlayerReady",
+      "Enabled": true
     }
   ]
 }
