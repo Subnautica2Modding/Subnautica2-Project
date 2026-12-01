@@ -1,0 +1,17 @@
+{
+  "FileVersion": 3,
+  "Version": 0,
+  "VersionName": "1.0",
+  "FriendlyName": "SDFutureExtentions",
+  "Description": "Extensions to Async Futures",
+  "Category": "Other",
+  "CreatedBy": "Splash Damage",
+  "CreatedByURL": "https://www.splashdamage.com/",
+  "DocsURL": "",
+  "MarketplaceURL": "",
+  "SupportURL": "",
+  "CanContainContent": false,
+  "IsBetaVersion": true,
+  "IsExperimentalVersion": false,
+  "Installed": false
+}
