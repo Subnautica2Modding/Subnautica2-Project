@@ -29,7 +29,7 @@ if "%GAME_VERSION%"=="" (
 )
 
 echo Game version detected: %GAME_VERSION%
-set PATTERNSLEUTH_RES_EngineVersion=5.6
+set PATTERNSLEUTH_RES_EngineVersion=5.7
 set "OUTPUT_JMAP_PATH=../Content/DynamicClasses/Subnautica2-%GAME_VERSION%.jmap.gz"
 set "OUTPUT_USMAP_PATH=Subnautica2-%GAME_VERSION%.usmap"
 set "OUTPUT_HEADERS_PATH=Headers.hpp"
@@ -205,8 +205,8 @@ echo.
 
 set "TABLE_DUMPER_PATH=TableGraph/TableGraph.exe"
 echo Running TableGraph.exe for DataTable/DataAsset dumps...
-echo Command: "%TABLE_DUMPER_PATH%" --pak-dir "%PAKS_DIR%" --mappings "%OUTPUT_USMAP_PATH%" --version GAME_UE5_6 --export "%INDEX_PATH%"
-"%TABLE_DUMPER_PATH%" --pak-dir "%PAKS_DIR%" --mappings "%OUTPUT_USMAP_PATH%" --version GAME_UE5_6 --export "%INDEX_PATH%"
+echo Command: "%TABLE_DUMPER_PATH%" --pak-dir "%PAKS_DIR%" --mappings "%OUTPUT_USMAP_PATH%" --version GAME_UE5_7 --export "%INDEX_PATH%"
+"%TABLE_DUMPER_PATH%" --pak-dir "%PAKS_DIR%" --mappings "%OUTPUT_USMAP_PATH%" --version GAME_UE5_7 --export "%INDEX_PATH%"
 if errorlevel 1 (
     echo WARNING: TableGraph.exe failed or returned an error
 ) else (
@@ -221,8 +221,8 @@ echo.
 
 set "COOKED_EXPORT_PATH=CookedExport/CookedExport.exe"
 echo Running CookedExport.exe for asset list snapshot...
-echo Command: "%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" -m "%OUTPUT_USMAP_PATH%" -dra -ipp "Engine/" -ipp "Subnautica2/Content/Maps/Main/L_Main/_Generated_/"  -ro "%ASSET_SNAPSHOT_PATH%"
-"%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" -m "%OUTPUT_USMAP_PATH%" -dra -ipp "Engine/" -ipp "Subnautica2/Content/Maps/Main/L_Main/_Generated_/" -ro "%ASSET_SNAPSHOT_PATH%"
+echo Command: "%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" -m "%OUTPUT_USMAP_PATH%" --version GAME_UE5_7 -dra -ipp "Engine/" -ipp "Subnautica2/Content/Maps/Main/L_Main/_Generated_/"  -ro "%ASSET_SNAPSHOT_PATH%" 
+"%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" -m "%OUTPUT_USMAP_PATH%" --version GAME_UE5_7 -dra -ipp "Engine/" -ipp "Subnautica2/Content/Maps/Main/L_Main/_Generated_/" -ro "%ASSET_SNAPSHOT_PATH%"
 if errorlevel 1 (
     echo WARNING: CookedExport.exe failed or returned an error
 ) else (
@@ -236,8 +236,8 @@ if errorlevel 1 (
 echo.
 
 echo Running CookedExport.exe for asset registry...
-echo Command: "%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" -erb -arbo "%AR_PATH%"
-"%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" -erb -arbo "%AR_PATH%"
+echo Command: "%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" --version GAME_UE5_7 -erb -arbo "%AR_PATH%"
+"%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" --version GAME_UE5_7 -erb -arbo "%AR_PATH%"
 if errorlevel 1 (
     echo WARNING: CookedExport.exe failed or returned an error
 ) else (
@@ -251,8 +251,8 @@ if errorlevel 1 (
 echo.
 
 echo Running CookedExport.exe for Alpakit DLC cook asset registry...
-echo Command: "%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" -erb -arbo "%DLC_AR_PATH%"
-"%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" -erb -arbo "%DLC_AR_PATH%"
+echo Command: "%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" --version GAME_UE5_7 -erb -arbo "%DLC_AR_PATH%"
+"%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" --version GAME_UE5_7 -erb -arbo "%DLC_AR_PATH%"
 if errorlevel 1 (
     echo WARNING: CookedExport.exe failed or returned an error
 ) else (
@@ -266,8 +266,8 @@ if errorlevel 1 (
 echo.
 
 echo Running CookedExport.exe for localisations file...
-echo Command: "%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" -dl "Subnautica2/Content/Localization/Game/en/Game.locres" "%LOCRES_PATH%"
-"%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" -dl "Subnautica2/Content/Localization/Game/en/Game.locres" "%LOCRES_PATH%"
+echo Command: "%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" --version GAME_UE5_7 -dl "Subnautica2/Content/Localization/Game/en/Game.locres" "%LOCRES_PATH%"
+"%COOKED_EXPORT_PATH%" -p "%PAKS_DIR%" --version GAME_UE5_7 -dl "Subnautica2/Content/Localization/Game/en/Game.locres" "%LOCRES_PATH%"
 if errorlevel 1 (
     echo WARNING: CookedExport.exe failed or returned an error
 ) else (
