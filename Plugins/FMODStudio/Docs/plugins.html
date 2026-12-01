@@ -19,6 +19,16 @@
 </ul>
 </li>
 <li><a href="#deploying-fmod-plugins">Deploying FMOD plugins</a></li>
+<li><a href="#fmod-haptics-setup">FMOD Haptics Setup</a><ul>
+<li><a href="#supported-devices">Supported Devices</a></li>
+<li><a href="#dependencies">Dependencies</a></li>
+<li><a href="#enable-fmod-studio-openxr-quest-only">Enable FMOD Studio OpenXR (Quest only)</a><ul>
+<li><a href="#dependencies_1">Dependencies</a></li>
+<li><a href="#apl-configuration">APL Configuration</a></li>
+</ul>
+</li>
+</ul>
+</li>
 </ul>
 </li>
 <li><a href="niagara.html">Niagara Integration</a></li>
@@ -162,16 +172,66 @@
 <p><img alt="Plugins" src="images/callback-handler.png" /></p>
 <p>Alternatively you can specify a callback handler on a per-platform basis in the <a href="settings.html#platform-settings">Platform Settings</a>. If both callback handlers are specified only the platform specific callback handler will be executed.</p>
 <h2 id="deploying-fmod-plugins"><a href="#deploying-fmod-plugins">4.2 Deploying FMOD plugins</a></h2>
-<p>You will need to make sure that both static and dynamic plugins are deployed as well. Unreal deployment doesn't have access to the settings information so you will need to create an extra file that lists the plugins you want to deploy.</p>
-<p>Create a file "plugins.txt" in the platform's binary directory. The text file should contain the plugin names (just the name without file extension).</p>
+<div class="admonition warning">
+<p>The following steps are no longer required after v2.03.13.<br />
+The integration will now use the list of plugins from the FMOD Unreal Settings.</p>
+</div>
+<p>You will need to make sure that both static and dynamic plugins are deployed. Unreal deployment doesn't have access to the settings information so you will need to create an extra file that lists the plugins you want to deploy.</p>
+<p>Create a file "plugins.txt" in the platform's "Binaries" directory. The text file should contain the plugin names (just the name without file extension).</p>
 <p>For example, to deploy fmod_gain.dll on Win64 builds, create a file FMODStudio/Binaries/Win64/plugins.txt with the following contents:</p>
 <div class="highlight language-text"><pre><span></span>fmod_gain
 </pre></div>
 
-<p>Check the <a href="platform-specifics.html">Platform Specifics</a> for information relating to plugins on specific platforms.</p></div>
+<p>Check the <a href="platform-specifics.html">Platform Specifics</a> for information relating to plugins on specific platforms.</p>
+<h2 id="fmod-haptics-setup"><a href="#fmod-haptics-setup">4.3 FMOD Haptics Setup</a></h2>
+<p>The FMOD Haptics plugin can be used to generate haptic vibrations authored in <a href="https://developers.meta.com/horizon/resources/haptics-studio">Meta Haptics</a> Studio.<br />
+In order to enable the plugin, you’ll need to follow the <a href="plugins.html#dynamic-plugins">Dynamic Plugin</a> setup guide. For FMOD Haptics, navigate to Project Settings, select FMOD Studio under the Plugins section, then scroll to Advanced then finally Plugin Files. Click the Plus icon to add an entry and add “fmod_haptics”. You'll need to restart your editor to apply these changes.</p>
+<p><img alt="Loading the FMOD Haptics plugin from the Project settings" src="images/fmod-haptics-load.png" /></p>
+<p>If you have an Xbox or PS5 controller connected to your computer you can audition <a href="https://fmod.com/docs/2.03/studio/glossary.html#event">events</a> containing the <a href="https://fmod.com/docs/2.03/studio/instrument-reference.html#haptics-instrument">Haptics Instrument</a> in-editor. Meta Quest controllers cannot be auditioned in-editor, and require additional configuration for use in a built application. The above setup is sufficient for haptic vibrations on all other supported devices.</p>
+<h3 id="supported-devices"><a href="#supported-devices">4.3.1 Supported Devices</a></h3>
+<ul>
+<li>PS5 DualSense Wireless Controller</li>
+<li>Xbox Wireless Controller</li>
+<li>Meta Quest Touch, Touch Plus and Touch Pro controllers</li>
+</ul>
+<h3 id="dependencies"><a href="#dependencies">4.3.2 Dependencies</a></h3>
+<ul>
+<li>Unreal Engine 5.4 or above</li>
+</ul>
+<h3 id="enable-fmod-studio-openxr-quest-only"><a href="#enable-fmod-studio-openxr-quest-only">4.3.3 Enable FMOD Studio OpenXR (Quest only)</a></h3>
+<h4 id="dependencies_1"><a href="#dependencies_1">Dependencies</a></h4>
+<ul>
+<li>OpenXR Unreal Plugin</li>
+</ul>
+<p>The FMOD Studio OpenXR Integration is disabled by default, and must be enabled for FMOD Haptics to operate on Quest. To enable it, navigate to "Edit &gt; Plugins", and search for "FMOD Studio OpenXR Integration". Tick the plugin to enable it, and restart the Unreal Editor for changes to take effect.</p>
+<p><img alt="FMOD Studio OpenXR Integration" src="images/fmod-studio-openxr-integration.png" /></p>
+<h4 id="apl-configuration"><a href="#apl-configuration">APL Configuration</a></h4>
+<p>A specific <a href="platform-specifics.html#deployment-of-android-plugins">APL file</a> is required for packaging on Meta Quest. Please create a new file in <code>Plugins/FMODStudio/Binaries/Android</code> called "fmod_haptics_APL.xml" with the following contents:</p>
+<div class="highlight language-xml"><pre><span></span><span class="cp">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;</span>
+<span class="c">&lt;!--Plugin additions--&gt;</span>
+<span class="nt">&lt;root</span> <span class="na">xmlns:android=</span><span class="s">&quot;http://schemas.android.com/apk/res/android&quot;</span><span class="nt">&gt;</span>
+    <span class="c">&lt;!-- init section is always evaluated once per architecture --&gt;</span>
+    <span class="nt">&lt;init&gt;</span>
+        <span class="nt">&lt;log</span> <span class="na">text=</span><span class="s">&quot;fmod_haptics APL init&quot;</span><span class="nt">/&gt;</span>
+    <span class="nt">&lt;/init&gt;</span>
 
-<p class="manual-footer">Unreal Integration 2.03.09 (2025-08-05). &copy; 2025 Firelight Technologies Pty Ltd.</p>
+    <span class="c">&lt;!-- optional files or directories to copy to Intermediate/Android/APK --&gt;</span>
+    <span class="nt">&lt;resourceCopies&gt;</span>
+        <span class="nt">&lt;log</span> <span class="na">text=</span><span class="s">&quot;fmod_haptics APL copying files for $S(Architecture)/&quot;</span><span class="nt">/&gt;</span>
+        <span class="nt">&lt;copyFile</span> <span class="na">src=</span><span class="s">&quot;$S(PluginDir)/quest/libfmod_haptics.so&quot;</span>
+                    <span class="na">dst=</span><span class="s">&quot;$S(BuildDir)/libs/$S(Architecture)/libfmod_haptics.so&quot;</span> <span class="nt">/&gt;</span>
+    <span class="nt">&lt;/resourceCopies&gt;</span>
+
+    <span class="c">&lt;!-- optional libraries to load in GameActivity.java before libUE4.so --&gt;</span>
+    <span class="nt">&lt;soLoadLibrary&gt;</span>
+        <span class="nt">&lt;log</span> <span class="na">text=</span><span class="s">&quot;fmod_haptics APL adding loadLibrary references&quot;</span><span class="nt">/&gt;</span>
+        <span class="nt">&lt;loadLibrary</span> <span class="na">name=</span><span class="s">&quot;fmod_haptics&quot;</span> <span class="na">failmsg=</span><span class="s">&quot;fmod_haptics not loaded and required!&quot;</span> <span class="nt">/&gt;</span>
+    <span class="nt">&lt;/soLoadLibrary&gt;</span>
+<span class="nt">&lt;/root&gt;</span>
+</pre></div></div>
+
+<p class="manual-footer">Unreal Integration 2.03.13 (2026-03-31). &copy; 2026 Firelight Technologies Pty Ltd.</p>
+</div>
 </body>
 </html>
 
-</div>

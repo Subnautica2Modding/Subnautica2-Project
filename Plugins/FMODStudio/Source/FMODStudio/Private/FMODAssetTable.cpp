@@ -1,4 +1,4 @@
-// Copyright (c), Firelight Technologies Pty, Ltd. 2012-2025.
+// Copyright (c), Firelight Technologies Pty, Ltd. 2012-2026.
 
 #include "FMODAssetTable.h"
 
@@ -13,7 +13,6 @@
 #include "FMODUtils.h"
 #include "FMODSettings.h"
 #include "FMODFileCallbacks.h"
-#include "FMODStudioPrivatePCH.h"
 #include "fmod_studio.hpp"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
@@ -49,7 +48,7 @@ void FFMODAssetTable::Load()
     FString PackageName = PackagePath + BankLookupName();
     UPackage *Package = CreatePackage(*PackageName);
     Package->FullyLoad();
-    BankLookup = FindObject<UFMODBankLookup>(Package, *BankLookupName(), true);
+    BankLookup = FindObject<UFMODBankLookup>(Package, *BankLookupName(), EFindObjectFlags::ExactClass);
 
     if (BankLookup)
     {
@@ -73,7 +72,7 @@ void FFMODAssetTable::Load()
     PackageName = PackagePath + AssetLookupName();
     Package = CreatePackage(*PackageName);
     Package->FullyLoad();
-    AssetLookup = FindObject<UDataTable>(Package, *AssetLookupName(), true);
+    AssetLookup = FindObject<UDataTable>(Package, *AssetLookupName(), EFindObjectFlags::ExactClass);
 
     if (AssetLookup)
     {

@@ -129,7 +129,7 @@ void FFMODAssetBuilder::BuildAssets(const UFMODSettings& InSettings, const FStri
             bool bAssetLookupCreated = false;
             bool bAssetLookupModified = false;
 
-            UDataTable *AssetLookup = FindObject<UDataTable>(AssetLookupPackage, *AssetLookupName, true);
+            UDataTable *AssetLookup = FindObject<UDataTable>(AssetLookupPackage, *AssetLookupName, EFindObjectFlags::ExactClass);
 
             if (!AssetLookup)
             {
@@ -220,19 +220,14 @@ void FFMODAssetBuilder::BuildBankLookup(const FString &AssetName, const FString 
     bool bCreated = false;
     bool bModified = false;
 
-    BankLookup = FindObject<UFMODBankLookup>(Package, *AssetName, true);
+    BankLookup = FindObject<UFMODBankLookup>(Package, *AssetName, EFindObjectFlags::ExactClass);
 
     if (!BankLookup)
     {
         BankLookup = NewObject<UFMODBankLookup>(Package, *AssetName, RF_Public | RF_Standalone | RF_MarkAsRootSet);
-        bCreated = true;
-    }
-
-    if (!BankLookup->DataTable)
-    {
         BankLookup->DataTable = NewObject<UDataTable>(BankLookup, "DataTable", RF_NoFlags);
         BankLookup->DataTable->RowStruct = FFMODLocalizedBankTable::StaticStruct();
-        bModified = true;
+        bCreated = true;
     }
 
     // Get a list of all bank GUIDs already in the lookup - this will be used to remove stale GUIDs after processing
@@ -587,7 +582,7 @@ UFMODAsset *FFMODAssetBuilder::CreateAsset(const AssetCreateInfo& CreateInfo, TA
         UPackage *ReverbPackage = CreatePackage(*ReverbPackagePath);
         ReverbPackage->FullyLoad();
 
-        UFMODSnapshotReverb *AssetReverb = FindObject<UFMODSnapshotReverb>(ReverbPackage, *SanitizedAssetName, true);
+        UFMODSnapshotReverb *AssetReverb = FindObject<UFMODSnapshotReverb>(ReverbPackage, *SanitizedAssetName, EFindObjectFlags::ExactClass);
         bCreated = false;
         bModified = false;
 
@@ -681,7 +676,7 @@ void FFMODAssetBuilder::DeleteAssets(TArray<UObject*>& AssetsToDelete)
     }
 
     // Use ObjectTools to delete assets - ObjectTools::DeleteObjects handles confirmation, source control, and making read only files writables
-    ObjectTools::DeleteObjects(ObjectsToDelete, !IsRunningCommandlet());
+    ObjectTools::DeleteObjects(ObjectsToDelete, !(IsRunningCommandlet() || GIsRunningUnattendedScript));
 }
 
 #undef LOCTEXT_NAMESPACE
