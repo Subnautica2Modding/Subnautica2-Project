@@ -44,6 +44,7 @@ It is best to install the engine:
 - Closer to the root of the drive (if file paths get too long, things break)
 - On a file path containing no spaces (some issues occur from not quoting paths correctly)
 - Onto an SSD or NVMe
+- On the same drive as you intend to put the project
 
 You also need to install Visual Studio 2022 and select the MSVC `v14.38` toolchain to be able to open the project.
 - [Helpful guide](https://dev.epicgames.com/documentation/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine?application_version=5.6)
@@ -71,13 +72,13 @@ Note: I haven't tested any of the automation (Suzie, SN2 Mod Tools, Alpakit) on 
 
 2. Open `GameInstallDirectory.txt` and paste in the location of your game install files like the example path. This should be the folder containing the `Subnautica2.exe` file.
 
-3. Download FMOD for Unreal from https://www.fmod.com/download (you have to sign up first). The plugin cannot be distributed in the project as the FMOD `.dll` files are copyrighted and require an FMOD account to aquire.
+3. Download FMOD for Unreal 2.03.13 from https://www.fmod.com/download (you have to sign up first). The plugin cannot be distributed in the project as the FMOD `.dll` files are copyrighted and require an FMOD account to aquire.
 
 ![FMOD-Download](Docs/Images/FMOD-Download.png)
 
 4. Run this command in powershell from the project folder to extract FMOD DLLs. Change the path to match the location where you downloaded the file to. **Do not** drop the plugin files from the zip into the project.
 ```ps1
-powershell -ExecutionPolicy Bypass -File setup-fmod.ps1 -FMODPluginZip "C:\Users\yourusername\Downloads\fmodstudio20309ue5.6win64.zip"
+powershell -ExecutionPolicy Bypass -File setup-fmod.ps1 -FMODPluginZip "C:\Users\yourusername\Downloads\fmodstudio20313ue5.7win64.zip"
 ``` 
 
 5. Run this command in powershell from the project folder to copy the FMOD banks to the project. **Rerun this command anytime the game gets an update.**
