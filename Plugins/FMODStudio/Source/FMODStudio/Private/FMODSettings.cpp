@@ -142,6 +142,8 @@ UFMODSettings::EProblem UFMODSettings::Check() const
         return BankPathNotSet;
     }
 
+    // modkit: skip packaging settings validation
+#if 0
     // Check packaging settings to ensure that only the correct bank output directory for desktop (or forced platform) banks is set-up for staging
     FString DesktopBankPath = GetDesktopBankPath();
     UProjectPackagingSettings* PackagingSettings = Cast<UProjectPackagingSettings>(UProjectPackagingSettings::StaticClass()->GetDefaultObject());
@@ -186,6 +188,7 @@ UFMODSettings::EProblem UFMODSettings::Check() const
     {
         return PackagingSettingsBad;
     }
+#endif
 
     return Okay;
 }

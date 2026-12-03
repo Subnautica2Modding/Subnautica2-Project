@@ -10,6 +10,7 @@
 #include "FMODSettings.generated.h"
 
 class Paths;
+class UFMODAudioComponent;
 
 UENUM()
 enum EFMODLogging
@@ -207,7 +208,8 @@ struct FFMODProjectLocale
     {}
 };
 
-UCLASS(config = Engine, defaultconfig)
+// modkit: config = FMOD like the game, which ships its FMOD settings in DefaultFMOD.ini
+UCLASS(config = FMOD, defaultconfig)
 class FMODSTUDIO_API UFMODSettings : public UObject
 {
     GENERATED_UCLASS_BODY()
@@ -453,6 +455,10 @@ public:
     */
     UPROPERTY(config, EditAnywhere, Category = Advanced, meta = (ConfigRestartRequired=true))
     bool bFMODAudioLinkEnabled;
+
+    // modkit: game setting, class of the component AFMODAmbientSound creates (UWEFMODAudioComponent in DefaultFMOD.ini)
+    UPROPERTY(config, EditAnywhere, NoClear, Category = Advanced)
+    TSoftClassPtr<UFMODAudioComponent> AudioComponentClass;
 
     /*
     * Used to specify platform specific settings.
