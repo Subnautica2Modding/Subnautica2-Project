@@ -40,13 +40,19 @@
             Base interface for a cache client
             </summary>
         </member>
-        <member name="M:EpicGames.UBA.ICacheClient.Connect(System.String,System.Int32)">
+        <member name="M:EpicGames.UBA.ICacheClient.Connect(System.String,System.Int32,System.Int32)">
             <summary>
-            Connect to cache client
+            Connect to cache server
             </summary>
             <param name="host">Cache server address</param>
             <param name="port">Cache server port</param>
+            <param name="desiredConnectionCount">Number of tcp connections we want</param>
             <returns>True if successful</returns>
+        </member>
+        <member name="M:EpicGames.UBA.ICacheClient.Disconnect">
+            <summary>
+            Disconnect from cache server
+            </summary>
         </member>
         <member name="M:EpicGames.UBA.ICacheClient.RegisterPathHash(System.String,System.String)">
             <summary>
@@ -55,12 +61,12 @@
             <param name="path">Path that will represent all files under that path</param>
             <param name="hash">String that is unique to the content of data under path</param>
         </member>
-        <member name="M:EpicGames.UBA.ICacheClient.WriteToCache(System.UInt32,EpicGames.UBA.IProcess,System.Byte[],System.UInt32,System.Byte[],System.UInt32)">
+        <member name="M:EpicGames.UBA.ICacheClient.WriteToCache(System.UInt32,System.IntPtr,System.Byte[],System.UInt32,System.Byte[],System.UInt32)">
             <summary>
             Write to cache
             </summary>
             <param name="bucket">Bucket to store cache entry</param>
-            <param name="process">Process</param>
+            <param name="processHandle">Process</param>
             <param name="inputs">Input files</param>
             <param name="inputsSize">Input files size</param>
             <param name="outputs">Output files</param>
@@ -382,6 +388,153 @@
             <param name="userData">Arbitary user data</param>
             <returns>The IProcess</returns>
         </member>
+        <member name="T:EpicGames.UBA.ProcessExecutionType">
+            <summary>
+            Type of execution used for process
+            </summary>
+        </member>
+        <member name="F:EpicGames.UBA.ProcessExecutionType.Native">
+            <summary>
+            Process executed locally without detouring
+            </summary>
+        </member>
+        <member name="F:EpicGames.UBA.ProcessExecutionType.Local">
+            <summary>
+            Process executed locally with detouring enabled
+            </summary>
+        </member>
+        <member name="F:EpicGames.UBA.ProcessExecutionType.Remote">
+            <summary>
+            Process executed on a remote session
+            </summary>
+        </member>
+        <member name="F:EpicGames.UBA.ProcessExecutionType.Cache">
+            <summary>
+            Process was never executed and instead downloaded from cache
+            </summary>
+        </member>
+        <member name="F:EpicGames.UBA.ProcessExecutionType.Skip">
+            <summary>
+            Process was skipped and never executed
+            </summary>
+        </member>
+        <member name="T:EpicGames.UBA.IProcessFinishedInfo">
+            <summary>
+            </summary>
+        </member>
+        <member name="P:EpicGames.UBA.IProcessFinishedInfo.ExecutionType">
+            <summary>
+            Type of execution
+            </summary>
+        </member>
+        <member name="P:EpicGames.UBA.IProcessFinishedInfo.ExitCode">
+            <summary>
+            Process exit code
+            </summary>
+        </member>
+        <member name="P:EpicGames.UBA.IProcessFinishedInfo.LogLines">
+            <summary>
+            Captured output lines
+            </summary>
+        </member>
+        <member name="P:EpicGames.UBA.IProcessFinishedInfo.ExecutingHost">
+            <summary>
+            The remote host that ran the process, if run remotely
+            </summary>
+        </member>
+        <member name="P:EpicGames.UBA.IProcessFinishedInfo.TotalProcessorTime">
+            <summary>
+            Total time spent for the processor
+            </summary>
+        </member>
+        <member name="P:EpicGames.UBA.IProcessFinishedInfo.TotalWallTime">
+            <summary>
+            Total wall time spent
+            </summary>
+        </member>
+        <member name="P:EpicGames.UBA.IProcessFinishedInfo.PeakMemoryUsed">
+            <summary>
+            Peak memory used, requires a job object so will only be non-zero for Windows hosts.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UBA.IProcessFinishedInfo.UserData">
+            <summary>
+            UserData that was provided in EnqueueProcess
+            </summary>
+        </member>
+        <member name="P:EpicGames.UBA.IProcessFinishedInfo.ProcessHandle">
+            <summary>
+            Native uba handle to process.
+            </summary>
+        </member>
+        <member name="T:EpicGames.UBA.ProcessFinishedResponse">
+            <summary>
+            </summary>
+        </member>
+        <member name="F:EpicGames.UBA.ProcessFinishedResponse.None">
+            <summary>
+            None means that nothing should be done
+            </summary>
+        </member>
+        <member name="F:EpicGames.UBA.ProcessFinishedResponse.RerunLocal">
+            <summary>
+            RerunLocal means that we want to re-run the process locally with detouring enabled
+            </summary>
+        </member>
+        <member name="F:EpicGames.UBA.ProcessFinishedResponse.RerunNative">
+            <summary>
+            RerunNative means that we want to re-run the process locally without detouring
+            </summary>
+        </member>
+        <member name="T:EpicGames.UBA.IScheduler">
+            <summary>
+            Base interface for uba config file
+            </summary>
+        </member>
+        <member name="M:EpicGames.UBA.IScheduler.Start">
+            <summary>
+            Start the scheduler. It will start processing enqueued processes straight away
+            </summary>
+        </member>
+        <member name="M:EpicGames.UBA.IScheduler.EnqueueProcess(EpicGames.UBA.ProcessStartInfo,System.Double,System.Boolean,System.Boolean,System.Int32[],System.Byte[],System.UInt32,System.UInt32,System.UInt32,System.UInt64,System.Object)">
+            <summary>
+            Queue process.
+            </summary>
+        </member>
+        <member name="M:EpicGames.UBA.IScheduler.Cancel">
+            <summary>
+            Cancel all active processes and skip queued ones
+            </summary>
+        </member>
+        <member name="P:EpicGames.UBA.IScheduler.IsEmpty">
+            <summary>
+            Returns true if no processes are running or queued
+            </summary>
+        </member>
+        <member name="M:EpicGames.UBA.IScheduler.GetProcessWeightThatCanRunRemotelyNow">
+            <summary>
+            Accumulated weight of all processes that are Queued and can run right now (dependencies are done)
+            </summary>
+        </member>
+        <member name="M:EpicGames.UBA.IScheduler.SetProcessFinishedCallback(System.Func{EpicGames.UBA.IProcessFinishedInfo,EpicGames.UBA.ProcessFinishedResponse})">
+            <summary>
+            Set callback for when process has finished
+            </summary>
+        </member>
+        <member name="M:EpicGames.UBA.IScheduler.SetAllowDisableRemoteExecution">
+            <summary>
+            Allows uba to disable remote execution if running out of processes that can execute remotely
+            </summary>
+        </member>
+        <member name="M:EpicGames.UBA.IScheduler.CreateScheduler(EpicGames.UBA.ISessionServer,System.Collections.Generic.IEnumerable{EpicGames.UBA.ICacheClient},System.Int32,System.Boolean)">
+            <summary>
+            Create a scheduler
+            </summary>
+            <param name="session">Session</param>
+            <param name="cacheClients">List of cache clients</param>
+            <param name="maxLocalProcessors">Max number of local processes scheduler can run in parallel</param>
+            <param name="forceRemote">Force all processes that can to run remote</param>
+        </member>
         <member name="T:EpicGames.UBA.IServer">
             <summary>
             Base interface for a server instance
@@ -585,6 +738,11 @@
             Remote process returned event handler
             </summary>
         </member>
+        <member name="M:EpicGames.UBA.ISessionServer.AddInfo(System.String)">
+            <summary>
+            Add more info about session that show in visualizer
+            </summary>
+        </member>
         <member name="M:EpicGames.UBA.ISessionServer.DisableRemoteExecution">
             <summary>
             Will tell all remote machines that they can disconnect once their active processes are done
@@ -670,16 +828,6 @@
             <param name="processesDone">Processes done in session</param>
             <param name="errorCount">Number of errors in session</param>
         </member>
-        <member name="M:EpicGames.UBA.ISessionServer.UpdateStatus(System.UInt32,System.UInt32,System.String,EpicGames.UBA.LogEntryType,System.String)">
-            <summary>
-            Writes external status to the uba trace stream which can then be visualized by ubavisualizer
-            </summary>
-            <param name="statusRow">Row of status text. Reuse one index to show one line in visualizer</param>
-            <param name="statusColumn">The identation of status name that will be shown in visualizer</param>
-            <param name="statusText">The status text that will be shown in visualizer</param>
-            <param name="statusType">The status type</param>
-            <param name="statusLink">Optional hyperlink that can be used to make text clickable in visualizer</param>
-        </member>
         <member name="M:EpicGames.UBA.ISessionServer.SetCustomCasKeyFromTrackedInputs(System.String,System.String,EpicGames.UBA.IProcess)">
             <summary>
             Set a custom cas key for a process's tracked inputs
@@ -696,6 +844,11 @@
         <member name="M:EpicGames.UBA.ISessionServer.PrintSummary">
             <summary>
             Print summary information to the logger
+            </summary>
+        </member>
+        <member name="M:EpicGames.UBA.ISessionServer.GetTrace">
+            <summary>
+            Get the trace for this session
             </summary>
         </member>
         <member name="M:EpicGames.UBA.ISessionServer.CreateSessionServer(EpicGames.UBA.ISessionServerCreateInfo)">
@@ -767,6 +920,70 @@
             <param name="info">The storage create info</param>
             <returns>The IStorageServer</returns>
         </member>
+        <member name="T:EpicGames.UBA.ITrace">
+            <summary>
+            Trace interface
+            </summary>
+        </member>
+        <member name="M:EpicGames.UBA.ITrace.TaskBegin(System.String,System.String)">
+            <summary>
+            Begin task. Will create a bar in uba visualizer
+            </summary>
+            <param name="description">Description showing on bar in visualizer</param>
+            <param name="details">Details showing when hovering over bar in visualizer</param>
+            <returns>Task id</returns>
+        </member>
+        <member name="M:EpicGames.UBA.ITrace.TaskHint(System.UInt32,System.String)">
+            <summary>
+            Add hint to task.. will show with milliseconds since start or previous hint
+            </summary>
+            <param name="taskId">Task id returned by TaskBegin</param>
+            <param name="hint">Hint text</param>
+        </member>
+        <member name="M:EpicGames.UBA.ITrace.TaskEnd(System.UInt32)">
+            <summary>
+            End task.
+            </summary>
+            <param name="taskId">Task id returned by TaskBegin</param>
+        </member>
+        <member name="M:EpicGames.UBA.ITrace.UpdateStatus(System.UInt32,System.UInt32,System.String,EpicGames.UBA.LogEntryType,System.String)">
+            <summary>
+            Writes external status to the uba trace stream which can then be visualized by ubavisualizer
+            </summary>
+            <param name="statusRow">Row of status text. Reuse one index to show one line in visualizer</param>
+            <param name="statusColumn">The identation of status name that will be shown in visualizer</param>
+            <param name="statusText">The status text that will be shown in visualizer</param>
+            <param name="statusType">The status type</param>
+            <param name="statusLink">Optional hyperlink that can be used to make text clickable in visualizer</param>
+        </member>
+        <member name="M:EpicGames.UBA.ITrace.CloseAndWrite(System.String)">
+            <summary>
+            Writes trace to file. Only works if created with ITrace.Create
+            </summary>
+        </member>
+        <member name="M:EpicGames.UBA.ITrace.Create(System.String)">
+            <summary>
+            Creates a new trace
+            </summary>
+        </member>
+        <member name="T:EpicGames.UBA.TraceTaskScope">
+            <summary>
+            Helper type to track task in scope
+            </summary>
+        </member>
+        <member name="M:EpicGames.UBA.TraceTaskScope.#ctor(EpicGames.UBA.ITrace,System.String,System.String)">
+            <summary>
+            Will create a bar in uba visualizer
+            </summary>
+            <param name="trace">Trace used for this task scope</param>
+            <param name="description">Description showing on bar in visualizer</param>
+            <param name="details">Details showing when hovering over bar in visualizer</param>
+        </member>
+        <member name="M:EpicGames.UBA.TraceTaskScope.Dispose">
+            <summary>
+            End task
+            </summary>
+        </member>
         <member name="T:EpicGames.UBA.ThreadedLogger">
             <summary>
             Threaded logging for use by UBAExecutor
@@ -819,13 +1036,13 @@
             <summary>
             Paths that are not allowed to be transferred over the network for UBA remote agents.
             </summary>
-            <returns>enumerable of disallowed paths</returns>
+            <returns>IEnumerable of disallowed paths</returns>
         </member>
         <member name="P:EpicGames.UBA.Utils.CrossArchitecturePaths">
             <summary>
             Mapping of binary paths for cross architecture host binaries, to allow for using helpers of a different architecture.
             </summary>
-            <returns>dictionary of binary mappings, where the key is the binary for the current host architecture</returns>
+            <returns>IEnumerable of binary mappings, where the key is the binary for the current host architecture</returns>
         </member>
         <member name="P:EpicGames.UBA.Utils.PathHashes">
             <summary>
