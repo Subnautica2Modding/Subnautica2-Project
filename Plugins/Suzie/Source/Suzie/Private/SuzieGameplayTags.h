@@ -16,6 +16,7 @@ class FSuzieGameplayTags
 {
 public:
     static FSuzieGameplayTags& Get();
+    ~FSuzieGameplayTags();
 
     // Collects tag names from every GameplayTagsList instance in the jmap object map (all tag
     // sources, deduplicated across files)
@@ -27,6 +28,11 @@ public:
     // the editor-only injection path that survives tag tree reconstruction.
     void RegisterCollectedTags();
 
+    // Watches the log for tags that cooked content uses but no tag source registered, and appends them to
+    // Config/Tags/SuzieMissingTags.ini so they're registered on the next editor launch
+    void StartMissingTagCollector();
+    void StopMissingTagCollector();
+
 private:
     // Writes the harvested tag list and the full project-registered tag list to
     // {ProjectSaved}/Suzie/*.txt for cross-checking (works even if the editor later fails to load)
@@ -34,4 +40,6 @@ private:
 
     TArray<FName> CollectedTagNames;
     TSet<FName> CollectedTagNameSet;
+
+    TUniquePtr<class FSuzieMissingTagLogListener> MissingTagListener;
 };

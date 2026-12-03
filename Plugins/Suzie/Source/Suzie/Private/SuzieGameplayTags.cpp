@@ -6,11 +6,177 @@
 #include "GameplayTagContainer.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/OutputDevice.h"
+#include "Misc/ScopeLock.h"
+#include "Containers/Ticker.h"
+#include "HAL/FileManager.h"
+
+namespace
+{
+    FString GetMissingTagsIniPath()
+    {
+        return FPaths::ProjectConfigDir() / TEXT("Tags") / TEXT("SuzieMissingTags.ini");
+    }
+
+    // Tag="..." entries of a GameplayTagList ini
+    TArray<FString> ReadTagsFromIni(const FString& Path)
+    {
+        TArray<FString> Tags;
+        TArray<FString> Lines;
+        if (!FFileHelper::LoadFileToStringArray(Lines, *Path))
+        {
+            return Tags;
+        }
+        for (const FString& Line : Lines)
+        {
+            const int32 Start = Line.Find(TEXT("Tag=\""));
+            if (Start == INDEX_NONE) continue;
+            const int32 End = Line.Find(TEXT("\""), ESearchCase::CaseSensitive, ESearchDir::FromStart, Start + 5);
+            if (End != INDEX_NONE)
+            {
+                Tags.Add(Line.Mid(Start + 5, End - Start - 5));
+            }
+        }
+        return Tags;
+    }
+}
+
+// Collects tag names from the "not registered" / "Invalid GameplayTag" warnings and appends them to a tag ini on the game thread
+class FSuzieMissingTagLogListener : public FOutputDevice
+{
+public:
+    FSuzieMissingTagLogListener()
+    {
+        IniPath = GetMissingTagsIniPath();
+        KnownTags.Append(ReadTagsFromIni(IniPath));
+        TickerHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateRaw(this, &FSuzieMissingTagLogListener::Flush), 2.0f);
+    }
+
+    virtual ~FSuzieMissingTagLogListener() override
+    {
+        FTSTicker::GetCoreTicker().RemoveTicker(TickerHandle);
+        Flush(0.0f);
+    }
+
+    virtual bool CanBeUsedOnAnyThread() const override { return true; }
+    virtual bool CanBeUsedOnMultipleThreads() const override { return true; }
+
+    virtual void Serialize(const TCHAR* Message, ELogVerbosity::Type Verbosity, const FName& Category) override
+    {
+        static const FName NAME_LogGameplayTags(TEXT("LogGameplayTags"));
+        if (Category != NAME_LogGameplayTags || !Message)
+        {
+            return;
+        }
+
+        FString TagString;
+        const FStringView View(Message);
+        if (View.Contains(TEXT("is not registered in this project")))
+        {
+            // "[Modkit] FGameplayTagContainer::...: Tag '<tag>' is not registered in this project - ..."
+            const int32 Start = View.Find(TEXT("Tag '"));
+            const int32 End = Start != INDEX_NONE ? View.Find(TEXT("'"), Start + 5) : INDEX_NONE;
+            if (End != INDEX_NONE)
+            {
+                TagString = FString(View.Mid(Start + 5, End - Start - 5));
+            }
+        }
+        else if (const int32 Start = View.Find(TEXT("Invalid GameplayTag ")); Start != INDEX_NONE)
+        {
+            // "Invalid GameplayTag <tag> found in property/object ..."
+            const int32 TagStart = Start + 20;
+            const int32 End = View.Find(TEXT(" found in "), TagStart);
+            if (End != INDEX_NONE)
+            {
+                TagString = FString(View.Mid(TagStart, End - TagStart));
+            }
+        }
+
+        TagString.TrimStartAndEndInline();
+        if (TagString.IsEmpty() || TagString.Contains(TEXT(" ")) || TagString.Contains(TEXT("\"")))
+        {
+            return;
+        }
+
+        FScopeLock Lock(&Mutex);
+        if (!KnownTags.Contains(TagString))
+        {
+            KnownTags.Add(TagString);
+            PendingTags.Add(TagString);
+        }
+    }
+
+private:
+    bool Flush(float)
+    {
+        TArray<FString> TagsToWrite;
+        {
+            FScopeLock Lock(&Mutex);
+            TagsToWrite = MoveTemp(PendingTags);
+            PendingTags.Reset();
+        }
+        if (TagsToWrite.IsEmpty())
+        {
+            return true;
+        }
+
+        FString Text;
+        if (!FPaths::FileExists(IniPath))
+        {
+            Text += TEXT("; Tags used by cooked content that no tag source registered, collected by Suzie from load warnings\r\n");
+            Text += TEXT("[/Script/GameplayTags.GameplayTagsList]\r\n");
+        }
+        for (const FString& Tag : TagsToWrite)
+        {
+            Text += FString::Printf(TEXT("+GameplayTagList=(Tag=\"%s\",DevComment=\"Suzie: missing tag from cooked content\")\r\n"), *Tag);
+        }
+
+        if (FFileHelper::SaveStringToFile(Text, *IniPath, FFileHelper::EEncodingOptions::AutoDetect, &IFileManager::Get(), FILEWRITE_Append))
+        {
+            UE_LOG(LogSuzie, Display, TEXT("Added %d missing gameplay tags to %s (registered on next editor launch): %s"),
+                TagsToWrite.Num(), *IniPath, *FString::Join(TagsToWrite, TEXT(", ")));
+        }
+        else
+        {
+            UE_LOG(LogSuzie, Warning, TEXT("Failed to write missing gameplay tags to %s"), *IniPath);
+        }
+        return true;
+    }
+
+    FString IniPath;
+    FCriticalSection Mutex;
+    TSet<FString> KnownTags;
+    TArray<FString> PendingTags;
+    FTSTicker::FDelegateHandle TickerHandle;
+};
 
 FSuzieGameplayTags& FSuzieGameplayTags::Get()
 {
     static FSuzieGameplayTags Instance;
     return Instance;
+}
+
+FSuzieGameplayTags::~FSuzieGameplayTags() = default;
+
+void FSuzieGameplayTags::StartMissingTagCollector()
+{
+    if (!MissingTagListener && GLog)
+    {
+        MissingTagListener = MakeUnique<FSuzieMissingTagLogListener>();
+        GLog->AddOutputDevice(MissingTagListener.Get());
+    }
+}
+
+void FSuzieGameplayTags::StopMissingTagCollector()
+{
+    if (MissingTagListener)
+    {
+        if (GLog)
+        {
+            GLog->RemoveOutputDevice(MissingTagListener.Get());
+        }
+        MissingTagListener.Reset();
+    }
 }
 
 void FSuzieGameplayTags::CollectFromJmap(const TSharedPtr<FJsonObject>& GlobalObjectMap)
@@ -68,6 +234,23 @@ void FSuzieGameplayTags::CollectFromJmap(const TSharedPtr<FJsonObject>& GlobalOb
 
 void FSuzieGameplayTags::RegisterCollectedTags()
 {
+    // Tags collected from load warnings on earlier launches, registered through the same path as the jmap tags
+    const TArray<FString> MissingTags = ReadTagsFromIni(GetMissingTagsIniPath());
+    for (const FString& TagString : MissingTags)
+    {
+        const FName TagName(*TagString);
+        bool bAlreadyCollected = false;
+        CollectedTagNameSet.Add(TagName, &bAlreadyCollected);
+        if (!bAlreadyCollected)
+        {
+            CollectedTagNames.Add(TagName);
+        }
+    }
+    if (!MissingTags.IsEmpty())
+    {
+        UE_LOG(LogSuzie, Display, TEXT("Collected %d gameplay tags from %s"), MissingTags.Num(), *GetMissingTagsIniPath());
+    }
+
     if (CollectedTagNames.IsEmpty())
     {
         return;
