@@ -17,6 +17,8 @@
 
 #include "NewModDialog.h"
 #include "ModActions.h"
+#include "ActorGuidFixup.h"
+#include "Misc/MessageDialog.h"
 
 class FSN2ModToolsModule : public IModuleInterface
 {
@@ -24,6 +26,8 @@ public:
 	virtual void StartupModule() override
 	{
 		RegisterStyle();
+
+		GuidFixup.Register();
 
 		UToolMenus::RegisterStartupCallback(
 			FSimpleMulticastDelegate::FDelegate::CreateRaw(
@@ -41,6 +45,8 @@ public:
 
 	virtual void ShutdownModule() override
 	{
+		GuidFixup.Unregister();
+
 		UToolMenus::UnregisterOwner(this);
 
 		if (FContentBrowserModule* CB =
@@ -169,6 +175,18 @@ private:
 			})));
 
 		Builder.AddMenuEntry(
+			FText::FromString(TEXT("Fix Actor GUIDs In Current Level")),
+			FText::FromString(TEXT("Give every loaded pickup/resource actor with an empty or duplicate save GUID a new unique one")),
+			FSlateIcon(),
+			FUIAction(FExecuteAction::CreateLambda([]()
+			{
+				UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+				const int32 NumFixed = FActorGuidFixup::FixWorld(World);
+				FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(FString::Printf(
+					TEXT("Assigned new GUIDs to %d actor(s). Save the level to keep them."), NumFixed)));
+			})));
+
+		Builder.AddMenuEntry(
 			FText::FromString(TEXT("Plugin Settings...")),
 			FText::FromString(TEXT("Open SN2 Mod Tools settings (game directory, UAT path)")),
 			FSlateIcon(),
@@ -234,6 +252,7 @@ private:
 
 	FDelegateHandle PathExtenderHandle;
 	TSharedPtr<FSlateStyleSet> StyleSet;
+	FActorGuidFixup GuidFixup;
 };
 
 IMPLEMENT_MODULE(FSN2ModToolsModule, SN2ModTools)
