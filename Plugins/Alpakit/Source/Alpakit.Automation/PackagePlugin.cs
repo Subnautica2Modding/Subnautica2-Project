@@ -209,6 +209,13 @@ namespace Alpakit.Automation
 				CreateDirectory(dest);
 				CopyDirectory_NoExceptions(modsStaged, dest);
 
+				// Game Pass builds look for paks under WinGDK; the Windows paks load there as-is
+				var windowsPaks = Path.Combine(dest, "Content", "Paks", "Windows");
+				if (DirectoryExists(windowsPaks))
+				{
+					CopyDirectory_NoExceptions(windowsPaks, Path.Combine(dest, "Content", "Paks", "WinGDK"));
+				}
+
 				LogInformation("Installed plugin '{0}' to '{1}'", pluginRelToPlugins, dest);
 			}
 		}
