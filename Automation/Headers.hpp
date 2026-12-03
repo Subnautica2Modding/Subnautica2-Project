@@ -36161,8 +36161,8 @@ class UKismetMathLibrary : public UBlueprintFunctionLibrary {
     static float PerlinNoise1D(const float Value);
     static bool PointsAreCoplanar(const TArray<FVector>& Points, float Tolerance);
     static FVector ProjectPointOnToPlane(FVector Point, FVector PlaneBase, FVector PlaneNormal);
-    static FVector ProjectVectorOnToPlane(FVector V, FVector PlaneNormal);
     static FVector ProjectVectorOnToVector(FVector V, FVector Target);
+    static FVector ProjectVectorOntoPlane(FVector V, FVector PlaneNormal);
     static float Quat_AngularDistance(const FQuat& A, const FQuat& B);
     static void Quat_EnforceShortestArcWith(FQuat& A, const FQuat& B);
     static FVector Quat_Euler(const FQuat& Q);
@@ -117942,6 +117942,14 @@ enum class ESN2StartupConsoleCommandExecuteTime {
     ESN2StartupConsoleCommandExecuteTime_MAX = 2,
 };
 
+enum class ESN2TadpoleUnstuckResult {
+    Succeeded = 0,
+    NoTadpole = 1,
+    NoValidLocation = 2,
+    Failed = 3,
+    ESN2TadpoleUnstuckResult_MAX = 4,
+};
+
 enum class ESN2WorldBuilderProjectState {
     WaitingForBioScan = 0,
     BioScanCompleted = 1,
@@ -118142,6 +118150,7 @@ class USN2AbilityTask_StartMove : public UAbilityTask {
 class USN2AbilityTask_UpdateBaseEdit : public UAbilityTask {
     FMulticastInlineDelegate OnBrushChanged;
     USN2ItemBrushActionData* ActionData;
+    TScriptInterface<IUWEBaseEditAction> UsedEditAction;
     EUWEEditActionLegality EditActionLegality;
     TWeakObjectPtr<ASN2BuilderGhost> Ghost;
     ASN2BuilderGhost* ActorPreviewGhost;
@@ -118440,6 +118449,13 @@ class USN2AbilityTask_WaitStickyTargetLost : public UAbilityTask {
 
     void TargetLostDelegate__DelegateSignature();
     static USN2AbilityTask_WaitStickyTargetLost* WaitStickyTargetLost(UGameplayAbility* OwningAbility, USceneComponent* InScanTarget, float InTargetLossAngle, float InMaxRange, FVector HitLocation, bool CheckLOS, float OutOfRangeTimeLimit, float OutOfFOVTimeLimit, float OutOfLOSTimeLimit);
+};
+
+class USN2AbilityTask_WaitUnstuckTadpoleResult : public UAbilityTask {
+    FMulticastInlineDelegate OnCompleted;
+    FMulticastInlineDelegate OnCancelled;
+
+    static USN2AbilityTask_WaitUnstuckTadpoleResult* WaitUnstuckTadpoleResult(UGameplayAbility* OwningAbility);
 };
 
 class USN2AccumulateRadiation : public USN2GameplayEffectExecutionCalculation {
@@ -119595,6 +119611,7 @@ class USN2CheatManager : public USN2BaseCheatManager {
     ASkeletalMeshActor* BuildableMaterialSkelPreviewActor;
 
     void AIDirectorDebugger(FString TagName);
+    void AddBeacon(FString NameAndCoordinates);
     void AddBiomod(FString BiomodName);
     void AddCue(FString TagName);
     void AddCueTarget(FString TagName);
@@ -119679,7 +119696,6 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void EditorCameraCoords(FString Coordinates);
     void EnableWeather(const bool bEnabled);
     void EnsureClient();
-    void Equip(FString TagName);
     void EquipAll();
     void EquipAll_EquipNext();
     void ExecuteCue(FString TagName);
@@ -119768,7 +119784,6 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void SaveGame(int32_t Index);
     void ScanAllForPSO();
     void ScanAll_ScanNext();
-    void SeaFrog();
     void Sensitivity(float Multiplier);
     void SentryEvent(FString Message);
     void ServerTraceSend(FString Channels);
@@ -119809,6 +119824,8 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void StoryGoalDebugger(FString TagName);
     void Surface();
     void SwimSpeed(float NewSpeed);
+    void SwimStop();
+    void SwimTo(FString Target);
     void TestNotifyLocalPlayer(int32_t SeverityLevel);
     void ThirdPerson();
     void Thirst();
@@ -119843,11 +119860,14 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void UnlockStoryGoal(FString TagName);
     void UnpossessAllCreatures();
     void Unstuck();
+    void UnstuckTadpole();
     void VideoToursRunTest(FString Filename);
     void Warp(float X, float Y, float Z);
     void WorldPopRemove(FString ResourceName);
     void WreckTrident();
+    void equip(FString TagName);
     void ffe(bool bAffectsLeftLarge, bool bAffectsLeftSmall, bool bAffectsRightLarge, bool bAffectsRightSmall, float Intensity);
+    void seafrog();
 };
 
 class ASN2CheatStation : public AActor {
@@ -121148,7 +121168,6 @@ class USN2InventoryItemViewModel : public UMVVMViewModelBase {
 
     bool CanItemGoInQuickSlot() const;
     void Drop();
-    void Equip();
     TArray<FText> GetActiveWarnings() const;
     TArray<FConsumableInfo> GetConsumableInfo() const;
     FUWEInventoryItem GetInventoryItem();
@@ -121176,6 +121195,7 @@ class USN2InventoryItemViewModel : public UMVVMViewModelBase {
     void SetTertiaryActionDescription(FText Desc);
     void SetTertiaryActionWithModifierDescription(FText Desc);
     void SetToolbarNumSlots(int32_t NewSize);
+    void equip();
 };
 
 class USN2InventoryScreenViewModel : public UMVVMViewModelBase {
@@ -123003,6 +123023,7 @@ class ASN2ResourceCrusher : public AActor {
     void OnRep_ActiveCrushableData();
     void OnRep_CrushElapsedTime() const;
     void OnRep_ManualPaused();
+    void OnRep_PendingOutputItems();
     void ResetCrusher();
     void TickCrushProgress();
     void ToggleCrushPause();
@@ -124105,6 +124126,9 @@ class USN2SwimBobCameraAnimation : public UUWECameraAnimation {
     float SN2SwimBobMinSpeedFraction;
 };
 
+class USN2SwimToComponent : public UActorComponent {
+};
+
 class USN2SwimTransistionCameraAnimation : public UUWECameraAnimation {
     float SN2SwimZOffset;
     float SN2SmoothRate;
@@ -124267,6 +124291,9 @@ class USN2TadpoleDebugger : public UUWEImGuiComponent {
 };
 
 class USN2TadpoleInventoryRouterComponent : public UUWEInventoryRouterComponent {
+};
+
+struct FSN2TadpoleUnstuckRequest {
 };
 
 class USN2TagChangeNotifier : public UActorComponent {
@@ -124458,6 +124485,9 @@ class USN2UnreadBadgeViewModel : public UMVVMViewModelBase {
     UUWEEventTrackerComponent* EventTracker;
     bool IsUnread;
     int32_t NumUnread;
+};
+
+class USN2UnstuckTadpoleSubsystem : public UUWEServerWorldSubsystem {
 };
 
 struct FSN2UseControllerRotationConfig {
@@ -131178,6 +131208,9 @@ class UUWEAIMovementBaseSettings : public UUWEPrimaryDataAssetBase {
     FVector BuoyancyAcceleration;
     TMap<FGameplayTag, FUWEAIMovementBaseEnvironmentSettings> EnvironmentSettings;
     bool StickToNavigableSpace;
+    bool RecoverFromUnnavigableSpace;
+    float ClampToNavigableRadiusMultiplier;
+    float RecoverFromUnnavigableSpaceDelay;
     FUWEAIMovementBaseSettings_StuckDetection StuckDetection;
 };
 
@@ -132399,6 +132432,7 @@ class UUWEHealthSetComponent : public UUWEAttributeSetComponent {
     void HealedDelegate__DelegateSignature(AActor* SourceActor, AActor* TargetActor);
     bool IsAlive() const;
     void Kill();
+    void KillBypassRevive();
     void OnHealthChangedDelegate__DelegateSignature(AActor* SourceActor, AActor* TargetActor, float OldHealth, float NewHealth);
     void RestoreHealth();
     void RevivedDelegate__DelegateSignature(AActor* SourceActor, AActor* TargetActor);
@@ -134501,26 +134535,7 @@ class UUWEComputerTextInterfaceDialogueData : public UUWEPrimaryDataAssetBase {
     bool ContainsGoldenPathInternal(TSet<UUWEComputerTextInterfaceDialogueData*>& VisitedDialogues);
 };
 
-enum class EUWEConsolePermission {
-    Cheat = 0,
-    Debug = 1,
-    Restricted = 2,
-    EUWEConsolePermission_MAX = 3,
-};
-
 class UUWEConsole : public UConsole {
-};
-
-struct FUWEConsoleCommand {
-    FString Command;
-    EUWEConsolePermission Permission;
-};
-
-class UUWEConsoleModuleSettings : public UObject {
-    bool bLimitToAllowedCommandsInShipping;
-    bool bLimitToAllowedCommandsInEverythingElse;
-    TArray<FUWEConsoleCommand> Commands;
-    TArray<FString> UnregisteredCommands;
 };
 
 struct FCraftingRecipeOutput {
@@ -135137,9 +135152,10 @@ enum class EUWEDynamicItemSpawnRange {
     Short = 0,
     Medium = 1,
     Long = 2,
-    ExtraLong = 3,
-    Leviathan = 4,
-    EUWEDynamicItemSpawnRange_MAX = 5,
+    ExtraLongWPSafe = 3,
+    ExtraLong = 4,
+    Leviathan = 5,
+    EUWEDynamicItemSpawnRange_MAX = 6,
 };
 
 class UUUWEDynamicItemsSettings : public UDeveloperSettings {
@@ -136043,11 +136059,13 @@ class AUWEFloodPoint : public AActor {
     FGameplayTag UnderWaterCue;
     FGameplayTag AboveWaterCue;
     FGameplayTag ActiveCue;
+    bool bDeactivated;
     FUWEFloodRateEffectHandle FloodEffectHandle;
     TScriptInterface<IUWEFloodManager> FloodManager;
 
     void Activate();
     void Deactivate();
+    void OnRep_Deactivated();
     void OnVolumeTypeChanged(EVolumeType VolumeType);
 };
 
@@ -137826,7 +137844,6 @@ class UUWEInventoryComponent : public UActorComponent {
     void OnItemAddedToInventory(const int32_t& InInventoryId, const FUWEInventoryItem& Item);
     void OnItemRemovedFromInventory(const int32_t& InInventoryId, const FUWEInventoryItem& Item);
     void OnRep_MaxItems();
-    bool Pickup(AActor* ActorToPickup, bool bNotify);
     bool PickupAndGetID(AActor* ActorToPickup, FUWEInventoryItemId& OutItemID, bool bNotify);
     bool PickupItem(AActor* ActorToPickup, bool bCanOverflow);
     bool PickupItemAndGetID(AActor* ActorToPickup, FUWEInventoryItemId& OutItemID, bool bCanOverflow);
@@ -137839,6 +137856,7 @@ class UUWEInventoryComponent : public UActorComponent {
     void SetMaxItems(int32_t NewMaxItems);
     bool TryGetItemAtIndex(int32_t Index, FUWEInventoryItem& Item);
     bool UsesAFilter() const;
+    bool pickup(AActor* ActorToPickup, bool bNotify);
 };
 
 struct FUWEInventoryContainer : public FFastArraySerializer {
@@ -142918,6 +142936,7 @@ class UUWESmoketestComp : public UActorComponent {
     void ClientCheckConnectedResponse();
     void ClientCheckServerLogIncludesResponse(bool bSuccess, FString SearchString, bool bExcludes);
     void ClientCheckServerLogMaxOccurrencesResponse(bool bSuccess, int32_t MaxOccurrences, int32_t FoundOccurrences, FString SearchString, const TArray<FString> FoundLines);
+    void ClientConsoleCommand(FString Command);
     void DoServerExit();
     UUWESmoketestSubsystem* GetSubsystem();
     void ServerCheckBuildNumber(int32_t ClientBuildNumber);
