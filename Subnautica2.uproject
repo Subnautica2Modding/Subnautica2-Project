@@ -18,6 +18,10 @@
 	],
 	"Plugins": [
 		{
+			"Name": "PythonScriptPlugin",
+			"Enabled": true
+		},
+		{
 			"Name": "Suzie",
 			"Enabled": true
 		},
@@ -674,6 +678,18 @@
 		{
 			"Name": "Metasound",
 			"Enabled": false
+		},
+		{
+			"Name": "UE_MCP_Bridge",
+			"Enabled": true
+		},
+		{
+			"Name": "Niagara",
+			"Enabled": true
+		},
+		{
+			"Name": "EnhancedInput",
+			"Enabled": true
 		},
 		{
 			"Name": "Meatload",

@@ -1,0 +1,19 @@
+ue-mcp:
+  version: 1
+  disable:
+    - demo
+    - chooser
+    - epic
+    - fab
+    - datasmith
+    - metahuman
+    - dataflow
+    - conversation
+    - source_control
+    - canvas
+  nativeTools:
+    enabled: false
+  contentRoots:
+    - /Game/
+tasks: {}
+flows: {}

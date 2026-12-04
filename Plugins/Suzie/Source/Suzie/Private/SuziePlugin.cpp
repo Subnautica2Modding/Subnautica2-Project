@@ -23,6 +23,7 @@
 #include "UObject/UObjectHash.h"
 #include "UObject/SparseDelegate.h"
 #include "Serialization/AsyncLoadingEvents.h"
+#include "Serialization/ArchiveReplaceObjectRef.h"
 #include "Misc/ScopedSlowTask.h"
 #include "Engine/NetConnection.h"
 #if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 3
@@ -1663,7 +1664,8 @@ FProperty* FSuziePluginModule::BuildProperty(FDynamicClassGenerationContext& Con
     // Access widening: forcefully widen editor-visible properties to blueprint-visible when the type supports it.
     // This ensures as many properties as possible are accessible in blueprints without requiring explicit tagging.
     // CPF_EditConst properties become read-only in blueprints; CPF_Edit properties become read-write.
-    if (IsPropertyTypeBlueprintSupported(NewProperty))
+    // Properties already exposed keep their own access: VisibleAnywhere + BlueprintReadWrite stays writable
+    if (IsPropertyTypeBlueprintSupported(NewProperty) && !NewProperty->HasAnyPropertyFlags(CPF_BlueprintVisible))
     {
         if (NewProperty->HasAnyPropertyFlags(CPF_EditConst))
         {
@@ -1957,6 +1959,43 @@ struct FObjectInitializerAccessStub
     bool bCopyTransientsFromClassDefaults;
 };
 
+// Same as FObjectInitializer::InitProperties for one default subobject and its nested default subobjects.
+// ArchetypeToObject maps everything under the archetype to our counterpart (or null) so no reference is left pointing into the archetype
+static void CopyDefaultSubobjectValuesFromArchetype(UObject* Subobject, UObject* SubobjectArchetype, const TMap<UObject*, UObject*>& ArchetypeToObject)
+{
+    for (FProperty* Property = SubobjectArchetype->GetClass()->PropertyLink; Property; Property = Property->PropertyLinkNext)
+    {
+        if (Property->HasAnyPropertyFlags(CPF_Transient)) continue;
+
+        // Raw value pointers, not the _InContainer accessors, so native setters (e.g. SetWaterMeshOverride) aren't run on the CDO
+        if (const FObjectPropertyBase* ObjectProperty = CastField<FObjectPropertyBase>(Property); ObjectProperty && Property->ArrayDim == 1)
+        {
+            UObject* Value = ObjectProperty->GetObjectPropertyValue(ObjectProperty->ContainerPtrToValuePtr<void>(SubobjectArchetype));
+            if (UObject* const* Counterpart = Value ? ArchetypeToObject.Find(Value) : nullptr)
+            {
+                Value = *Counterpart;
+            }
+            ObjectProperty->SetObjectPropertyValue(ObjectProperty->ContainerPtrToValuePtr<void>(Subobject), Value);
+            continue;
+        }
+        Property->CopyCompleteValue_InContainer(Subobject, SubobjectArchetype);
+    }
+
+    // Containers (e.g. a mover component's MovementModes map) were copied as is; point their references at our objects
+    FArchiveReplaceObjectRef<UObject> ReplaceArchetypeRefs(Subobject, ArchetypeToObject, EArchiveReplaceObjectFlags::IgnoreOuterRef | EArchiveReplaceObjectFlags::IgnoreArchetypeRef);
+
+    TArray<UObject*> NestedSubobjects;
+    GetObjectsWithOuter(Subobject, NestedSubobjects, false);
+    for (UObject* NestedSubobject : NestedSubobjects)
+    {
+        UObject* NestedArchetype = NestedSubobject->HasAnyFlags(RF_DefaultSubObject) ? SubobjectArchetype->GetDefaultSubobjectByName(NestedSubobject->GetFName()) : nullptr;
+        if (NestedArchetype && NestedSubobject->IsA(NestedArchetype->GetClass()))
+        {
+            CopyDefaultSubobjectValuesFromArchetype(NestedSubobject, NestedArchetype, ArchetypeToObject);
+        }
+    }
+}
+
 void FSuziePluginModule::PolymorphicClassConstructorInvocationHelper(const FObjectInitializer& ObjectInitializer)
 {
     const UClass* NativeParentClass = GetNativeParentClassForDynamicClass(ObjectInitializer.GetClass());
@@ -2035,6 +2074,25 @@ void FSuziePluginModule::PolymorphicClassConstructorInvocationHelper(const FObje
     if (Object->HasAnyFlags(RF_ClassDefaultObject) && Archetype && Archetype->HasAnyFlags(RF_ClassDefaultObject)
         && DynamicClassConstructionData.Contains(Archetype->GetClass()))
     {
+        // Map every object under the archetype (sibling components, nested movement modes, ...) to ours at the same path, or null
+        TArray<UObject*> ArchetypeObjects;
+        GetObjectsWithOuter(Archetype, ArchetypeObjects, true);
+        TMap<UObject*, UObject*> ArchetypeToObject;
+        for (UObject* ArchetypeObject : ArchetypeObjects)
+        {
+            TArray<FName, TInlineAllocator<4>> RelativePath;
+            for (const UObject* Current = ArchetypeObject; Current && Current != Archetype; Current = Current->GetOuter())
+            {
+                RelativePath.Insert(Current->GetFName(), 0);
+            }
+            UObject* Counterpart = Object;
+            for (int32 i = 0; Counterpart && i < RelativePath.Num(); i++)
+            {
+                Counterpart = StaticFindObjectFast(UObject::StaticClass(), Counterpart, RelativePath[i]);
+            }
+            ArchetypeToObject.Add(ArchetypeObject, Counterpart);
+        }
+
         // Snapshot first: the hash can't be modified while iterating it
         TArray<UObject*> Subobjects;
         GetObjectsWithOuter(Object, Subobjects, false);
@@ -2042,28 +2100,10 @@ void FSuziePluginModule::PolymorphicClassConstructorInvocationHelper(const FObje
         {
             if (!Subobject->HasAnyFlags(RF_DefaultSubObject)) continue;
 
-            const UObject* SubobjectArchetype = Archetype->GetDefaultSubobjectByName(Subobject->GetFName());
+            UObject* SubobjectArchetype = Archetype->GetDefaultSubobjectByName(Subobject->GetFName());
             if (!SubobjectArchetype || !Subobject->IsA(SubobjectArchetype->GetClass())) continue;
 
-            // Same as FObjectInitializer::InitProperties, skipping instanced references that would point at the archetype's subobjects
-            for (FProperty* Property = SubobjectArchetype->GetClass()->PropertyLink; Property; Property = Property->PropertyLinkNext)
-            {
-                if (Property->HasAnyPropertyFlags(CPF_Transient | CPF_InstancedReference | CPF_ContainsInstancedReference)) continue;
-
-                // Remap references to sibling subobjects of the archetype (e.g. AttachParent) to our own subobjects.
-                // Raw value pointers, not the _InContainer accessors, so native setters (e.g. SetWaterMeshOverride) aren't run on the CDO
-                if (const FObjectPropertyBase* ObjectProperty = CastField<FObjectPropertyBase>(Property); ObjectProperty && Property->ArrayDim == 1)
-                {
-                    UObject* Value = ObjectProperty->GetObjectPropertyValue(ObjectProperty->ContainerPtrToValuePtr<void>(SubobjectArchetype));
-                    if (Value && Value->GetOuter() == Archetype)
-                    {
-                        Value = Object->GetDefaultSubobjectByName(Value->GetFName());
-                    }
-                    ObjectProperty->SetObjectPropertyValue(ObjectProperty->ContainerPtrToValuePtr<void>(Subobject), Value);
-                    continue;
-                }
-                Property->CopyCompleteValue_InContainer(Subobject, SubobjectArchetype);
-            }
+            CopyDefaultSubobjectValuesFromArchetype(Subobject, SubobjectArchetype, ArchetypeToObject);
         }
     }
 }
@@ -2090,6 +2130,23 @@ void FSuziePluginModule::ExecutePolymorphicClassConstructorFrameForDynamicClass(
                 true, EnumHasAnyFlags(SubobjectConstructionData.ObjectFlags, RF_Transient));
         }
     }
+
+    // Create missing nested default subobjects (e.g. a mover component's movement modes made by the owning actor's native constructor).
+    // Entries are in parent-first order, so each one's outer has already been created
+    for (const FNestedDefaultSubobjectOverrideData& NestedSubobjectData : ClassConstructionData->DefaultSubobjectOverrides)
+    {
+        UObject* Outer = ObjectInitializer.GetObj();
+        for (int32 i = 0; Outer && i < NestedSubobjectData.SubobjectPath.Num() - 1; i++)
+        {
+            Outer = StaticFindObjectFast(UObject::StaticClass(), Outer, NestedSubobjectData.SubobjectPath[i]);
+        }
+        const FName ObjectName = NestedSubobjectData.SubobjectPath.Last();
+        if (Outer && StaticFindObjectFast(UObject::StaticClass(), Outer, ObjectName) == nullptr)
+        {
+            ObjectInitializer.CreateDefaultSubobject(Outer, ObjectName, UObject::StaticClass(), NestedSubobjectData.OverridenClass,
+                true, EnumHasAnyFlags(NestedSubobjectData.ObjectFlags, RF_Transient));
+        }
+    }
 }
 
 void FSuziePluginModule::CollectNestedDefaultSubobjectTypeOverrides(FDynamicClassGenerationContext& Context, TArray<FName> SubobjectNameStack, const FString& SubobjectPath, TArray<FNestedDefaultSubobjectOverrideData>& OutSubobjectOverrideData)
@@ -2113,7 +2170,7 @@ void FSuziePluginModule::CollectNestedDefaultSubobjectTypeOverrides(FDynamicClas
     SubobjectNameStack.Add(ObjectConstructionData.ObjectName);
     if (SubobjectNameStack.Num() > 1)
     {
-        OutSubobjectOverrideData.Add({SubobjectNameStack, ObjectConstructionData.ObjectClass});
+        OutSubobjectOverrideData.Add({SubobjectNameStack, ObjectConstructionData.ObjectClass, ObjectConstructionData.ObjectFlags});
     }
 
     // Iterate over children and collect nested default subobject overrides for them

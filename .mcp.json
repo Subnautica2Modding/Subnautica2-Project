@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "ue-mcp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "--min-release-age=0",
+        "ue-mcp@1.4.15",
+        "./Subnautica2.uproject"
+      ]
+    }
+  }
+}

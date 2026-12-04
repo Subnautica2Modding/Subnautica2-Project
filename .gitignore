@@ -70,3 +70,6 @@ Plugins/FMODStudio/Binaries/Win64/fmod*.lib
 Plugins/FMODStudio/Binaries/Win64/resonanceaudio.dll
 Plugins/FMODStudio/Binaries/Android/
 Plugins/Developer/*
+
+ue-mcp.local.yml
+.claude/settings.local.json

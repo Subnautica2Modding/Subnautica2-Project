@@ -2391,6 +2391,7 @@ GameplayMessage.Test
 GameState
 Gamestate.DeepStartIntro
 Gamestate.IsHarpActive
+Gamestate.LifepodAscending
 Gases
 Gases.OxygenBubble
 idle

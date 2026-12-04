@@ -120,11 +120,15 @@ Once the project is open and you can see all the content, there are some additio
 - When opening levels, you can search for `BP_Ocean` in the details panel and click the eye icon to hide it, so everything is not blurry
 - To simulate the day/night cycle in the level without entering PIE (Play In Editor), click the `Time Of Day` button above the viewport and click `Open Root Sequence`. Then click play to start the cycle sequence. You can use the scrubber to instantly get to the time of day you want
 - When opening blueprints and widgets, you will just see a properties view. To see more info about the asset:
-    - Right click on blueprints and click "Make Uncooked Bluepriny Copy", this then allows you to see the component tree, variables, functions and event stubs
+    - Right click on blueprints and click "Make Uncooked Bluepriny Copy", this then allows you to see the component tree, variables, functions and events
     - Right click on widgets and click "Make Uncooked Widget Copy", this makes a copy of the cooked widget into an uncooked one with the full widget tree and animations
     - Right click on animation blueprints and click "Make Uncooked Animation Blueprint Copy", this does the same as blueprints and widgets
+    - Right click on animation sequence and click "Make Uncooked Animation Copy" to make editable copy of an animation
+    - Right click on skeletal mesh and click "Make Uncooked Skeletal Mesh Copy" to make editable copy of a skeletal mesh
     - Right click on FMOD events and click "Play" or "Stop" to play or stop the audio
 - You can directly ctrl+c ctrl+v cooked data assets (and other simple asset types) into your mods. This is especially useful for making new items (see the section below on adding custom items for more info) by copying off of game data assets.
+- If you open `L_Main`, open the World Partition viewer and select a small (emphasis on small) box to load in the region of objects there. SMALL! SMALL! If you select a large area, it will consume an extreme amount of RAM and take a long time to load!
+- To enable/disable certain dev blockouts or "layers" of the main world, go to `Window` > `Data Layers`, then check/check layers as you see fit.
 
 </details>
 
@@ -363,14 +367,18 @@ https://buckminsterfullerene02.github.io/dev-guide/ModSupport/ModKits/DeveloperM
 
 ## Credits to:
 
-- anonymous crazy gigachad for reversing and implementing the game's engine shader changes, allowing for custom materials to work without crashing the game
+- wondy for reversing and implementing the game's engine shader changes, allowing for custom materials to work without crashing the game
 - axolotl/bmartin for developing the initial version of SN2 Mod Tools plugin and setting up the FMODStudio plugin
 - paboyafx for figuring out the final fix required to get custom items working
+- pierrekin for engine patches for native Linux support for this project and cross compiling shaders to windows
+- personareason for reporting issues with the modkit project 
 - Archengius & truman for making the goated jmap and Suzie tools
 - Archengius, truman, Narknon, LongerWarrior & Ryn for advice & insight on some issues
 - Narknon for providing a starting set of engine patches from his work on the DBSZ cooked editor modkit
 
-*This project is not endorsed by, directly affiliated with, maintained, authorized, or sponsored by Unknown Worlds Entertainment or KRAFTON. All product and company names are the registered trademarks of their original owners. The use of any trade name or trademark is for identification and reference purposes only and does not imply any association with the trademark holder of their product brand. No information, resources or advice has been provided by Unknown Worlds Entertainment or KRAFTON in the making of this project.*
+*This project is not endorsed by, directly affiliated with, maintained, authorized, or sponsored by Unknown Worlds Entertainment or KRAFTON. All product and company names are the registered trademarks of their original owners. The use of any trade name or trademark is for identification and reference purposes only and does not imply any association with the trademark holder of their product brand.*
+
+*No information, resources or advice has been provided by Unknown Worlds Entertainment or KRAFTON in the making of this project.*
 
 ### Please return the favour!
 

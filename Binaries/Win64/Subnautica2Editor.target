@@ -20,7 +20,7 @@
 		"IsLicenseeVersion": 0,
 		"IsPromotedBuild": 0,
 		"BranchName": "UE5",
-		"BuildId": "3c9fa35b-79d6-4390-9383-8ae56a42b6f7"
+		"BuildId": "ba76d13d-02c8-478d-8d36-78b8655d17c9"
 	},
 	"BuildProducts": [
 		{
@@ -77,6 +77,18 @@
 		},
 		{
 			"Path": "$(ProjectDir)/Plugins/FMODStudio/Binaries/Win64/UnrealEditor.modules",
+			"Type": "RequiredResource"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/Meatload/Binaries/Win64/UnrealEditor-Meatload.dll",
+			"Type": "DynamicLibrary"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/Meatload/Binaries/Win64/UnrealEditor-Meatload.pdb",
+			"Type": "SymbolFile"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/Meatload/Binaries/Win64/UnrealEditor.modules",
 			"Type": "RequiredResource"
 		},
 		{
@@ -165,6 +177,42 @@
 		},
 		{
 			"Path": "$(ProjectDir)/Plugins/Suzie/Binaries/Win64/UnrealEditor.modules",
+			"Type": "RequiredResource"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UE_MCP_Bridge/Binaries/Win64/UnrealEditor-UE_MCP_Bridge.dll",
+			"Type": "DynamicLibrary"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UE_MCP_Bridge/Binaries/Win64/UnrealEditor-UE_MCP_Bridge.pdb",
+			"Type": "SymbolFile"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UE_MCP_Bridge/Binaries/Win64/UnrealEditor-UE_MCP_BridgeMVVM.dll",
+			"Type": "DynamicLibrary"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UE_MCP_Bridge/Binaries/Win64/UnrealEditor-UE_MCP_BridgeMVVM.pdb",
+			"Type": "SymbolFile"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UE_MCP_Bridge/Binaries/Win64/UnrealEditor-UE_MCP_BridgeRuntime.dll",
+			"Type": "DynamicLibrary"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UE_MCP_Bridge/Binaries/Win64/UnrealEditor-UE_MCP_BridgeRuntime.pdb",
+			"Type": "SymbolFile"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UE_MCP_Bridge/Binaries/Win64/UnrealEditor-UE_MCP_BridgeStatus.dll",
+			"Type": "DynamicLibrary"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UE_MCP_Bridge/Binaries/Win64/UnrealEditor-UE_MCP_BridgeStatus.pdb",
+			"Type": "SymbolFile"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UE_MCP_Bridge/Binaries/Win64/UnrealEditor.modules",
 			"Type": "RequiredResource"
 		},
 		{
@@ -9246,6 +9294,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/Meatload/Meatload.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/Plugins/Mercuna/MercunaMover/MercunaMover.uplugin",
 			"Type": "UFS"
 		},
@@ -9283,6 +9335,10 @@
 		},
 		{
 			"Path": "$(ProjectDir)/Plugins/TestPluginMod/TestPluginMod.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UE_MCP_Bridge/UE_MCP_Bridge.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -35186,6 +35242,7 @@
 		"MacGraphicsSwitching",
 		"MassInsights",
 		"MaterialAnalyzer",
+		"Meatload",
 		"MediaCompositing",
 		"MediaPlate",
 		"MediaPlayerEditor",
@@ -35295,6 +35352,7 @@
 		"TraceSourceFilters",
 		"TraceUtilities",
 		"TweeningUtils",
+		"UE_MCP_Bridge",
 		"UMGWidgetPreview",
 		"UObjectPlugin",
 		"UVEditor",

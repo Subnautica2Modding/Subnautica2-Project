@@ -32,6 +32,7 @@ struct FNestedDefaultSubobjectOverrideData
 {
     TArray<FName> SubobjectPath;
     UClass* OverridenClass{};
+    EObjectFlags ObjectFlags{};
 };
 
 struct FDynamicClassConstructionData
