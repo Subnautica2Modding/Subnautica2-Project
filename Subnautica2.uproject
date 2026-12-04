@@ -674,6 +674,10 @@
 		{
 			"Name": "Metasound",
 			"Enabled": false
+		},
+		{
+			"Name": "Meatload",
+			"Enabled": true
 		}
 	]
 }

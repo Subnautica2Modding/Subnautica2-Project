@@ -1,0 +1,25 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "Meatload",
+	"Description": "Rebuilds editable blueprints, widgets and anim blueprints from cooked classes, including graphs rebuilt from bytecode, and measures how accurate a rebuild is.",
+	"Category": "Blueprints",
+	"CreatedBy": "Subnautica 2 Modding",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"EnabledByDefault": true,
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "Meatload",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
+		}
+	]
+}
