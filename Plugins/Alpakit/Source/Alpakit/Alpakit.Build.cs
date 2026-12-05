@@ -25,6 +25,7 @@ public class Alpakit : ModuleRules
 			"PropertyEditor",
 			"Settings",
 			"UATHelper",
+			"AssetRegistry",
 		});
 	}
 }

@@ -2392,6 +2392,7 @@ GameState
 Gamestate.DeepStartIntro
 Gamestate.IsHarpActive
 Gamestate.LifepodAscending
+Gamestate.SavingBlocked
 Gases
 Gases.OxygenBubble
 idle

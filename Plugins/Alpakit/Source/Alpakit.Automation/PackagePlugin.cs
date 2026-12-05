@@ -41,6 +41,35 @@ namespace Alpakit.Automation
 			throw new AutomationException("GameInstallDirectory.txt at '{0}' contains no path", path);
 		}
 
+		// Same candidate set as the Alpakit window: content plugins not referenced by the .uproject, minus game plugins
+		private static List<string> GetOtherModPluginNames(FileReference projectFile, string pluginName)
+		{
+			var gamePluginNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			var projectDescriptor = ProjectDescriptor.FromFile(projectFile);
+			if (projectDescriptor.Plugins != null)
+			{
+				foreach (var pluginRef in projectDescriptor.Plugins)
+				{
+					gamePluginNames.Add(pluginRef.Name);
+				}
+			}
+
+			var result = new List<string>();
+			foreach (var plugin in Plugins.ReadProjectPlugins(projectFile.Directory))
+			{
+				if (!plugin.Descriptor.bCanContainContent
+					|| plugin.Name.Equals(pluginName, StringComparison.OrdinalIgnoreCase)
+					|| gamePluginNames.Contains(plugin.Name)
+					|| plugin.Name.StartsWith("UWE")
+					|| plugin.Name.StartsWith("Mercuna"))
+				{
+					continue;
+				}
+				result.Add(plugin.Name);
+			}
+			return result;
+		}
+
 		private static ProjectParams GetParams(BuildCommand cmd, FileReference projectFile, string pluginName)
 		{
 			var basedOnReleaseVersion = cmd.ParseOptionalStringParam("BasedOnReleaseVersion") ?? BaseReleaseVersion;
@@ -48,6 +77,12 @@ namespace Alpakit.Automation
 			var additionalCookerOptions =
 				"-CookAgainstFixedBase -AllowUncookedAssetReferences " +
 				"-ini:Engine:[/Script/EngineSettings.GameMapsSettings]:GameDefaultMap=/Engine/Maps/Entry";
+
+			// Other mods (incl. SN2ModLib) ship in their own paks; never pack copies of their assets into this one
+			foreach (var otherMod in GetOtherModPluginNames(projectFile, pluginName))
+			{
+				additionalCookerOptions += " -NEVERCOOKDIR=/" + otherMod;
+			}
 
 			var projectParameters = new ProjectParams(
 				projectFile,
