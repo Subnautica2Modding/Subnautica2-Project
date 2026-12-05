@@ -542,8 +542,7 @@ void FBlueprintHandlers::RegisterHandlers(FMCPHandlerRegistry& Registry)
 	Registry.RegisterHandler(TEXT("auto_layout_graph"), &AutoLayoutGraph, {
 		SpecAssetPath,
 		SpecGraphName,
-		MCPParam::Optional(TEXT("columnGap"), EType::Integer, TEXT("Horizontal spacing between columns (default 360)")),
-		MCPParam::Optional(TEXT("rowGap"), EType::Integer, TEXT("Vertical spacing between rows (default 200)")),
+		MCPParam::Optional(TEXT("addRerouteKnots"), EType::Boolean, TEXT("Add reroute knots so long exec wires run along rows instead of across them (default true)")),
 		MCPParam::Optional(TEXT("previousPositionsLimit"), EType::Integer, TEXT("Capture each node's pre-layout coordinates only when the graph has at most this many nodes (default 200)")),
 		MCPParam::Optional(TEXT("capturePreviousPositions"), EType::Boolean, TEXT("Capture previousPositions regardless of previousPositionsLimit (default false)")),
 	});

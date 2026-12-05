@@ -35,6 +35,9 @@
 #include "K2Node_AddComponent.h"
 #include "K2Node_Timeline.h"
 #include "BlueprintHandlers_TimelineSnapshot.h"
+#include "BlueprintGraphLayout.h"
+#include "EdGraphNode_Comment.h"
+#include "ScopedTransaction.h"
 // K2Node_AddComponent.h only forward-declares UActorComponent, and the delete
 // path below names one to report which template it left registered.
 #include "Components/ActorComponent.h"
@@ -3357,17 +3360,14 @@ TSharedPtr<FJsonValue> FBlueprintHandlers::SetNodePosition(const TSharedPtr<FJso
 	return MCPResult(Result);
 }
 
-// #277 - auto_layout_graph: simple topological layered layout. Each node is
-// placed in a column derived from longest predecessor path; rows are stacked
-// with a fixed gap. Not Sugiyama-perfect but eliminates the (0,0) stack that
-// programmatic add_node leaves behind.
+// #277 - auto_layout_graph: layered layout ported from the Meatload plugin (BlueprintGraphLayout.cpp).
+// Exec flow runs left to right, branches stack as rows, pure inputs sit beside the pin they feed.
 TSharedPtr<FJsonValue> FBlueprintHandlers::AutoLayoutGraph(const TSharedPtr<FJsonObject>& Params)
 {
 	FString AssetPath;
 	if (auto Err = RequireString(Params, TEXT("assetPath"), AssetPath)) return Err;
 	const FString GraphName = OptionalString(Params, TEXT("graphName"), TEXT("EventGraph"));
-	int32 ColumnGap = OptionalInt(Params, TEXT("columnGap"), 360);
-	int32 RowGap = OptionalInt(Params, TEXT("rowGap"), 200);
+	const bool bAddKnots = OptionalBool(Params, TEXT("addRerouteKnots"), true);
 	// Read before the load can fail (#1057); used by the capture step below.
 	const int32 PositionsLimit = FMath::Max(0, OptionalInt(Params, TEXT("previousPositionsLimit"), 200));
 	const bool bForcePositions = OptionalBool(Params, TEXT("capturePreviousPositions"), false);
@@ -3377,144 +3377,100 @@ TSharedPtr<FJsonValue> FBlueprintHandlers::AutoLayoutGraph(const TSharedPtr<FJso
 	UEdGraph* Graph = FindGraph(Blueprint, GraphName);
 	if (!Graph) return MCPError(FString::Printf(TEXT("Graph not found: %s"), *GraphName));
 
-	// Compute a column index per node: longest predecessor chain through exec
-	// pins (or any input pin if exec is absent).
-	TMap<UEdGraphNode*, int32> Column;
-	TArray<UEdGraphNode*> Order = Graph->Nodes;
-
-	auto GetIncoming = [](UEdGraphNode* Node) -> TArray<UEdGraphNode*>
+	// Comments are not moved by the layout
+	TArray<UEdGraphNode*> Order = Graph->Nodes.FilterByPredicate([](const UEdGraphNode* Node) { return Node && !Node->IsA<UEdGraphNode_Comment>(); });
+	TArray<FIntPoint> Before;
+	for (const UEdGraphNode* Node : Order)
 	{
-		TArray<UEdGraphNode*> Result;
-		for (UEdGraphPin* P : Node->Pins)
-		{
-			if (!P || P->Direction != EGPD_Input) continue;
-			for (UEdGraphPin* Linked : P->LinkedTo)
-			{
-				if (Linked && Linked->GetOwningNode()) Result.AddUnique(Linked->GetOwningNode());
-			}
-		}
-		return Result;
-	};
-
-	// Iterate to fixed point - simple but adequate for the typical 5-50 node
-	// graphs the bridge produces.
-	for (int32 Iter = 0; Iter < Order.Num() + 1; Iter++)
-	{
-		bool bChanged = false;
-		for (UEdGraphNode* Node : Order)
-		{
-			int32 Col = 0;
-			for (UEdGraphNode* Inc : GetIncoming(Node))
-			{
-				if (int32* InCol = Column.Find(Inc)) Col = FMath::Max(Col, *InCol + 1);
-			}
-			int32* Existing = Column.Find(Node);
-			if (!Existing || *Existing != Col)
-			{
-				Column.Add(Node, Col);
-				bChanged = true;
-			}
-		}
-		if (!bChanged) break;
+		Before.Emplace(Node->NodePosX, Node->NodePosY);
 	}
 
-	// Bucket nodes per column, then assign rows in stable order.
-	TMap<int32, TArray<UEdGraphNode*>> Buckets;
-	for (UEdGraphNode* Node : Order)
-	{
-		int32 Col = Column.FindRef(Node);
-		Buckets.FindOrAdd(Col).Add(Node);
-	}
-
-	// Where every node sat before the layout ran. There is no bulk position
-	// writer to hand this back to, so it is reported instead of thrown away:
-	// it is what a caller needs to walk set_node_position back node by node.
-	//
-	// It is capped, and off by default above the cap. An EventGraph can hold
-	// hundreds of nodes and this is a rollback aid, not a graph dump: emitting
-	// one object per node unconditionally would put an unbounded array in every
-	// response. `capturePreviousPositions` forces it on, `previousPositionsLimit`
-	// raises the cap, and the result always says which of the two happened.
+	// Previous coordinates are capped, and off by default above the cap: this is a rollback aid, not a graph dump
 	const int32 NodeCount = Order.Num();
 	const bool bCapturePositions = bForcePositions || NodeCount <= PositionsLimit;
 
-	int32 Repositioned = 0;
-	int32 Moved = 0;
-	TArray<TSharedPtr<FJsonValue>> PreviousPositions;
-	for (auto& Pair : Buckets)
+	UPackage* Package = Blueprint->GetPackage();
+	const bool bWasDirty = Package && Package->IsDirty();
+	FScopedTransaction Transaction(NSLOCTEXT("UE_MCP_Bridge", "AutoLayoutGraph", "Auto Layout Graph"));
+	Graph->Modify();
+	for (UEdGraphNode* Node : Order)
 	{
-		int32 Col = Pair.Key;
-		int32 Row = 0;
-		for (UEdGraphNode* Node : Pair.Value)
+		Node->Modify();
+	}
+	const TArray<UEdGraphNode*> Knots = MCPGraphLayout::LayoutGraph(Graph, bAddKnots);
+
+	int32 Moved = 0;
+	TSet<int32> ColumnsX;
+	TArray<TSharedPtr<FJsonValue>> PreviousPositions;
+	for (int32 Index = 0; Index < Order.Num(); ++Index)
+	{
+		const UEdGraphNode* Node = Order[Index];
+		ColumnsX.Add(Node->NodePosX);
+		if (Node->NodePosX != Before[Index].X || Node->NodePosY != Before[Index].Y)
 		{
-			const int32 PrevPosX = Node->NodePosX;
-			const int32 PrevPosY = Node->NodePosY;
-			const int32 NewPosX = Col * ColumnGap;
-			const int32 NewPosY = Row * RowGap;
-
-			if (bCapturePositions)
-			{
-				TSharedPtr<FJsonObject> Was = MakeShared<FJsonObject>();
-				Was->SetStringField(TEXT("nodeId"), Node->NodeGuid.ToString());
-				Was->SetNumberField(TEXT("posX"), PrevPosX);
-				Was->SetNumberField(TEXT("posY"), PrevPosY);
-				PreviousPositions.Add(MakeShared<FJsonValueObject>(Was));
-			}
-
-			// Only a node that actually moves is marked modified. Calling
-			// Modify() on every node dirtied the package for a layout that
-			// produced the coordinates it found, and the result then reported
-			// unchanged:true beside N nodes marked dirty: the same
-			// claim-and-contradiction the marker fix two lines below removed.
-			if (PrevPosX != NewPosX || PrevPosY != NewPosY)
-			{
-				Node->NodePosX = NewPosX;
-				Node->NodePosY = NewPosY;
-				Node->Modify();
-				Moved++;
-			}
-			Repositioned++;
-			Row++;
+			Moved++;
+		}
+		if (bCapturePositions)
+		{
+			TSharedPtr<FJsonObject> Was = MakeShared<FJsonObject>();
+			Was->SetStringField(TEXT("nodeId"), Node->NodeGuid.ToString());
+			Was->SetNumberField(TEXT("posX"), Before[Index].X);
+			Was->SetNumberField(TEXT("posY"), Before[Index].Y);
+			PreviousPositions.Add(MakeShared<FJsonValueObject>(Was));
 		}
 	}
-	// Nothing moved means nothing to notify. The graph is only told it changed
-	// when it did.
-	if (Moved > 0)
+
+	const bool bChanged = Moved > 0 || Knots.Num() > 0;
+	if (bChanged)
 	{
+		FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
 		Graph->NotifyGraphChanged();
+	}
+	else
+	{
+		// A layout that reproduced the positions it found leaves no undo entry and no dirty package
+		Transaction.Cancel();
+		if (Package && !bWasDirty) Package->SetDirtyFlag(false);
+	}
+
+	TArray<TSharedPtr<FJsonValue>> KnotIds;
+	for (const UEdGraphNode* Knot : Knots)
+	{
+		KnotIds.Add(MakeShared<FJsonValueString>(Knot->NodeGuid.ToString()));
 	}
 
 	auto Result = MCPSuccess();
-	// `repositioned` counts nodes this walked; `moved` counts the ones whose
-	// coordinates actually differ. A layout that produced the same positions it
-	// found is not an update, and saying MCPSetUpdated for it contradicted the
-	// unchanged flag sitting next to it.
-	if (Moved == 0) MCPSetExisted(Result); else MCPSetUpdated(Result);
+	if (!bChanged) MCPSetExisted(Result); else MCPSetUpdated(Result);
 	Result->SetStringField(TEXT("path"), AssetPath);
 	Result->SetStringField(TEXT("graphName"), GraphName);
-	Result->SetNumberField(TEXT("repositioned"), Repositioned);
+	Result->SetNumberField(TEXT("repositioned"), NodeCount);
 	Result->SetNumberField(TEXT("moved"), Moved);
-	Result->SetBoolField(TEXT("unchanged"), Moved == 0);
-	Result->SetNumberField(TEXT("columns"), Buckets.Num());
+	Result->SetBoolField(TEXT("unchanged"), !bChanged);
+	Result->SetNumberField(TEXT("columns"), ColumnsX.Num());
+	Result->SetNumberField(TEXT("knotsAdded"), Knots.Num());
+	Result->SetArrayField(TEXT("knotIds"), KnotIds);
 	Result->SetArrayField(TEXT("previousPositions"), PreviousPositions);
 	Result->SetBoolField(TEXT("previousPositionsCaptured"), bCapturePositions);
 
-	// A layout rewrites the position of every node in the graph, and
-	// set_node_position moves one node per call, so no single inverse call
-	// restores it. The previous coordinates are reported above rather than a
-	// rollback being invented for them.
+	// No single inverse call exists: the layout moves every node and may add reroute knots
 	Result->SetBoolField(TEXT("rollbackPossible"), false);
-	Result->SetStringField(TEXT("rollbackNote"), bCapturePositions
+	FString Note = bCapturePositions
 		? FString(TEXT(
 			"A layout rewrites every node's position and set_node_position moves one node per call, so there is no "
 			"single inverse call. previousPositions carries each node's coordinates from before this ran; replay "
-			"them through set_node_position to restore the old layout."))
+			"them through set_node_position to restore the old layout. The layout is also one editor undo step."))
 		: FString::Printf(TEXT(
 			"A layout rewrites every node's position and set_node_position moves one node per call, so there is no "
 			"single inverse call. This graph has %d nodes, over the %d-node cap, so previousPositions was NOT "
-			"captured and the old layout is gone. Pass capturePreviousPositions=true (or raise "
-			"previousPositionsLimit) BEFORE running this if you need to be able to put it back."),
-			NodeCount, PositionsLimit));
+			"captured. The layout is one editor undo step; pass capturePreviousPositions=true (or raise "
+			"previousPositionsLimit) if you need the old coordinates."),
+			NodeCount, PositionsLimit);
+	if (Knots.Num() > 0)
+	{
+		Note += TEXT(" Reroute knots were added on long exec wires (knotIds); remove them with delete_node to fully revert, ")
+			TEXT("or pass addRerouteKnots=false to lay out without them.");
+	}
+	Result->SetStringField(TEXT("rollbackNote"), Note);
 	return MCPResult(Result);
 }
 
