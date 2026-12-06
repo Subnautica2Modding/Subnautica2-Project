@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using AutomationTool;
 using EpicGames.Core;
 using UnrealBuildTool;
@@ -42,7 +43,7 @@ namespace Alpakit.Automation
 		}
 
 		// Same candidate set as the Alpakit window: content plugins not referenced by the .uproject, minus game plugins
-		private static List<string> GetOtherModPluginNames(FileReference projectFile, string pluginName)
+		private static List<string> GetOtherModPluginNames(FileReference projectFile, ICollection<string> excludedPluginNames)
 		{
 			var gamePluginNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			var projectDescriptor = ProjectDescriptor.FromFile(projectFile);
@@ -58,7 +59,7 @@ namespace Alpakit.Automation
 			foreach (var plugin in Plugins.ReadProjectPlugins(projectFile.Directory))
 			{
 				if (!plugin.Descriptor.bCanContainContent
-					|| plugin.Name.Equals(pluginName, StringComparison.OrdinalIgnoreCase)
+					|| excludedPluginNames.Contains(plugin.Name)
 					|| gamePluginNames.Contains(plugin.Name)
 					|| plugin.Name.StartsWith("UWE")
 					|| plugin.Name.StartsWith("Mercuna"))
@@ -70,7 +71,8 @@ namespace Alpakit.Automation
 			return result;
 		}
 
-		private static ProjectParams GetParams(BuildCommand cmd, FileReference projectFile, string pluginName)
+		// additionalPluginNames cook after pluginName in the same cooker process (engine -AdditionalDLCNames)
+		private static ProjectParams GetParams(BuildCommand cmd, FileReference projectFile, string pluginName, IReadOnlyList<string> additionalPluginNames)
 		{
 			var basedOnReleaseVersion = cmd.ParseOptionalStringParam("BasedOnReleaseVersion") ?? BaseReleaseVersion;
 
@@ -78,8 +80,15 @@ namespace Alpakit.Automation
 				"-CookAgainstFixedBase -AllowUncookedAssetReferences " +
 				"-ini:Engine:[/Script/EngineSettings.GameMapsSettings]:GameDefaultMap=/Engine/Maps/Entry";
 
-			// Other mods (incl. SN2ModLib) ship in their own paks; never pack copies of their assets into this one
-			foreach (var otherMod in GetOtherModPluginNames(projectFile, pluginName))
+			if (additionalPluginNames.Count > 0)
+			{
+				additionalCookerOptions += " -AdditionalDLCNames=" + string.Join("+", additionalPluginNames);
+			}
+
+			// Other mods (incl. SN2ModLib) ship in their own paks; never pack copies of their assets into this one.
+			// The cooker adds the other batched plugins per session.
+			var batchPluginNames = new HashSet<string>(additionalPluginNames, StringComparer.OrdinalIgnoreCase) { pluginName };
+			foreach (var otherMod in GetOtherModPluginNames(projectFile, batchPluginNames))
 			{
 				additionalCookerOptions += " -NEVERCOOKDIR=/" + otherMod;
 			}
@@ -269,7 +278,19 @@ namespace Alpakit.Automation
 		public override void ExecuteBuild()
 		{
 			var projectFile = new FileReference(ParseRequiredStringParam("Project"));
-			var pluginName = ParseRequiredStringParam("PluginName");
+			// -PluginName=A+B+C cooks all in one cooker process, then stages and installs each
+			var pluginNames = new List<string>();
+			foreach (var name in ParseRequiredStringParam("PluginName").Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+			{
+				if (!pluginNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+				{
+					pluginNames.Add(name);
+				}
+			}
+			if (pluginNames.Count == 0)
+			{
+				throw new AutomationException("No plugin name given");
+			}
 			var bLaunchGame = ParseParam("LaunchGame");
 
 			var gameInstallDir = ParseOptionalStringParam("GameDir");
@@ -282,21 +303,25 @@ namespace Alpakit.Automation
 				throw new AutomationException("Game install directory does not exist: '{0}'", gameInstallDir);
 			}
 
-			var projectParams = GetParams(this, projectFile, pluginName);
+			var additionalPluginNames = pluginNames.GetRange(1, pluginNames.Count - 1);
+			Project.Cook(GetParams(this, projectFile, pluginNames[0], additionalPluginNames));
 
-			Project.Cook(projectParams);
-			var deploymentContexts = CreateDeploymentContexts(projectParams);
-			RemapCookedPluginsContentPaths(projectParams, deploymentContexts);
+			foreach (var pluginName in pluginNames)
+			{
+				var projectParams = GetParams(this, projectFile, pluginName, new List<string>());
+				var deploymentContexts = CreateDeploymentContexts(projectParams);
+				RemapCookedPluginsContentPaths(projectParams, deploymentContexts);
 
-			try
-			{
-				CopyBuildToStagingDirectory(projectParams, deploymentContexts);
-				PackagePluginProject(deploymentContexts, WorkingBuildId);
-				InstallPluginToGame(projectParams, deploymentContexts, gameInstallDir);
-			}
-			finally
-			{
-				CleanStagingDirectories(deploymentContexts);
+				try
+				{
+					CopyBuildToStagingDirectory(projectParams, deploymentContexts);
+					PackagePluginProject(deploymentContexts, WorkingBuildId);
+					InstallPluginToGame(projectParams, deploymentContexts, gameInstallDir);
+				}
+				finally
+				{
+					CleanStagingDirectories(deploymentContexts);
+				}
 			}
 
 			if (bLaunchGame)

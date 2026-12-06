@@ -125,9 +125,17 @@ static void WarnOnModLibNonPublicReferences(const FString& PluginName) {
 
 void SAlpakitModEntry::PackageMod(const TArray<TSharedPtr<SAlpakitModEntry>>& NextEntries) const {
     UAlpakitSettings* Settings = UAlpakitSettings::Get();
-    const FString PluginName = Mod->GetName();
+    // All selected mods cook in one UAT run: one cooker process, one session per plugin
+    TArray<FString> PluginNames;
+    PluginNames.Add(Mod->GetName());
+    for (const TSharedPtr<SAlpakitModEntry>& Entry : NextEntries) {
+        PluginNames.AddUnique(Entry->Mod->GetName());
+    }
+    const FString PluginName = FString::Join(PluginNames, TEXT("+"));
 
-    WarnOnModLibNonPublicReferences(PluginName);
+    for (const FString& Name : PluginNames) {
+        WarnOnModLibNonPublicReferences(Name);
+    }
 
     const FString ProjectPath = FPaths::IsProjectFilePathSet()
         ? FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath())
@@ -135,11 +143,11 @@ void SAlpakitModEntry::PackageMod(const TArray<TSharedPtr<SAlpakitModEntry>>& Ne
 
     // The game install dir is read from GameInstallDirectory.txt
     FString AdditionalUATArguments;
-    if (Settings->LaunchGameAfterPacking == EAlpakitStartGameType::STEAM && NextEntries.Num() == 0) {
+    if (Settings->LaunchGameAfterPacking == EAlpakitStartGameType::STEAM) {
         AdditionalUATArguments.Append(TEXT("-LaunchGame "));
     }
 
-    UE_LOG(LogAlpakit, Display, TEXT("Cook & install plugin \"%s\". %d remaining"), *PluginName, NextEntries.Num());
+    UE_LOG(LogAlpakit, Display, TEXT("Cook & install %d plugin(s): %s"), PluginNames.Num(), *PluginName);
 
     // On source engine builds UAT does not search project/plugin folders for automation script modules
     // makes UAT compile Alpakit.Automation when its build record is missing or stale
@@ -163,18 +171,7 @@ void SAlpakitModEntry::PackageMod(const TArray<TSharedPtr<SAlpakitModEntry>>& Ne
         LOCTEXT("PackageModTaskName", "Cooking & Installing Mod"),
         LOCTEXT("PackageModTaskShortName", "Cook & Install Mod"),
         FAlpakitStyle::Get().GetBrush("Alpakit.OpenPluginWindow"),
-        nullptr,
-        NextEntries.Num() == 0 ? (IUATHelperModule::UatTaskResultCallack)nullptr : [NextEntries](FString resultType, double runTime) {
-            AsyncTask(ENamedThreads::GameThread, [NextEntries]() {
-                TSharedPtr<SAlpakitModEntry> NextMod = NextEntries[0];
-
-                TArray<TSharedPtr<SAlpakitModEntry>> RemainingEntries = NextEntries.FilterByPredicate([NextMod](const TSharedPtr<SAlpakitModEntry>& X) {
-                    return X != NextMod;
-                });
-
-                NextMod->PackageMod(RemainingEntries);
-            });
-        }
+        nullptr
     );
 }
 
