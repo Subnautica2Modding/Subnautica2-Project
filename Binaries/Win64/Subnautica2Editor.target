@@ -20,7 +20,7 @@
 		"IsLicenseeVersion": 0,
 		"IsPromotedBuild": 0,
 		"BranchName": "UE5",
-		"BuildId": "ba76d13d-02c8-478d-8d36-78b8655d17c9"
+		"BuildId": "0e38dd71-67eb-46db-93c5-9313496ecf7d"
 	},
 	"BuildProducts": [
 		{
@@ -9323,6 +9323,10 @@
 		},
 		{
 			"Path": "$(ProjectDir)/Plugins/Prefabricator/Prefabricator.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/SN2ModLib/SN2ModLib.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -35320,6 +35324,7 @@
 		"RigVM",
 		"RuntimeTelemetry",
 		"SDFutureExtensions",
+		"SN2ModLib",
 		"SN2ModTools",
 		"SQLiteCore",
 		"ScriptableToolsEditorMode",
