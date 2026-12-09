@@ -18,6 +18,9 @@
 #include "NewModDialog.h"
 #include "ModActions.h"
 #include "ActorGuidFixup.h"
+#include "DataAssetSyncUI.h"
+#include "DataAssetSyncBulk.h"
+#include "DataAssetSync.h"
 #include "Misc/MessageDialog.h"
 
 class FSN2ModToolsModule : public IModuleInterface
@@ -28,6 +31,8 @@ public:
 		RegisterStyle();
 
 		GuidFixup.Register();
+		DataAssetSyncUI::Register();
+		DataAssetSyncBulk::Register();
 
 		UToolMenus::RegisterStartupCallback(
 			FSimpleMulticastDelegate::FDelegate::CreateRaw(
@@ -46,6 +51,8 @@ public:
 	virtual void ShutdownModule() override
 	{
 		GuidFixup.Unregister();
+		DataAssetSyncUI::Unregister();
+		DataAssetSyncBulk::Unregister();
 
 		UToolMenus::UnregisterOwner(this);
 
@@ -184,6 +191,15 @@ private:
 				const int32 NumFixed = FActorGuidFixup::FixWorld(World);
 				FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(FString::Printf(
 					TEXT("Assigned new GUIDs to %d actor(s). Save the level to keep them."), NumFixed)));
+			})));
+
+		Builder.AddMenuEntry(
+			FText::FromString(TEXT("Sync Linked Data Assets...")),
+			FText::FromString(TEXT("Compare every linked data asset in all mods with its base game asset and sync the ones that drifted")),
+			FSlateIcon(),
+			FUIAction(FExecuteAction::CreateLambda([]()
+			{
+				DataAssetSyncBulk::OpenForPaths(DataAssetSync::GetModContentPaths());
 			})));
 
 		Builder.AddMenuEntry(

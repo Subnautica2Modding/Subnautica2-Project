@@ -74,3 +74,10 @@ Plugins/Developer/*
 
 ue-mcp.local.yml
 .claude/settings.local.json
+!Plugins/UE_MCP_Bridge/Saved/Setup/
+
+# MCP / Claude files, copied to the root by Plugins/UE_MCP_Bridge/Saved/Setup/setup-mcp.ps1
+/.mcp.json
+/.claude/
+/.ue-mcp/
+/ue-mcp.yml

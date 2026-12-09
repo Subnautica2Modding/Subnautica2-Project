@@ -3,7 +3,7 @@
 	"Platform": "Win64",
 	"Configuration": "Shipping",
 	"BuildSettingsVersion": "V6",
-	"TargetBuildEnvironment": "Unique",
+	"TargetBuildEnvironment": "Shared",
 	"TargetType": "Game",
 	"IsTestTarget": false,
 	"Architecture": "x64",
@@ -19,7 +19,7 @@
 		"IsLicenseeVersion": 0,
 		"IsPromotedBuild": 0,
 		"BranchName": "UE5",
-		"BuildId": "89bb41c4-99b6-4371-8325-8141725f00b4"
+		"BuildId": "c0209619-dea8-4c99-a93c-01fc3641f7a9"
 	},
 	"BuildProducts": [
 		{
@@ -89,6 +89,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/ExamplePluginMod/ExamplePluginMod.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/Plugins/FMODStudioNiagara/FMODStudioNiagara.uplugin",
 			"Type": "UFS"
 		},
@@ -106,6 +110,10 @@
 		},
 		{
 			"Path": "$(ProjectDir)/Plugins/LeviathanPOV/LeviathanPOV.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/Loom/Loom.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -138,6 +146,10 @@
 		},
 		{
 			"Path": "$(ProjectDir)/Plugins/Prefabricator/Prefabricator.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/SN2ModLib/SN2ModLib.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -3949,10 +3961,6 @@
 			"Type": "UFS"
 		},
 		{
-			"Path": "$(EngineDir)/Plugins/Bridge/Bridge.uplugin",
-			"Type": "UFS"
-		},
-		{
 			"Path": "$(EngineDir)/Plugins/Cameras/CameraShakePreviewer/CameraShakePreviewer.uplugin",
 			"Type": "UFS"
 		},
@@ -4318,10 +4326,6 @@
 		},
 		{
 			"Path": "$(EngineDir)/Plugins/FX/Niagara/Niagara.uplugin",
-			"Type": "UFS"
-		},
-		{
-			"Path": "$(EngineDir)/Plugins/Fab/Fab.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -4760,7 +4764,6 @@
 		"BlendStack",
 		"BlueprintHeaderView",
 		"BlueprintMaterialTextureNodes",
-		"Bridge",
 		"CLionSourceCodeAccess",
 		"CableComponent",
 		"CameraShakePreviewer",
@@ -4824,9 +4827,9 @@
 		"EnhancedInput",
 		"EnvironmentQueryEditor",
 		"ExampleDeviceProfileSelector",
+		"ExamplePluginMod",
 		"FMODStudio",
 		"FMODStudioNiagara",
-		"Fab",
 		"FacialAnimation",
 		"Fracture",
 		"FullBodyIK",
@@ -4871,6 +4874,7 @@
 		"LinuxDeviceProfileSelector",
 		"LocalizableMessage",
 		"LocationServicesBPLibrary",
+		"Loom",
 		"MacGraphicsSwitching",
 		"MassInsights",
 		"MaterialAnalyzer",
@@ -4950,6 +4954,7 @@
 		"RigVM",
 		"RuntimeTelemetry",
 		"SDFutureExtensions",
+		"SN2ModLib",
 		"SQLiteCore",
 		"ScriptableToolsEditorMode",
 		"ScriptableToolsFramework",
