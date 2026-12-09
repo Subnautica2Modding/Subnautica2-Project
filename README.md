@@ -35,7 +35,7 @@ If you haven't done so already, [follow these instructions on linking your Epic 
 
 ## Windows users
 
-You need to install a [custom build of Unreal Engine 5.6](https://github.com/Buckminsterfullerene02/UnrealEngine/releases) (don't worry, you don't need to build or compile anything!). This build is approximately 10GB smaller than the vanilla build from Epic Games Store and is **necessary** to enable:
+You need to install a [custom build of Unreal Engine 5.7](https://github.com/Buckminsterfullerene02/UnrealEngine/releases) (don't worry, you don't need to build or compile anything!). This build is approximately 15GB smaller than the vanilla build from Epic Games Store and is **necessary** to enable:
 - Adding custom materials into the game
 - Adding custom items, buildables, crafting recipes etc. into the game
 - Working with and being able to open, reference, and use all game content in the project
@@ -46,9 +46,9 @@ It is best to install the engine:
 - Onto an SSD or NVMe
 - On the same drive as you intend to put the project
 
-You also need to install Visual Studio 2022 and select the MSVC `v14.38` toolchain to be able to open the project.
-- [Helpful guide](https://dev.epicgames.com/documentation/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine?application_version=5.6)
-- [Reddit post in case you get stuck](https://www.reddit.com/r/unrealengine/comments/1i0bopv/detected_compiler_newer_than_visual_studio_2022/)
+You also need MSVC `v14.44.35207` or later, which you can install from Visual Studio 2022 or 2026 components installer. 
+
+![MSVC](Docs/Images/MSVC.png)
 
 ## Linux users
 
@@ -67,6 +67,8 @@ Note: I haven't tested any of the automation (Suzie, SN2 Mod Tools, Alpakit) on 
 
 <details>
 <summary><span style="font-size: 1.5em">Setting up and opening the project</span><hr></summary>
+
+## First time install
 
 1. [Clone](https://docs.github.com/en/desktop/contributing-and-collaborating-using-github-desktop/adding-and-cloning-repositories/cloning-and-forking-repositories-from-github-desktop) or fork this repository. You may choose to download as `.zip`, but it will be much harder to get updates to the project if you do not clone it using `git` directly.
 
@@ -96,6 +98,14 @@ For example mine is here (obviously pick the path where you installed the engine
 
 7. Open `Subnautica2.uproject`. It may spend some time compiling some plugins first (2-10 mins depending on your hardware).
 
+## Upgrading from a previous engine and project version
+
+1. Do a `git pull` of the repository so you get all the latest changes
+2. Download the new custom engine version (if there is one) and replace the old one with it (by deleting the old one first, then unzipping the new one)
+3. Check if the fmodstudio plugin version has updated. If it has, go through steps 3 and 4 in the above section once more but with the new fmodstudio plugin
+4. Re-run `copy-fmod-banks.ps1` to get the updated fmod banks
+5. Go through step 6 above to switch your `Subnautica.uproject` file to the new engine install
+
 </details>
 
 <details>
@@ -107,7 +117,8 @@ All you need to do, is open `GameInstallDirectory.txt` and paste in the location
 
 Now when you open the editor, the game content should all be visible!
 
-**Note:** Content in the editor is read-only, meaning that even if it allows you to edit the asset, the package cannot be saved and the value will be lost the next time you open the editor. Later on, I will show you how to create uncooked copies of some assets which you can use in your mods.
+> [!NOTE]
+> Content in the editor is read-only, meaning that even if it allows you to edit the asset, the package cannot be saved and the value will be lost the next time you open the editor. Later on, I will show you how to create uncooked copies of some assets which you can use in your mods.
 
 </details>
 
@@ -133,7 +144,213 @@ Once the project is open and you can see all the content, there are some additio
 </details>
 
 <details>
-<summary><span style="font-size: 1.5em">Making your first blueprint mod</span><hr></summary>
+<summary><span style="font-size: 1.5em">Making mods</span><hr></summary>
+
+## Making your first plugin mod
+
+The term "plugin mod" refers to a mod which is installed into the `<game install dir>\Subnautica2\Mods` directory as a content-only plugin, where the engine natively loads the assets and configs from that location. 
+
+The following features are available from plugin mods, over storing mods in the `Content/Mods/` folder:
+- You can add new entries to any `.ini` files that the game uses, and the engine will merge those into the game's ones automatically. So if you mod involves defining new `.ini` changes, you don't need to ask users to add them in manually, which reduces room for human error. It also means that when the mod is uninstalled, configs are not left behind in the game's install files
+- You can define more metadata about your mod and the engine will handle that natively, such as dependencies. For example, if you set your mod to depend on a plugin called "SN2ModLib" and the user doesn't have that installed, the game will refuse to load because it is missing a required dependency to load your plugin
+- Supports more users out of the box, in that Alpakit will also package the mod for WinGDK (alongside Windows), which is all Xbox gamepass users. The engine will choose the platform to load. If you compile the engine from source, you can also package for more platforms, though there currently isn't any point as the game itself only supports Windows and gamepass
+- The lack of requiring a mod loader like UE4SS also makes support for Linux users through a compatibility layer like Wine/Proton just work, because the engine will load your mod from the Windows folder.
+- The plugin's asset registry (which is basically a manifest of files in the mod) is merged with the game's at startup, which allows for the below section to be possible `Creating new items, recipes, biomods, scannables, buildings, databank entries or story goals`
+- Blueprint mod loading, if using SN2ModLib plugin as a dependency for loading your blueprint `ModActor`
+
+### Creating the plugin
+
+First, navigate to the Plugins menu:
+
+![alt text](Docs/Images/Plugin-Mod-1.png)
+
+Now click "Add plugin":
+
+![alt text](Docs/Images/Plugin-Mod-2.png)
+
+Click "Content-only plugin" and enter your mod name, author, description etc. details. **Do not change the project path!**
+
+![alt text](Docs/Images/Plugin-Mod-3.png)
+
+Then, right click the plugin in the content browser and click "Add to favorites" so you can see it in the side more easily:
+
+![alt text](Docs/Images/Plugin-Favorite.png)
+
+Now right click the plugin and go to Plugin > Edit:
+
+![alt text](Docs/Images/Edit-Plugin.png)
+
+In the window that appears, set the "Friendly Name" of your plugin, which is the name that is shown to users. Typically you set this to your plugin name but with spaces in, e.g. "MyPlugin" -> "My Plugin". You can also set dependencies, version, is beta etc. None of those URL fields are used in-game but you can set them anyway if you wish to.
+
+### Using SN2ModLib to load your blueprint
+
+If SN2ModLib is loaded, it will scan all plugin mods for a blueprint actor called `ModActor` in their roots. 
+
+So in your plugin's root folder, create a new blueprint of type Actor and call it it `ModActor`.
+
+Inside `ModActor`, click on `Class Settings` along the top:
+
+![alt text](Docs/Images/SN2ModLib-1.png)
+
+Then, in the interfaces section, click `Add` and search for `BPI_SN2Mod_V1`:
+
+![alt text](Docs/Images/SN2ModLib-2.png)
+
+Double clicking on the interfaces `ModPreBeginPlay` and `ModBeginPlay` will spawn them into the graph:
+
+![alt text](Docs/Images/SN2ModLib-3.png)
+
+Use `ModPreBeginPlay` for:
+- Registering keybinds
+- Pre-init mod setup
+- Editing blueprint object templates
+
+Use `ModBeginPlay` for anything other normal blueprint logic.
+
+> [!IMPORTANT]
+> Do not use the normal `BeginPlay` event for mod logic, because it does not garuantee that all the other mods have finished initialising yet, and this may break your mod's functionality depending on what you're doing.
+
+And that's it! Now follow the part below about packaging your plugin (super quick n easy!) and make sure you follow the part where it says you need to depend on the SN2ModLib plugin.
+
+### Packaging your plugin
+
+First, click on the Alpakit button in the toolbar:
+
+![alt text](Docs/Images/Plugin-Mod-Packaging-1.png)
+
+It will open a window with a list of plugins:
+
+![alt text](Docs/Images/Plugin-Mod-Packaging-2.png)
+
+I always have this window docked to the side so it can be clicked on quickly:
+
+![alt text](Docs/Images/Plugin-Mod-Packaging-3.png)
+
+If your mod depends on SN2ModLib, you must check "Uses SN2ModLib" which just does the same as adding it into your dependencies list in the Plugin > Edit menu from before.
+
+Then simply find your mod plugin and click "Cook & Install". If you want to do multiple at once, use the checkboxes to select multiple and then click "Cook & Install" at the top.
+
+Your mod will be installed to the `<game install dir>/Subnautica 2/Mods/` directory.
+
+## Creating new items, recipes, biomods, scannables, buildings, databank entries or story goals
+
+Subnautica 2 uses data assets to define various gameplay content which are scanned in when the game is loaded - there is NO hardcoding and NO hacky workarounds required to "hook" into this system! The following content can be added into the game using only this project:
+- Items (tools, intermediates, food, upgrades etc - stuff that goes in your inventory)
+- Crafting recipes
+- Crafting recipe categories
+- Biomods
+- Scannables (objects that you scan in the world to unlock anything that depends on them)
+- Buildings (that show up in your build menu)
+- Building categories
+- Databank entries
+- Story goals
+- And more..
+
+Most of the game's existing data assets (DAs) are stored in `Content/Data` and here are some folder names of things that you can also add in yourself:
+
+![alt text](Docs/Images/Game-DA-List.png)
+
+### Example: Creating a drinkable acid bottle (made of acid)
+
+So let's say I want to add a new water bottle, but its made from acid and drinking it damages you. Because why not?
+
+Generally, it's easiest to find a game data asset to "base" you modded one from, so here I would go to `Content/Data/ItemType` and search "water" and see that the water bottle is at `DA_Water_ItemType`.
+
+Now, select and ctrl+c the DA to copy it. Then go to your plugin and paste it in an appropriate folder (or root if you're unorganised). Rename it to something like `DA_<yourmodname>_<whatitis>_<typeofDA>` e.g. `DA_ExampleMod_AcidBottle_ItemType`. 
+
+Open the data asset and see "Base Asset" at the top. Click the dropdown and search for the one you copied it from. This "links" your modded data asset with a base game one, which is useful because if/when the devs change the structure of a data asset during development (which happens a lot during early access), you can choose fields you want to keep overriden with your modded changes, and then the rest to sync with the linked base game asset. For some asset types (like base peices), this WILL save a lot of time (it's saved me hours).
+
+![alt text](Docs/Images/DA-Link-Open.png)
+
+Now, there are some fields in a DA that you can ignore, while others you want to change. It heavily depends on the asset type and what you want to do. In this example, I want to change:
+- Actor class - my own acid bottle model and logic (if required)
+- Item description - description of acid bottle
+- Tunable data - what "drinking" the acid bottle does
+
+I want to model my acid bottle from the water bottle one, so first I click this to jump to the water bottle blueprint:
+
+![alt text](Docs/Images/Acid-Bottle-0.png)
+
+Right click and select "Make Uncooked Blueprint Copy" and select your plugin mod
+
+![alt text](Docs/Images/Acid-Bottle-1.png)
+
+![alt text](Docs/Images/Acid-Bottle-2.png)
+
+I edited the material slot to use some random yellow game material to make it look different:
+
+![alt text](Docs/Images/Acid-Bottle-3.png)
+
+**Now here's the important part**. Click on the `Asset Data Component` and scroll down in the details panel until you see `Asset User Data`:
+
+![alt text](Docs/Images/Acid-Bottle-4.png)
+
+Asset user data provides functionality for adding metadata to objects. This kind of metadata can provide additional contextual information about the objects to various game systems. 
+
+You can see here, one of the assets added is the `DA_Water_ItemType` that I copied my modded one from. I need to set this to my modded one now, so that the game picks this up. Otherwise, you will not be able to pickup your actor item if its dropped in the world. Or other bugs related to other data asset types.
+
+![alt text](Docs/Images/Acid-Bottle-5.png)
+
+Now I set the description to something (best to make a string table in your mod and assign it to that, so someone can make translations of it more easily).
+
+And then the tunable data:
+
+![alt text](Docs/Images/Tunable-Data-1.png)
+
+![alt text](Docs/Images/Tunable-Data-2.png)
+
+This will make me lose 10 thirst and 20 health for drinking it.
+
+Now, on the right side, click the blue refresh icons to change them to padlocks, meaning that syncing the data asset to the base game one (if it changes) will not override your changed fields:
+
+![alt text](Docs/Images/Acid-Bottle-6.png)
+
+Now we need to actually make the recipe for the acid bottle. Recipes are typically stored in `Content/Data/CreaftingRecipes` and the subfolder based on where you craft it like `Fabricator`. So I will copy `Content/Data/CraftingRecipes/Fabricator/DA_WaterRecipe` to my plugin mod and call it `DA_ExampleMod_AcidBottle_Recipe`.
+
+Now I just change the values I need, like the output to my ItemType and the requirements (crafting recipe) to make it made of 1 strong acid and 1 mild acid. Oooh tasty! Then make the changed fields locked and I am done!
+
+![alt text](Docs/Images/AcidBottleRecipe.png)
+
+And that's it! Package with alpakit, and when you launch the game, your data is automatically scanned and registered into the game. Here is my acid bottle in the game:
+
+![alt text](Docs/Images/Acid-Ingame1.png)
+
+![alt text](Docs/Images/Acid-Ingame2.png)
+
+And yeah, its basically all the same process for whatever else you are adding in your mod...
+
+<details>
+<summary><span style="font-size: 1em">Demo screenshots</span><hr></summary>
+
+![alt text](Docs/Images/Plugin-Mod-Demo-0.png)
+
+![alt text](Docs/Images/Plugin-Mod-Demo-1.png)
+
+![alt text](Docs/Images/Plugin-Mod-Demo-2.png)
+
+![alt text](Docs/Images/Plugin-Mod-Demo-3.png)
+
+![alt text](Docs/Images/Plugin-Mod-Demo-4.png)
+
+</details>
+
+If you have 1 hour 20 mins to spare (just kidding, watch it on the side), I released a commentry video of me showing you how to make a plugin mod with SN2ModLib and other random modkit tips and tricks.
+
+[![Watch the video](https://img.youtube.com/vi/7F4wbRgKQr0/0.jpg)](www.youtube.com/watch?v=7F4wbRgKQr0)
+
+I also released a commentary video of me adding a new RGB disco light. It's 1 hour long and in the middle I'm mostly trying to figure out why it's not working - but the first 20 mins and last 20 mins are the most useful parts!
+
+[![Watch the video](https://img.youtube.com/vi/50UhTEQ8NwU/0.jpg)](https://www.youtube.com/watch?v=50UhTEQ8NwU)
+
+</details>
+
+<details>
+<summary><span style="font-size: 1.5em">Guides archive</span><hr></summary>
+
+> [!WARNING]
+> This section contains archived guides using methods no longer recommended.
+
+### Making your first blueprint mod
 
 A blueprint mod is used to add in your own logic, modifying other game contents at runtime, adding new fish, fuana, maps, etc. From this "entry point", the mod needs to be loaded in using an external/third-party mod loader, such as UE4SS or a standalone BP mod loader.
 
@@ -145,10 +362,7 @@ This project contains `DemoMod` to start with which you can use to follow along 
 
 ![Demo mod in-game](Docs/Images/DemoMod-ingame.png)
 
-</details>
-
-<details>
-<summary><span style="font-size: 1.5em">Packaging the mod (manual)</span><hr></summary>
+### Packaging the mod (manual)
 
 In this project, we use pak chunks to package your mod files into `.pak` + `.ucas` + `.utoc` mods.
 
@@ -170,7 +384,8 @@ Open the asset, set `Cook Rule` to `Always Cook`, and check `Label Assets in My 
 
 Enter a number between `1` and `300` in this chunk Id field and press Ok. **Do not enter 0 for the Id!**
 
-**Important:** Each mod **must** use a seperate pak chunk number to get packaged seperately from each other! Take note of each pak chunk Id you are assigning to files in each mod.
+> [!IMPORTANT]
+> Each mod **must** use a seperate pak chunk number to get packaged seperately from each other! Take note of each pak chunk Id you are assigning to files in each mod.
 
 ![Paking-Step-4](Docs/Images/Paking-Step-4.png)
 
@@ -192,10 +407,7 @@ Now navigate to the `Windows/Subnautica2/Content/Paks` folder, you should see al
 
 ![Paking-Step-7](Docs/Images/Paking-Step-6.png)
 
-</details>
-
-<details>
-<summary><span style="font-size: 1.5em">Installing the packaged mod (manual)</span><hr></summary>
+### Installing the packaged mod (manual)
 
 First copy the pakchunk id files, for the number you entered for your mod files. E.g. you set your id to 14, so copy `pakchunk14-Windows.pak`, `pakchunk14-Windows.utoc` & `pakchunk14-Windows.ucas`. 
 
@@ -207,10 +419,7 @@ Rename the pakchunk files to the same name as the mod folder in the project, kee
 
 **Important:** The files must be the same name as the mod folder in the unreal engine project! If you change the mod folder name in the project later, make sure the update the file names to match it! E.g. if the mod folder in the project is `MyMod`, the files must be called `MyMod.pak`, `MyMod.ucas`, `MyMod.utoc`.
 
-</details>
-
-<details>
-<summary><span style="font-size: 1.5em">Automation: SN2 Mod Tools</span><hr></summary>
+### Automation: SN2 Mod Tools
 
 The above steps are too manual to repeat over and over, but I explained them first so that you understand what the automation is actually doing (in case something breaks and you need to look at why).
 
@@ -231,75 +440,6 @@ Then to cook the project and install a mod, right click on the mod folder and se
 If you have multiple mods that you want to install after a single cook, you may also click on `Install` and that will install that mod's packaged files without having to recook again. And to uninstall the mod, just `Uninstall` button.
 
 Finally, you can quickly launch SN2 by clicking the Mod Tools button and clicking `Launch Subnautica 2`. **Note:** it only works when the game is installed through steam.
-
-</details>
-
-<details>
-<summary><span style="font-size: 1.5em">Creating new items, recipes, biomods, scannables, buildings, databank entries or story goals</span><hr></summary>
-
-Subnautica 2 uses data assets to define various gameplay content which are scanned in when the game is loaded - there is NO hardcoding and NO hacky workarounds required to "hook" into this system! The following content can be added into the game using only this project:
-- Items (tools, intermediates, food, upgrades etc - stuff that goes in your inventory)
-- Crafting recipes
-- Crafting recipe categories
-- Biomods
-- Scannables (objects that you scan in the world to unlock anything that depends on them)
-- Buildings (that show up in your build menu)
-- Building categories
-- Databank entries
-- Story goals
-
-This is achieved by creating a content-only DLC plugin and adding our content into there. We will then package the plugin mod and install it to a location in the game that the engine will load without any external/third party mod loader required!
-
-First, navigate to the Plugins menu:
-
-![alt text](Docs/Images/Plugin-Mod-1.png)
-
-Now click "Add plugin":
-
-![alt text](Docs/Images/Plugin-Mod-2.png)
-
-Click "Content-only plugin" and enter your mod name, author, description etc. details. **Do not change the project path!**
-
-![alt text](Docs/Images/Plugin-Mod-3.png)
-
-The rest of the guide is a bit of a doozy to write up and I don't have the time. So, for now, you can refer to the `TestPluginMod` for examples.
-
-Packaging the mod is slightly different than with SN2 Mod Tools. First, click on the Alpakit button in the toolbar:
-
-![alt text](Docs/Images/Plugin-Mod-Packaging-1.png)
-
-It will open a window with a list of plugins:
-
-![alt text](Docs/Images/Plugin-Mod-Packaging-2.png)
-
-I always have this window docked to the side so it can be clicked on quickly:
-
-![alt text](Docs/Images/Plugin-Mod-Packaging-3.png)
-
-Then simply find your mod plugin and click "Cook & Install". If you want to do multiple at once, use the checkboxes to select multiple and then click "Cook & Install" at the top.
-
-Your mod will be installed to the `<game install dir>/Subnautica 2/Mods/` directory. 
-
-And that's it! When you launch the game, your data is automatically scanned and registered into the game. Here is what it should look like from the TestPluginMod:
-
-<details>
-<summary><span style="font-size: 1em">Demo screenshots</span><hr></summary>
-
-![alt text](Docs/Images/Plugin-Mod-Demo-0.png)
-
-![alt text](Docs/Images/Plugin-Mod-Demo-1.png)
-
-![alt text](Docs/Images/Plugin-Mod-Demo-2.png)
-
-![alt text](Docs/Images/Plugin-Mod-Demo-3.png)
-
-![alt text](Docs/Images/Plugin-Mod-Demo-4.png)
-
-</details>
-
-I also released a commentary video of me adding a new RGB disco light. It's 1 hour long and in the middle I'm mostly trying to figure out why it's not working - but the first 20 mins and last 20 mins are the most useful parts!
-
-[![Watch the video](https://img.youtube.com/vi/50UhTEQ8NwU/0.jpg)](https://www.youtube.com/watch?v=50UhTEQ8NwU)
 
 </details>
 
