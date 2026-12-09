@@ -7640,6 +7640,11 @@
             Output verbose logging about operations being performed
             </summary>
         </member>
+        <member name="P:EpicGames.Horde.Storage.Nodes.ExtractOptions.MaxBatchSize">
+            <summary>
+            Maximum number of exports to write in a single request
+            </summary>
+        </member>
         <member name="T:EpicGames.Horde.Storage.Nodes.DirectoryNodeExtract">
             <summary>
             Extension methods for extracting data from directory nodes
@@ -10295,6 +10300,11 @@
             The description text
             </summary>
         </member>
+        <member name="P:EpicGames.Horde.Commits.GetCommitResponse.DateUtc">
+            <summary>
+            Date/time that change was committed
+            </summary>
+        </member>
         <member name="P:EpicGames.Horde.Commits.GetCommitResponse.Tags">
             <summary>
             Tags for this commit
@@ -10305,7 +10315,7 @@
             List of files that were modified, relative to the stream base
             </summary>
         </member>
-        <member name="M:EpicGames.Horde.Commits.GetCommitResponse.#ctor(EpicGames.Horde.Users.GetThinUserInfoResponse,System.String)">
+        <member name="M:EpicGames.Horde.Commits.GetCommitResponse.#ctor(EpicGames.Horde.Users.GetThinUserInfoResponse,System.String,System.DateTime)">
             <summary>
             Constructor
             </summary>
@@ -10635,7 +10645,7 @@
         </member>
         <member name="M:EpicGames.Horde.Common.Condition.Evaluate(System.Func{System.String,System.Collections.Generic.IEnumerable{System.String}})">
             <summary>
-            Evaluate the condition using the given callback to retreive property values
+            Evaluate the condition using the given callback to retrieve property values
             </summary>
             <param name="getPropertyValues"></param>
             <returns></returns>
@@ -11598,6 +11608,9 @@
         <member name="P:EpicGames.Horde.Compute.Clients.AgentComputeClient.LeaseImpl.Ip">
             <inheritdoc/>
         </member>
+        <member name="P:EpicGames.Horde.Compute.Clients.AgentComputeClient.LeaseImpl.Uba">
+            <inheritdoc/>
+        </member>
         <member name="P:EpicGames.Horde.Compute.Clients.AgentComputeClient.LeaseImpl.ConnectionMode">
             <inheritdoc/>
         </member>
@@ -11621,10 +11634,13 @@
         <member name="M:EpicGames.Horde.Compute.Clients.AgentComputeClient.GetClusterAsync(EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.Horde.Compute.Clients.AgentComputeClient.TryAssignWorkerAsync(System.Nullable{EpicGames.Horde.Compute.ClusterId},EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)">
+        <member name="M:EpicGames.Horde.Compute.Clients.AgentComputeClient.TryAssignWorkerAsync(System.Nullable{EpicGames.Horde.Compute.ClusterId},EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,System.Nullable{System.Boolean},Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.Horde.Compute.Clients.AgentComputeClient.DeclareResourceNeedsAsync(EpicGames.Horde.Compute.ClusterId,System.String,System.Collections.Generic.Dictionary{System.String,System.Int32},System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.Horde.Compute.Clients.AgentComputeClient.AllocateUbaCacheServerAsync(EpicGames.Horde.Compute.ClusterId,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
         <member name="T:EpicGames.Horde.Compute.Clients.LocalComputeClient">
@@ -11658,10 +11674,13 @@
         <member name="M:EpicGames.Horde.Compute.Clients.LocalComputeClient.GetClusterAsync(EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.Horde.Compute.Clients.LocalComputeClient.TryAssignWorkerAsync(System.Nullable{EpicGames.Horde.Compute.ClusterId},EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)">
+        <member name="M:EpicGames.Horde.Compute.Clients.LocalComputeClient.TryAssignWorkerAsync(System.Nullable{EpicGames.Horde.Compute.ClusterId},EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,System.Nullable{System.Boolean},Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.Horde.Compute.Clients.LocalComputeClient.DeclareResourceNeedsAsync(EpicGames.Horde.Compute.ClusterId,System.String,System.Collections.Generic.Dictionary{System.String,System.Int32},System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.Horde.Compute.Clients.LocalComputeClient.AllocateUbaCacheServerAsync(EpicGames.Horde.Compute.ClusterId,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
         <member name="T:EpicGames.Horde.Compute.Clients.TunnelHandshakeRequest">
@@ -11780,10 +11799,13 @@
         <member name="M:EpicGames.Horde.Compute.Clients.ServerComputeClient.GetClusterAsync(EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.Horde.Compute.Clients.ServerComputeClient.TryAssignWorkerAsync(System.Nullable{EpicGames.Horde.Compute.ClusterId},EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)">
+        <member name="M:EpicGames.Horde.Compute.Clients.ServerComputeClient.TryAssignWorkerAsync(System.Nullable{EpicGames.Horde.Compute.ClusterId},EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,System.Nullable{System.Boolean},Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.Horde.Compute.Clients.ServerComputeClient.DeclareResourceNeedsAsync(EpicGames.Horde.Compute.ClusterId,System.String,System.Collections.Generic.Dictionary{System.String,System.Int32},System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.Horde.Compute.Clients.ServerComputeClient.AllocateUbaCacheServerAsync(EpicGames.Horde.Compute.ClusterId,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
         <member name="T:EpicGames.Horde.Compute.Clients.NoComputeAgentsFoundException">
@@ -12307,6 +12329,38 @@
             <param name="port"></param>
             <param name="agentPort"></param>
         </member>
+        <member name="T:EpicGames.Horde.Compute.AllocateUbaCacheServerRequest">
+            <summary>
+            Request for allocating a UBA cache server/session
+            </summary>
+        </member>
+        <member name="T:EpicGames.Horde.Compute.UbaConfig">
+            <summary>
+            Configuration settings for Unreal Build Accelerator (UBA) for a compute task invocation
+            Contains cache server connectivity and other UBA-related settings.
+            </summary>
+        </member>
+        <member name="M:EpicGames.Horde.Compute.UbaConfig.#ctor(System.String,System.String,System.Boolean)">
+            <summary>
+            Configuration settings for Unreal Build Accelerator (UBA) for a compute task invocation
+            Contains cache server connectivity and other UBA-related settings.
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Compute.UbaConfig.CacheEndpoint">
+            <summary>
+            Network endpoint (IP address and port) for connecting to the UBA cache server
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Compute.UbaConfig.CacheSessionKey">
+            <summary>
+            AES encryption key used for secure client-server communication with the UBA cache server
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Compute.UbaConfig.WriteAccess">
+            <summary>
+            Session has write access to cache
+            </summary>
+        </member>
         <member name="T:EpicGames.Horde.Compute.AssignComputeRequest">
             <summary>
             Request a machine to execute compute requests
@@ -12331,6 +12385,12 @@
         <member name="P:EpicGames.Horde.Compute.AssignComputeRequest.Connection">
             <summary>
             Details for making an agent connection
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Compute.AssignComputeRequest.UseUbaCache">
+            <summary>
+            Whether to allocate an Unreal Build Accelerator (UBA) cache server session for this compute request.
+            If requested, a UBA cache server must be defined for the compute cluster. Null is treated as false.
             </summary>
         </member>
         <member name="T:EpicGames.Horde.Compute.ConnectionMetadataRequest">
@@ -12440,6 +12500,9 @@
             <summary>
             X.509 certificate used for SSL/TLS encryption
             </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Compute.AssignComputeResponse.Uba">
+            <inheritdoc cref="T:EpicGames.Horde.Compute.UbaConfig" />
         </member>
         <member name="P:EpicGames.Horde.Compute.AssignComputeResponse.ClusterId">
             <summary>
@@ -12850,13 +12913,14 @@
             <param name="logger">Logger for output from this worker</param>
             <param name="cancellationToken">Cancellation token for the operation</param>
         </member>
-        <member name="M:EpicGames.Horde.Compute.IComputeClient.TryAssignWorkerAsync(System.Nullable{EpicGames.Horde.Compute.ClusterId},EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)">
+        <member name="M:EpicGames.Horde.Compute.IComputeClient.TryAssignWorkerAsync(System.Nullable{EpicGames.Horde.Compute.ClusterId},EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,System.Nullable{System.Boolean},Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)">
             <summary>
             Adds a new remote request
             </summary>
             <param name="clusterId">Optional cluster ID. If not set, cluster will automatically be resolved by server</param>
             <param name="requirements">Requirements for the agent</param>
             <param name="requestId">Optional ID identifying the request over multiple calls, such as retrying the same request</param>
+            <param name="useUbaCache">Whether to allocate an Unreal Build Accelerator (UBA) cache server session for this compute request</param>
             <param name="connection">Optional preference of connection details</param>
             <param name="logger">Logger for output from this worker</param>
             <param name="cancellationToken">Cancellation token for the operation</param>
@@ -12872,19 +12936,26 @@
             <param name="resourceNeeds">Properties with a target amount of each, such as CPU or RAM</param>
             <param name="cancellationToken">Cancellation token for the operation</param>
         </member>
+        <member name="M:EpicGames.Horde.Compute.IComputeClient.AllocateUbaCacheServerAsync(EpicGames.Horde.Compute.ClusterId,System.Threading.CancellationToken)">
+            <summary>
+            Allocate a session for the UBA cache associated with the given cluster
+            </summary>
+            <param name="clusterId">Cluster to execute the request</param>
+            <param name="cancellationToken">Cancellation token for the operation</param>
+        </member>
         <member name="T:EpicGames.Horde.Compute.ComputeClientExtensions">
             <summary>
             Extension methods for <see cref="T:EpicGames.Horde.Compute.IComputeClient"/>
             </summary>
         </member>
         <member name="M:EpicGames.Horde.Compute.ComputeClientExtensions.TryAssignWorkerAsync(EpicGames.Horde.Compute.IComputeClient,EpicGames.Horde.Compute.ClusterId,EpicGames.Horde.Compute.Requirements,System.String,System.Nullable{EpicGames.Horde.Compute.ConnectionMode},Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)">
-            <inheritdoc cref="M:EpicGames.Horde.Compute.IComputeClient.TryAssignWorkerAsync(System.Nullable{EpicGames.Horde.Compute.ClusterId},EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)" />
+            <inheritdoc cref="M:EpicGames.Horde.Compute.IComputeClient.TryAssignWorkerAsync(System.Nullable{EpicGames.Horde.Compute.ClusterId},EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,System.Nullable{System.Boolean},Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)" />
         </member>
         <member name="M:EpicGames.Horde.Compute.ComputeClientExtensions.TryAssignWorkerAsync(EpicGames.Horde.Compute.IComputeClient,EpicGames.Horde.Compute.ClusterId,EpicGames.Horde.Compute.Requirements,Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)">
-            <inheritdoc cref="M:EpicGames.Horde.Compute.IComputeClient.TryAssignWorkerAsync(System.Nullable{EpicGames.Horde.Compute.ClusterId},EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)" />
+            <inheritdoc cref="M:EpicGames.Horde.Compute.IComputeClient.TryAssignWorkerAsync(System.Nullable{EpicGames.Horde.Compute.ClusterId},EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,System.Nullable{System.Boolean},Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)" />
         </member>
         <member name="M:EpicGames.Horde.Compute.ComputeClientExtensions.TryAssignWorkerAsync(EpicGames.Horde.Compute.IComputeClient,EpicGames.Horde.Compute.ClusterId,EpicGames.Horde.Compute.Requirements,System.String,Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)">
-            <inheritdoc cref="M:EpicGames.Horde.Compute.IComputeClient.TryAssignWorkerAsync(System.Nullable{EpicGames.Horde.Compute.ClusterId},EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)" />
+            <inheritdoc cref="M:EpicGames.Horde.Compute.IComputeClient.TryAssignWorkerAsync(System.Nullable{EpicGames.Horde.Compute.ClusterId},EpicGames.Horde.Compute.Requirements,System.String,EpicGames.Horde.Compute.ConnectionMetadataRequest,System.Nullable{System.Boolean},Microsoft.Extensions.Logging.ILogger,System.Threading.CancellationToken)" />
         </member>
         <member name="T:EpicGames.Horde.Compute.ComputeClientException">
             <summary>
@@ -12924,6 +12995,9 @@
             IP address of the remote agent machine running the compute task
             When using relay connection mode, this may be the IP of the relay rather than the remote machine itself.
             </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Compute.IComputeLease.Uba">
+            <inheritdoc cref="T:EpicGames.Horde.Compute.UbaConfig" />
         </member>
         <member name="P:EpicGames.Horde.Compute.IComputeLease.ConnectionMode">
             <summary>
@@ -13252,6 +13326,55 @@
         </member>
         <member name="M:EpicGames.Horde.Compute.Transports.TcpTransport.MarkCompleteAsync(System.Threading.CancellationToken)">
             <inheritdoc/>
+        </member>
+        <member name="T:EpicGames.Horde.Compute.UbaCrypto">
+            <summary>
+            Provides AES encryption and decryption functionality compatible with Unreal Build Accelerator (UBA) communication protocol.
+            Uses AES-128 in CBC mode with zero IV and no padding. Thread-safe through thread-local AES instances.
+            </summary>
+        </member>
+        <member name="M:EpicGames.Horde.Compute.UbaCrypto.#ctor(System.Byte[])">
+            <summary>
+            Constructor
+            </summary>
+            <param name="key">The 128-bit (16 byte) AES encryption key.</param>
+            <exception cref="T:System.ArgumentException"></exception>
+        </member>
+        <member name="M:EpicGames.Horde.Compute.UbaCrypto.Encrypt(System.Byte[])">
+            <summary>
+            Encrypts the specified data
+            </summary>
+            <param name="data">The data to encrypt. Can be any length.</param>
+            <returns>
+            A byte array containing the encrypted data. The array length matches the input length.
+            Only complete 16-byte blocks are encrypted; remaining bytes are left unmodified.
+            </returns>
+        </member>
+        <member name="M:EpicGames.Horde.Compute.UbaCrypto.Decrypt(System.Byte[])">
+            <summary>
+            Decrypts the specified data.
+            </summary>
+            <param name="data">The data to decrypt. Can be any length.</param>
+            <returns>
+            A byte array containing the decrypted data. The array length matches the input length.
+            Only complete 16-byte blocks are decrypted; remaining bytes are left unmodified.
+            </returns>
+        </member>
+        <member name="M:EpicGames.Horde.Compute.UbaCrypto.Transform(System.Byte[],System.Boolean)">
+            <summary>
+            Decrypt/encrypt method ported from C++ UBA
+            </summary>
+            <param name="src">Input buffer to operate on</param>
+            <param name="encrypt">Whether to encrypt (if false, decrypt)</param>
+            <returns>A new byte array with encrypted/decrypted data</returns>
+        </member>
+        <member name="M:EpicGames.Horde.Compute.UbaCrypto.Dispose">
+            <inheritdoc />
+        </member>
+        <member name="M:EpicGames.Horde.Compute.UbaCrypto.Dispose(System.Boolean)">
+            <summary>
+            Dispose
+            </summary>
         </member>
         <member name="T:EpicGames.Horde.Dashboard.GetDashboardConfigResponse">
             <summary>
@@ -13728,6 +13851,11 @@
             The vendor model id of the device
             </summary>
         </member>
+        <member name="P:EpicGames.Horde.Devices.CreateDeviceRequest.Tags">
+            <summary>
+            Any tags associated with the device
+            </summary>
+        </member>
         <member name="T:EpicGames.Horde.Devices.CreateDeviceResponse">
             <summary>
             Device creation response object
@@ -13814,6 +13942,11 @@
             Any notes provided for the device
             </summary>
         </member>
+        <member name="P:EpicGames.Horde.Devices.GetDeviceResponse.Tags">
+            <summary>
+            Metadata tags on the device
+            </summary>
+        </member>
         <member name="P:EpicGames.Horde.Devices.GetDeviceResponse.ProblemTime">
             <summary>
             If the device has a marked problem
@@ -13864,7 +13997,7 @@
              Device Utilization data
             </summary>
         </member>
-        <member name="M:EpicGames.Horde.Devices.GetDeviceResponse.#ctor(System.String,System.String,System.String,System.String,System.Boolean,System.String,System.String,System.String,System.String,System.Nullable{System.DateTime},System.Nullable{System.DateTime},System.Collections.Generic.List{EpicGames.Horde.Devices.GetDeviceUtilizationResponse},System.String,System.Nullable{System.DateTime},System.Nullable{System.DateTime},System.Nullable{System.Boolean},System.Nullable{System.DateTime},System.Nullable{System.DateTime})">
+        <member name="M:EpicGames.Horde.Devices.GetDeviceResponse.#ctor(System.String,System.String,System.String,System.String,System.Boolean,System.String,System.String,System.String,System.String,System.Nullable{System.DateTime},System.Nullable{System.DateTime},System.Collections.Generic.List{EpicGames.Horde.Devices.GetDeviceUtilizationResponse},System.String,System.Nullable{System.DateTime},System.Nullable{System.DateTime},System.Nullable{System.Boolean},System.Nullable{System.DateTime},System.Nullable{System.DateTime},System.Collections.Generic.List{System.String})">
             <summary>
             Device response constructor
             </summary>
@@ -13919,6 +14052,11 @@
             Additional message to attach to this request
             </summary>
         </member>
+        <member name="P:EpicGames.Horde.Devices.UpdateDeviceRequest.Tags">
+            <summary>
+            Tags on the device
+            </summary>
+        </member>
         <member name="T:EpicGames.Horde.Devices.DeviceErrorRequest">
             <summary>
             Device error report request object
@@ -13949,6 +14087,36 @@
             Whether to set the device as being cleaned, or not
             </summary>
         </member>
+        <member name="T:EpicGames.Horde.Devices.DeviceTagsRequest">
+            <summary>
+            Device tags request object
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Devices.DeviceTagsRequest.RequiredTags">
+            <summary>
+            Only devices with these tags will be considered for reservation
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Devices.DeviceTagsRequest.PreferredTags">
+            <summary>
+            Devices with these tags will be preferred over devices without them, but are not explicitly required
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Devices.DeviceTagsRequest.UndesiredTags">
+            <summary>
+            Devices with these tags will be considered, but only as a last resort
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Devices.DeviceTagsRequest.BlockedTags">
+            <summary>
+            Devices with these tags will not be considered for reservation
+            </summary>
+        </member>
+        <member name="M:EpicGames.Horde.Devices.DeviceTagsRequest.GetDuplicateEntries">
+            <summary>
+            Returns any duplicate tag entries
+            </summary>
+        </member>
         <member name="T:EpicGames.Horde.Devices.DeviceReservationRequest">
             <summary>
             Device reservation request object
@@ -13967,6 +14135,11 @@
         <member name="P:EpicGames.Horde.Devices.DeviceReservationRequest.ExcludeModels">
             <summary>
             The optional vendor model ids to exclude for this device
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Devices.DeviceReservationRequest.Tags">
+            <summary>
+            Desired device tags for this device
             </summary>
         </member>
         <member name="T:EpicGames.Horde.Devices.CreateDeviceReservationRequest">
@@ -14281,6 +14454,11 @@
             A specific device to reserve
             </summary>
         </member>
+        <member name="P:EpicGames.Horde.Devices.LegacyCreateReservationRequest.Tags">
+            <summary>
+            Desired metadata of the device
+            </summary>
+        </member>
         <member name="T:EpicGames.Horde.Devices.GetLegacyReservationResponse">
             <summary>
             Reservation response for legacy clients
@@ -14399,6 +14577,11 @@
         <member name="P:EpicGames.Horde.Devices.GetLegacyDeviceResponse.DeviceData">
             <summary>
             Associated device data
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Devices.GetLegacyDeviceResponse.Tags">
+            <summary>
+            Any tags associated with the device
             </summary>
         </member>
         <member name="T:EpicGames.Horde.Devices.DevicePlatformId">
@@ -14802,6 +14985,11 @@
             Name of clients used for anonymous requests.
             </summary>
         </member>
+        <member name="F:EpicGames.Horde.HordeHttpClient.StorageHttpClientName">
+            <summary>
+            Name of clients created for storage operations
+            </summary>
+        </member>
         <member name="F:EpicGames.Horde.HordeHttpClient.UploadRedirectHttpClientName">
             <summary>
             Name of clients created from the http client factory for handling upload redirects. Should not contain Horde auth headers.
@@ -14961,11 +15149,20 @@
         </member>
         <member name="M:EpicGames.Horde.HordeHttpClient.GetSecretAsync(EpicGames.Horde.Secrets.SecretId,System.Threading.CancellationToken)">
             <summary>
-            Retrieve information about a specific project
+            Retrieve information about a specific secret
             </summary>
             <param name="secretId">Id of the secret to retrieve</param>
             <param name="cancellationToken">Cancellation token for the operation</param>
-            <returns>Information about the requested project</returns>
+            <returns>Information about the requested secret</returns>
+        </member>
+        <member name="M:EpicGames.Horde.HordeHttpClient.ResolveSecretAsync(System.String,System.Threading.CancellationToken)">
+            <summary>
+            Retrieve information about a specific secret and property
+            </summary>
+            <param name="value">A string representation of a secret to retrieve.
+            A string that contains the "horde:secret:" prefix followed by secret id and property name e.g. 'horde:secret:my-secret.property' </param>
+            <param name="cancellationToken">Cancellation token for the operation</param>
+            <returns>Information about the requested secret</returns>
         </member>
         <member name="M:EpicGames.Horde.HordeHttpClient.GetServerInfoAsync(System.Threading.CancellationToken)">
             <summary>
@@ -15030,6 +15227,16 @@
             <param name="cancellationToken">Cancellation token for the operation</param>
             <returns></returns>
         </member>
+        <member name="M:EpicGames.Horde.HordeHttpClient.PutJobMetadataAsync(EpicGames.Horde.Jobs.JobId,System.Collections.Generic.IEnumerable{System.String},System.Collections.Generic.Dictionary{System.String,System.Collections.Generic.List{System.String}},System.Threading.CancellationToken)">
+            <summary>
+            Apply metadata tags to jobs and steps
+            </summary>
+            <param name="id"></param>
+            <param name="jobMetaData"></param>
+            <param name="stepMetaData"></param>
+            <param name="cancellationToken"></param>
+            <returns></returns>
+        </member>
         <member name="M:EpicGames.Horde.HordeHttpClient.GetSearchLogAsync(EpicGames.Horde.Logs.LogId,System.String,System.Int32,System.Threading.CancellationToken)">
             <summary>
             Get the given log file 
@@ -15067,6 +15274,30 @@
             <param name="projectId"></param>
             <param name="cancellationToken"></param>
             <returns></returns>
+        </member>
+        <member name="M:EpicGames.Horde.HordeHttpClient.GetDevicesAsync(System.Threading.CancellationToken)">
+            <summary>
+            Retrieves information about all devices
+            </summary>
+            <param name="cancellationToken">Cancellation token for the operation</param>
+            <returns>Collection of GetDeviceResponse containing information about all devices</returns>
+        </member>
+        <member name="M:EpicGames.Horde.HordeHttpClient.GetDeviceAsync(System.String,System.Threading.CancellationToken)">
+            <summary>
+            Retrieves information about the specified device
+            </summary>
+            <param name="deviceId">Id of the device to query</param>
+            <param name="cancellationToken">Cancellation token for the operation</param>
+            <returns>GetDeviceResponse containing information about the device</returns>
+        </member>
+        <member name="M:EpicGames.Horde.HordeHttpClient.PutDeviceUpdateAsync(System.String,EpicGames.Horde.Devices.UpdateDeviceRequest,System.Threading.CancellationToken)">
+            <summary>
+            Updates an individual device with the requested fields
+            </summary>
+            <param name="deviceId">Id of the device to update</param>
+            <param name="request">Request object containing the fields to update</param>
+            <param name="cancellationToken">Cancellation token for the operation</param>
+            <returns>The response message from the http request</returns>
         </member>
         <member name="T:EpicGames.Horde.HordeHttpMessageHandler">
             <summary>
@@ -15578,6 +15809,16 @@
              Known Gauntlet events associated with test context
             </summary>
         </member>
+        <member name="F:EpicGames.Horde.Issues.Handlers.GauntletIssueHandler.s_skipGauntletEvents">
+            <summary>
+              Gauntlet events to skip issue generation
+            </summary>
+        </member>
+        <member name="F:EpicGames.Horde.Issues.Handlers.GauntletIssueHandler.s_unspecificSummaries">
+            <summary>
+             Known summaries that are not specific enough
+            </summary>
+        </member>
         <member name="P:EpicGames.Horde.Issues.Handlers.GauntletIssueHandler.Priority">
             <inheritdoc/>
         </member>
@@ -15679,11 +15920,16 @@
         </member>
         <member name="T:EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler">
             <summary>
-            Instance of a localization error
+            Instance of an issue handler for localization warnings/errors
             </summary>
         </member>
         <member name="P:EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.Priority">
             <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.#ctor(EpicGames.Horde.Issues.IssueHandlerContext)">
+            <summary>
+            Constructor
+            </summary>
         </member>
         <member name="M:EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.IsMatchingEventId(System.Nullable{Microsoft.Extensions.Logging.EventId})">
             <summary>
@@ -15699,19 +15945,29 @@
             <param name="eventId"></param>
             <returns></returns>
         </member>
-        <member name="M:EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.AddLocalizationIssueKeys(System.Collections.Generic.HashSet{EpicGames.Horde.Issues.IssueKey},EpicGames.Horde.Issues.IssueEvent,EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.LocalizationData)">
+        <member name="M:EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.AddLocalizationIssueKeys(System.Collections.Generic.HashSet{EpicGames.Horde.Issues.IssueKey},EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.LocalizationData)">
             <summary>
-            Extracts the localization properties of an IssueEvent to generate all the IssueKeys
+            Generate all the IssueKeys with the extracted LocalizationData
             </summary>
             <param name="keys">Set of keys</param>
-            <param name="issueEvent">The event data</param>
             <param name="data">The localization data</param>
         </member>
-        <member name="M:EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.GetLocalizationData(EpicGames.Horde.Issues.IssueEvent,EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.LocalizationData)">
+        <member name="M:EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.GetLocalizationData(EpicGames.Horde.Issues.IssueEvent)">
             <summary>
             Extracts the localization data from the properties of an IssueEvent
             </summary>
             <param name="issueEvent">The event data</param>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.ConvertLocationToFile(EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.LocalizationData)">
+            <summary>
+            Location data in LocalizationData may contain file information. We can try to parse it.
+            </summary>
+            <param name="data">The localization data</param>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.RemoveFilesExtension(EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.LocalizationData)">
+            <summary>
+            LocalizationData file paths may contain extensions, remove them
+            </summary>
             <param name="data">The localization data</param>
         </member>
         <member name="M:EpicGames.Horde.Issues.Handlers.LocalizationIssueHandler.HandleEvent(EpicGames.Horde.Issues.IssueEvent)">
@@ -15876,6 +16132,35 @@
         <member name="M:EpicGames.Horde.Issues.Handlers.UnacceptableWordsIssueHandler.GetIssues">
             <inheritdoc/>
         </member>
+        <member name="T:EpicGames.Horde.Issues.Handlers.WorldLeakIssueHandler">
+            <summary>
+            World Leak error issue handler
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Issues.Handlers.WorldLeakIssueHandler.Priority">
+            <inheritdoc/>
+        </member>
+        <member name="P:EpicGames.Horde.Issues.Handlers.WorldLeakIssueHandler.LingeringReference">
+            <summary>
+            Log value describing the object reference preventing garbage collection
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Issues.Handlers.WorldLeakIssueHandler.ObjectFlags">
+            <summary>
+            Log value describing the flag on an object in the leak reference chain
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Issues.Handlers.WorldLeakIssueHandler.ObjectText">
+            <summary>
+            Log value describing an object in the leak reference chain
+            </summary>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.Handlers.WorldLeakIssueHandler.HandleEvent(EpicGames.Horde.Issues.IssueEvent)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.Handlers.WorldLeakIssueHandler.GetIssues">
+            <inheritdoc/>
+        </member>
         <member name="T:EpicGames.Horde.Issues.IIssueFingerprint">
             <summary>
             Fingerprint for an issue
@@ -15982,6 +16267,11 @@
             Gets this event data as a BSON document
             </summary>
         </member>
+        <member name="P:EpicGames.Horde.Issues.IssueEvent.AuditLogger">
+            <summary>
+            <see cref="T:EpicGames.Horde.Issues.IssueAuditLogger"/> attached to this event
+            </summary>
+        </member>
         <member name="M:EpicGames.Horde.Issues.IssueEvent.#ctor(System.Int32,Microsoft.Extensions.Logging.LogLevel,System.Nullable{Microsoft.Extensions.Logging.EventId},System.Collections.Generic.IReadOnlyList{EpicGames.Core.JsonLogEvent})">
             <summary>
             Constructor
@@ -16045,6 +16335,110 @@
             <param name="type">The type of issue</param>
             <param name="summaryTemplate">Template for the summary string to display for the issue</param>
             <param name="changeFilter">Filter for changes covered by this issue</param>
+        </member>
+        <member name="T:EpicGames.Horde.Issues.IssueAuditLogger">
+            <summary>
+            Temporary log buffer to store information about an <see cref="T:EpicGames.Horde.Issues.IssueEvent"/> before it's assigned to a build health issue
+            </summary>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.IssueAuditLogger.BeginScope``1(``0)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.IssueAuditLogger.IsEnabled(Microsoft.Extensions.Logging.LogLevel)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.IssueAuditLogger.#ctor">
+            <summary>
+            Constructor
+            </summary>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.IssueAuditLogger.GetEntries">
+            <summary>
+            Gets list of <see cref="T:EpicGames.Horde.Issues.IssueAuditLogEntry"/> objects in the buffer
+            </summary>
+            <returns>List of log entries</returns>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.IssueAuditLogger.Log``1(Microsoft.Extensions.Logging.LogLevel,Microsoft.Extensions.Logging.EventId,``0,System.Exception,System.Func{``0,System.Exception,System.String})">
+            <summary>
+            Stores a <see cref="T:EpicGames.Horde.Issues.IssueAuditLogEntry"/> in the log buffer
+            </summary>
+            <param name="logLevel">Entry will be written on this level.</param>
+            <param name="eventId">Id of the event.</param>
+            <param name="state">The entry to be written. Can be also an object.</param>
+            <param name="exception">The exception related to this entry.</param>
+            <param name="formatter">Function to create a <see cref="T:System.String"/> message of the <paramref name="state"/> and <paramref name="exception"/>.</param>
+            <typeparam name="TState">The type of the object to be written.</typeparam>
+        </member>
+        <member name="T:EpicGames.Horde.Issues.IssueAuditLogEntry">
+            <summary>
+            Buffered log entry stored in a <see cref="T:EpicGames.Horde.Issues.IssueAuditLogger"/>
+            </summary>
+            <remarks>
+            Constructor
+            </remarks>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.IssueAuditLogEntry.#ctor(Microsoft.Extensions.Logging.LogLevel,System.String,System.Object[])">
+            <summary>
+            Buffered log entry stored in a <see cref="T:EpicGames.Horde.Issues.IssueAuditLogger"/>
+            </summary>
+            <remarks>
+            Constructor
+            </remarks>
+        </member>
+        <member name="F:EpicGames.Horde.Issues.IssueAuditLogEntry._logLevel">
+            <summary>
+            Severity level at which to log the entry
+            </summary>
+        </member>
+        <member name="F:EpicGames.Horde.Issues.IssueAuditLogEntry._messageTemplate">
+            <summary>
+            Message template for structured log entry
+            </summary>
+        </member>
+        <member name="F:EpicGames.Horde.Issues.IssueAuditLogEntry._args">
+            <summary>
+            Arguments to be injected in the message template of the entry
+            </summary>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.IssueAuditLogEntry.GetLogLevel">
+            <summary>
+            Log level accessor
+            </summary>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.IssueAuditLogEntry.GetMessageTemplate">
+            <summary>
+            Message template accessor
+            </summary>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.IssueAuditLogEntry.GetArgs">
+            <summary>
+            Args accessor
+            </summary>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.IssueAuditLogEntry.Equals(EpicGames.Horde.Issues.IssueAuditLogEntry)">
+            <summary>
+            Compares against another IssueAuditLogEntry object for equality
+            </summary>
+            <param name="otherEntry">Other entry to compare against</param>
+            <returns>True if the two entries have the same log level, message template, and arguments.</returns>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.IssueAuditLogEntry.GetHashCode">
+            <summary>
+            Returns the underlying value hashcode
+            </summary>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.IssueAuditLogEntry.Equals(System.Object)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.IssueAuditLogEntry.op_Equality(EpicGames.Horde.Issues.IssueAuditLogEntry,EpicGames.Horde.Issues.IssueAuditLogEntry)">
+            <summary>
+            Compares two IssueAuditLogEntry objects for equality
+            </summary>
+        </member>
+        <member name="M:EpicGames.Horde.Issues.IssueAuditLogEntry.op_Inequality(EpicGames.Horde.Issues.IssueAuditLogEntry,EpicGames.Horde.Issues.IssueAuditLogEntry)">
+            <summary>
+            Compares two IssueAuditLogEntry objects for inequality
+            </summary>
         </member>
         <member name="T:EpicGames.Horde.Issues.IssueExtensions">
             <summary>
@@ -18651,6 +19045,11 @@
             The last update time
             </summary>
         </member>
+        <member name="P:EpicGames.Horde.Jobs.IJob.Metadata">
+            <summary>
+            The job meta data
+            </summary>
+        </member>
         <member name="P:EpicGames.Horde.Jobs.IJob.UpdateIndex">
             <summary>
             Update counter for this document. Any updates should compare-and-swap based on the value of this counter, or increment it in the case of server-side updates.
@@ -18876,6 +19275,14 @@
             <param name="jobTiming">Job timing information</param>
             <param name="logger">Logger for any diagnostic messages</param>
             <returns>Map of node to expected timing info</returns>
+        </member>
+        <member name="M:EpicGames.Horde.Jobs.JobExtensions.GetStepCompletionInfo(EpicGames.Horde.Jobs.IJob)">
+            <summary>
+            Gets the step completion info of the job.
+            </summary>
+            <param name="job">The job document</param>
+            <returns>The job's step completion info.</returns>
+            <remarks>Any steps not in a terminal state (<see cref="F:EpicGames.Horde.Jobs.JobStepState.Completed"/>, <see cref="F:EpicGames.Horde.Jobs.JobStepState.Aborted"/>, <see cref="F:EpicGames.Horde.Jobs.JobStepState.Skipped"/>) are excluded in total counts except <see cref="P:EpicGames.Horde.Jobs.JobStepsCompletionInfo.StepTotalCount"/>.</remarks>
         </member>
         <member name="M:EpicGames.Horde.Jobs.JobExtensions.GetAverageWaitTime(EpicGames.Horde.Jobs.Graphs.IGraph,EpicGames.Horde.Jobs.IJobStepBatch,EpicGames.Horde.Jobs.Timing.IJobTiming,Microsoft.Extensions.Logging.ILogger)">
             <summary>
@@ -19212,6 +19619,11 @@
             Annotations for this node
             </summary>
         </member>
+        <member name="P:EpicGames.Horde.Jobs.IJobStep.Metadata">
+            <summary>
+            Metadata for this node
+            </summary>
+        </member>
         <member name="P:EpicGames.Horde.Jobs.IJobStep.State">
             <summary>
             Current state of the job step. This is updated automatically when runs complete.
@@ -19390,6 +19802,56 @@
         <member name="M:EpicGames.Horde.Jobs.TimingInfo.CopyToResponse(EpicGames.Horde.Jobs.GetTimingInfoResponse)">
             <summary>
             Copies this info to a repsonse object
+            </summary>
+        </member>
+        <member name="T:EpicGames.Horde.Jobs.JobStepsCompletionInfo">
+            <summary>
+            Step completion information
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.JobStepsCompletionInfo.StepPassCount">
+            <summary>
+            The total count of steps passed within a job.
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.JobStepsCompletionInfo.StepWarningCount">
+            <summary>
+            The total count of steps with a warning result within a job.
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.JobStepsCompletionInfo.StepFailureCount">
+            <summary>
+            The total count of steps with a failure result within a job.
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.JobStepsCompletionInfo.StepTotalCount">
+            <summary>
+            The total number of steps within a job.
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.JobStepsCompletionInfo.JobStepsTotalTime">
+            <summary>
+            The total step time for the job, in seconds.
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.JobStepsCompletionInfo.PassRatio">
+            <summary>
+            The pass count as compared to the total step count.
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.JobStepsCompletionInfo.PassWithWarningRatio">
+            <summary>
+            The pass and warning count as compared to the total step count.
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.JobStepsCompletionInfo.WarningRatio">
+            <summary>
+            The warning count as compared to the total step count.
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.JobStepsCompletionInfo.FailureRatio">
+            <summary>
+            The failure count as compared to the total step count.
             </summary>
         </member>
         <member name="T:EpicGames.Horde.Jobs.IChainedJob">
@@ -19775,6 +20237,11 @@
             The parent step id if any
             </summary>
         </member>
+        <member name="P:EpicGames.Horde.Jobs.CreateJobRequest.RunAsScheduler">
+            <summary>
+            Run the job as the scheduler for debugging purposes, requires debugging ACL permission
+            </summary>
+        </member>
         <member name="M:EpicGames.Horde.Jobs.CreateJobRequest.#ctor(EpicGames.Horde.Streams.StreamId,EpicGames.Horde.Jobs.Templates.TemplateId)">
             <summary>
             Private constructor for serialization
@@ -19829,6 +20296,21 @@
         <member name="P:EpicGames.Horde.Jobs.UpdateJobRequest.Arguments">
             <summary>
             New list of arguments for the job. Only -Target= arguments can be modified after the job has started.
+            </summary>
+        </member>
+        <member name="T:EpicGames.Horde.Jobs.PutJobMetadataRequest">
+            <summary>
+            Job metadata put request
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.PutJobMetadataRequest.JobMetaData">
+            <summary>
+            Meta data to append to the job
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.PutJobMetadataRequest.StepMetaData">
+            <summary>
+            Step meta data to append, JobStepId => list of meta data strings
             </summary>
         </member>
         <member name="T:EpicGames.Horde.Jobs.JobReportPlacement">
@@ -20054,6 +20536,11 @@
         <member name="P:EpicGames.Horde.Jobs.GetJobResponse.Targets">
             <summary>
             Custom list of targets for the job
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.GetJobResponse.Metadata">
+            <summary>
+            List of metadata for this job
             </summary>
         </member>
         <member name="P:EpicGames.Horde.Jobs.GetJobResponse.UpdateTime">
@@ -20328,6 +20815,11 @@
         <member name="P:EpicGames.Horde.Jobs.GetJobStepResponse.Annotations">
             <summary>
             Annotations for this node
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.GetJobStepResponse.Metadata">
+            <summary>
+            List of metadata for this step
             </summary>
         </member>
         <member name="P:EpicGames.Horde.Jobs.GetJobStepResponse.State">
@@ -20863,6 +21355,16 @@
         <member name="P:EpicGames.Horde.Jobs.GetJobStepRefResponse.IssueIds">
             <summary>
             The issues which affected this step
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.GetJobStepRefResponse.Metadata">
+            <summary>
+            The step meta data for this step
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.GetJobStepRefResponse.JobStartTime">
+            <summary>
+            Time at which the job started
             </summary>
         </member>
         <member name="P:EpicGames.Horde.Jobs.GetJobStepRefResponse.StartTime">
@@ -22453,6 +22955,31 @@
             </summary>
             <param name="id">Id of the new document</param>
         </member>
+        <member name="T:EpicGames.Horde.Jobs.TestData.GetJobStepTestDataIDResponse">
+            <summary>
+            Response object containing the testdata id and the associated test
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.TestData.GetJobStepTestDataIDResponse.TestDataId">
+            <summary>
+            The unique testdata id
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.TestData.GetJobStepTestDataIDResponse.TestKey">
+            <summary>
+            The test key related to the testdata
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.TestData.GetJobStepTestDataIDResponse.TestName">
+            <summary>
+            The test name related to the testdata
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.TestData.GetJobStepTestDataIDResponse.TestNameRef">
+            <summary>
+            The test name reference id related to the testdata
+            </summary>
+        </member>
         <member name="T:EpicGames.Horde.Jobs.TestData.GetTestDataResponse">
             <summary>
             Response object describing test results
@@ -22491,6 +23018,11 @@
         <member name="P:EpicGames.Horde.Jobs.TestData.GetTestDataResponse.CommitId">
             <summary>
             The changelist number that contained the data
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.TestData.GetTestDataResponse.PreflightCommitId">
+            <summary>
+            The preflight commit id if any
             </summary>
         </member>
         <member name="P:EpicGames.Horde.Jobs.TestData.GetTestDataResponse.Key">
@@ -23003,9 +23535,14 @@
             The list of tag ids associated with the test session
             </summary>
         </member>
-        <member name="P:EpicGames.Horde.Jobs.TestData.GetTestSessionResponse.BuildCommitId">
+        <member name="P:EpicGames.Horde.Jobs.TestData.GetTestSessionResponse.CommitId">
             <summary>
             The commit id associated with the test session
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.TestData.GetTestSessionResponse.CommitOrder">
+            <summary>
+            The commit order associated with the test session
             </summary>
         </member>
         <member name="P:EpicGames.Horde.Jobs.TestData.GetTestSessionResponse.Duration">
@@ -23083,9 +23620,19 @@
             The test session id associated with the phase session
             </summary>
         </member>
-        <member name="P:EpicGames.Horde.Jobs.TestData.GetTestPhaseSessionResponse.BuildCommitId">
+        <member name="P:EpicGames.Horde.Jobs.TestData.GetTestPhaseSessionResponse.TagIds">
+            <summary>
+            The list of tag ids associated with the phase session
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.TestData.GetTestPhaseSessionResponse.CommitId">
             <summary>
             The commit id associated with the phase session
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Jobs.TestData.GetTestPhaseSessionResponse.CommitOrder">
+            <summary>
+            The commit order associated with the phase session
             </summary>
         </member>
         <member name="P:EpicGames.Horde.Jobs.TestData.GetTestPhaseSessionResponse.Duration">
@@ -25053,6 +25600,12 @@
         <member name="M:EpicGames.Horde.Secrets.HttpSecretCollection.GetAsync(EpicGames.Horde.Secrets.SecretId,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.Horde.Secrets.HttpSecretCollection.GetAsync(EpicGames.Horde.Secrets.SecretId,System.Object,System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.Horde.Secrets.HttpSecretCollection.ResolveAsync(System.String,System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
         <member name="T:EpicGames.Horde.Secrets.ISecret">
             <summary>
             Information about a secret
@@ -25068,6 +25621,26 @@
             The secret values
             </summary>
         </member>
+        <member name="T:EpicGames.Horde.Secrets.ISecretProperty">
+            <summary>
+            Information about a single property of a secret
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Secrets.ISecretProperty.Id">
+            <summary>
+            Identifier for the secret
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Secrets.ISecretProperty.Name">
+            <summary>
+            The name of the property from the secret
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Secrets.ISecretProperty.Value">
+            <summary>
+            The value of the property from the secret
+            </summary>
+        </member>
         <member name="T:EpicGames.Horde.Secrets.ISecretCollection">
             <summary>
             Collection of secrets
@@ -25078,6 +25651,23 @@
             Resolve a secret to concrete values
             </summary>
             <param name="secretId">Identifier for the secret</param>
+            <param name="cancellationToken">Cancellation token for the operation</param>
+        </member>
+        <member name="M:EpicGames.Horde.Secrets.ISecretCollection.GetAsync(EpicGames.Horde.Secrets.SecretId,System.Object,System.Threading.CancellationToken)">
+            <summary>
+            Resolve a secret to concrete values
+            </summary>
+            <param name="secretId">Identifier for the secret</param>
+            <param name="config">A SecretsConfig object</param>
+            <param name="cancellationToken">Cancellation token for the operation</param>
+            <remarks>The method should only be used when the config cannot be retrieved from global config object, for example when it as not initialized during a config load</remarks>
+        </member>
+        <member name="M:EpicGames.Horde.Secrets.ISecretCollection.ResolveAsync(System.String,System.Threading.CancellationToken)">
+            <summary>
+            Converts the string representation of a secret and property to a concrete value
+            The format of the string is 'horde:secret:secret-id.property-name'
+            </summary>
+            <param name="value">A string that contains a secret ID and property name</param>
             <param name="cancellationToken">Cancellation token for the operation</param>
         </member>
         <member name="T:EpicGames.Horde.Secrets.SecretId">
@@ -25148,6 +25738,31 @@
             </summary>
         </member>
         <member name="M:EpicGames.Horde.Secrets.GetSecretResponse.#ctor(EpicGames.Horde.Secrets.SecretId,System.Collections.Generic.Dictionary{System.String,System.String})">
+            <summary>
+            Constructor
+            </summary>
+        </member>
+        <member name="T:EpicGames.Horde.Secrets.GetSecretPropertyResponse">
+            <summary>
+            Gets data for a particular secret and property
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Secrets.GetSecretPropertyResponse.Id">
+            <summary>
+            Id of the secret
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Secrets.GetSecretPropertyResponse.Name">
+            <summary>
+            Name of the property in the secret
+            </summary>
+        </member>
+        <member name="P:EpicGames.Horde.Secrets.GetSecretPropertyResponse.Value">
+            <summary>
+            Value of the property in the secret
+            </summary>
+        </member>
+        <member name="M:EpicGames.Horde.Secrets.GetSecretPropertyResponse.#ctor(EpicGames.Horde.Secrets.SecretId,System.String,System.String)">
             <summary>
             Constructor
             </summary>
@@ -25951,11 +26566,6 @@
             User to log into Perforce with (defaults to buildmachine)
             </summary>
         </member>
-        <member name="P:EpicGames.Horde.Streams.IWorkspaceType.Password">
-            <summary>
-            Password to use to log into the workspace
-            </summary>
-        </member>
         <member name="P:EpicGames.Horde.Streams.IWorkspaceType.Identifier">
             <summary>
             Identifier to distinguish this workspace from other workspaces. Defaults to the workspace type name.
@@ -26448,9 +27058,6 @@
         <member name="P:EpicGames.Horde.Streams.GetWorkspaceTypeResponse.UserName">
             <inheritdoc/>
         </member>
-        <member name="P:EpicGames.Horde.Streams.GetWorkspaceTypeResponse.EpicGames#Horde#Streams#IWorkspaceType#Password">
-            <inheritdoc/>
-        </member>
         <member name="P:EpicGames.Horde.Streams.GetWorkspaceTypeResponse.Identifier">
             <inheritdoc/>
         </member>
@@ -26743,9 +27350,19 @@
             <param name="errorMessage">Error message if the id cannot be parsed</param>
             <returns>True if the identifier was parsed</returns>
         </member>
+        <member name="M:EpicGames.Horde.StringId.TryParse(EpicGames.Core.Utf8String,System.Int32,EpicGames.Horde.StringId@,System.String@)">
+            <summary>
+            Validates the given string as a StringId, normalizing it if necessary.
+            </summary>
+            <param name="text">Text to validate as a StringId</param>
+            <param name="maxLength">Max length allowed of the string, usually just the constant MaxLength</param>
+            <param name="id">Parsed identifier</param>
+            <param name="errorMessage">Error message if the id cannot be parsed</param>
+            <returns>True if the identifier was parsed</returns>
+        </member>
         <member name="M:EpicGames.Horde.StringId.ToLower(EpicGames.Core.Utf8String)">
             <summary>
-            Converts a utf8 string to lowercase
+            Converts an utf8 string to lowercase
             </summary>
             <param name="text"></param>
             <returns></returns>
@@ -29110,14 +29727,19 @@
             Outcome of the step, once complete.
             </summary>
         </member>
-        <member name="P:HordeServer.Jobs.IJobStepRef.UpdateIssues">
+        <member name="P:HordeServer.Jobs.IJobStepRef.Metadata">
             <summary>
-            Whether this step should update issues
+            Metadata for the step
             </summary>
         </member>
         <member name="P:HordeServer.Jobs.IJobStepRef.IssueIds">
             <summary>
             Issues ids affecting this job step
+            </summary>
+        </member>
+        <member name="P:HordeServer.Jobs.IJobStepRef.UpdateIssues">
+            <summary>
+            Whether this step should update issues
             </summary>
         </member>
         <member name="P:HordeServer.Jobs.IJobStepRef.LastSuccess">
@@ -29138,6 +29760,11 @@
         <member name="P:HordeServer.Jobs.IJobStepRef.BatchInitTime">
             <summary>
             Time taken for this batch to initialize
+            </summary>
+        </member>
+        <member name="P:HordeServer.Jobs.IJobStepRef.JobStartTimeUtc">
+            <summary>
+            Time at which the job started
             </summary>
         </member>
         <member name="P:HordeServer.Jobs.IJobStepRef.StartTimeUtc">

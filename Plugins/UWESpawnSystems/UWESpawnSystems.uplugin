@@ -33,6 +33,10 @@
     {
       "Name": "UWEDynamicItems",
       "Enabled": true
+    },
+    {
+      "Name": "CommonLoadingScreen",
+      "Enabled": true
     }
   ]
 }

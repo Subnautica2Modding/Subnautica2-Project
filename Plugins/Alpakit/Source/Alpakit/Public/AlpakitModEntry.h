@@ -13,6 +13,10 @@ class SAlpakitModEntry : public SCompoundWidget {
 
     void PackageMod(const TArray<TSharedPtr<SAlpakitModEntry>>& NextEntries) const;
     void OnEnableCheckboxChanged(ECheckBoxState NewState);
+    void OnModLibDependencyChanged(ECheckBoxState NewState);
+    bool DependsOnModLib() const;
+
+    static inline const FString ModLibPluginName = TEXT("SN2ModLib");
 
     FORCEINLINE bool IsSelected() {
         return Checkbox && Checkbox->IsChecked();

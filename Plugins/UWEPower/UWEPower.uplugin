@@ -45,6 +45,14 @@
     {
       "Name": "UWESpawnSystems",
       "Enabled": true
+    },
+    {
+      "Name": "UWEInterfaces",
+      "Enabled": true
+    },
+    {
+      "Name": "Niagara",
+      "Enabled": true
     }
   ]
 }

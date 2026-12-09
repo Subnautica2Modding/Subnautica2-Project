@@ -1,4 +1,4 @@
-// Copyright (c), Firelight Technologies Pty, Ltd. 2012-2025.
+// Copyright (c), Firelight Technologies Pty, Ltd. 2012-2026.
 using System.IO;
 
 namespace UnrealBuildTool.Rules
@@ -11,10 +11,9 @@ namespace UnrealBuildTool.Rules
         public FMODStudioEditor(TargetInfo Target)
     #endif
         {
-            PCHUsage = PCHUsageMode.NoSharedPCHs;
-            PrivatePCHHeaderFile = "Private/FMODStudioEditorPrivatePCH.h";
+            PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-            bUseUnity = false;
+            bUseUnity = true;
 
             PrivateIncludePaths.AddRange(
                 new string[] {

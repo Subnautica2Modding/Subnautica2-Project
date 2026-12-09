@@ -25,6 +25,18 @@
     {
       "Name": "FMODStudio",
       "Enabled": true
+    },
+    {
+      "Name": "PropertyAccessNode",
+      "Enabled": true
+    },
+    {
+      "Name": "Prefabricator",
+      "Enabled": true
+    },
+    {
+      "Name": "PCG",
+      "Enabled": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-// Copyright (c), Firelight Technologies Pty, Ltd. 2012-2025.
+// Copyright (c), Firelight Technologies Pty, Ltd. 2012-2026.
 
 #pragma once
 
@@ -208,7 +208,8 @@ struct FFMODProjectLocale
     {}
 };
 
-UCLASS(config = Engine, defaultconfig)
+// modkit: config = FMOD like the game, which ships its FMOD settings in DefaultFMOD.ini
+UCLASS(config = FMOD, defaultconfig)
 class FMODSTUDIO_API UFMODSettings : public UObject
 {
     GENERATED_UCLASS_BODY()
@@ -454,7 +455,8 @@ public:
     */
     UPROPERTY(config, EditAnywhere, Category = Advanced, meta = (ConfigRestartRequired=true))
     bool bFMODAudioLinkEnabled;
-    
+
+    // modkit: game setting, class of the component AFMODAmbientSound creates (UWEFMODAudioComponent in DefaultFMOD.ini)
     UPROPERTY(config, EditAnywhere, NoClear, Category = Advanced)
     TSoftClassPtr<UFMODAudioComponent> AudioComponentClass;
 

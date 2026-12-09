@@ -27,6 +27,7 @@ public class SN2ModTools : ModuleRules
 			"UMGEditor",
 			"UMG",
 			"Settings",
+			"PropertyEditor",
 		});
 	}
 }

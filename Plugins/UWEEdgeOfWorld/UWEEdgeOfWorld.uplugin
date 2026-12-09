@@ -53,6 +53,10 @@
     {
       "Name": "UWEGameConfiguration",
       "Enabled": true
+    },
+    {
+      "Name": "UWEProxyWorld",
+      "Enabled": true
     }
   ]
 }

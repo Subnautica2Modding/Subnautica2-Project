@@ -29,6 +29,10 @@
     {
       "Name": "ReplicationGraph",
       "Enabled": true
+    },
+    {
+      "Name": "UWEProxyWorld",
+      "Enabled": true
     }
   ]
 }

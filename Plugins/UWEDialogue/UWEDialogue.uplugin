@@ -53,6 +53,14 @@
     {
       "Name": "UWEAnalytics",
       "Enabled": true
+    },
+    {
+      "Name": "UWEGameplayTime",
+      "Enabled": true
+    },
+    {
+      "Name": "UWESaveSystem",
+      "Enabled": true
     }
   ]
 }

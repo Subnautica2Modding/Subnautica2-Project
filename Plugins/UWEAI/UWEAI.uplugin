@@ -151,6 +151,10 @@
       "Enabled": true
     },
     {
+      "Name": "Mercuna",
+      "Enabled": true
+    },
+    {
       "Name": "UWEEventTracker",
       "Enabled": true
     },
@@ -160,6 +164,14 @@
     },
     {
       "Name": "UWEEdgeOfWorld",
+      "Enabled": true
+    },
+    {
+      "Name": "UWEAnim",
+      "Enabled": true
+    },
+    {
+      "Name": "UWEAIDirector",
       "Enabled": true
     }
   ]

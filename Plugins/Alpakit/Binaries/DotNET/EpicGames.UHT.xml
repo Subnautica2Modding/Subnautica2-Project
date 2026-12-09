@@ -4,29 +4,91 @@
         <name>EpicGames.UHT</name>
     </assembly>
     <members>
-        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtCodeGenerator.GetSingletonName(EpicGames.UHT.Types.UhtObject,System.Boolean)">
+        <member name="T:EpicGames.UHT.Exporters.CodeGen.UhtSingletonType">
+            <summary>
+            Type of singleton to retrieve a name or declaration for
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Exporters.CodeGen.UhtSingletonType.Registered">
+            <summary>
+            Function that returns a fully constructed object - the distinction between this and Unregistered is only important for classes.
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Exporters.CodeGen.UhtSingletonType.Unregistered">
+            <summary>
+            Function that returns a partially constructed object
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Exporters.CodeGen.UhtSingletonType.ConstInit">
+            <summary>
+            Constinit variable (C++20 feature)
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Exporters.CodeGen.UhtSingletonType.Statics">
+            <summary>
+            Struct containing initialization data for the object 
+            </summary>
+        </member>
+        <member name="T:EpicGames.UHT.Exporters.CodeGen.IUhtSingletonNameProvider">
+            <summary>
+            Interface to provide singleton names during code generation. 
+            </summary>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.IUhtSingletonNameProvider.GetSingletonName(EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
+            <summary>
+            Return the singleton name for the given object
+            </summary>
+            <param name="obj">Object in question - may be a struct, function, class etc or a package</param>
+            <param name="type">Type of declaration to get</param>
+            <returns>Singleton function name</returns>
+        </member>
+        <member name="T:EpicGames.UHT.Exporters.CodeGen.IUhtSessionSettingsProvider">
+            <summary>
+            Interface to provide global settings during code generation. 
+            </summary>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.IUhtSessionSettingsProvider.IsUsingCompiledInObjectFormat(EpicGames.Core.UhtCompiledInObjectFormat)">
+            <summary>
+            Returns whether UHT should generate a certain type of code for compiled-in object instances
+            </summary>
+            <param name="format">Format to test for</param>
+            <returns>Whether the given format is active - multiple formats may be active in certain development modes</returns>
+        </member>
+        <member name="P:EpicGames.UHT.Exporters.CodeGen.IUhtSessionSettingsProvider.IsUsingMultipleCompiledInObjectFormats">
+            <summary>
+            Returns whether UHT is emitting code for multiple compiled-in object formats, and therefore such
+            code should be surrounded by preprocessor checks
+            </summary>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtCodeGenerator.GetSingletonName(EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
             <summary>
             Return the singleton name for an object
             </summary>
-            <param name="obj">The object in question.</param>
-            <param name="registered">If true, return the registered singleton name.  Otherwise return the unregistered.</param>
+            <param name="obj">The type or package in question.</param>
+            <param name="type">Type of declaration to get</param>
             <returns>Singleton name or "nullptr" if Object is null</returns>
         </member>
-        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtCodeGenerator.GetExternalDecl(EpicGames.UHT.Types.UhtObject,System.Boolean)">
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtCodeGenerator.GetExternalDecl(EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
             <summary>
             Return the external declaration for an object
             </summary>
             <param name="obj">The object in question.</param>
-            <param name="registered">If true, return the registered external declaration.  Otherwise return the unregistered.</param>
+            <param name="type">Type of declaration to get</param>
             <returns>External declaration</returns>
         </member>
-        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtCodeGenerator.GetExternalDecl(System.Int32,System.Boolean)">
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtCodeGenerator.GetExternalDecl(System.Int32,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
             <summary>
             Return the external declaration for an object
             </summary>
             <param name="objectIndex">The object in question.</param>
-            <param name="registered">If true, return the registered external declaration.  Otherwise return the unregistered.</param>
+            <param name="type">Type of declaration to get</param>
             <returns>External declaration</returns>
+        </member>
+        <member name="P:EpicGames.UHT.Exporters.CodeGen.UhtCodeGenerator.IsUsingMultipleCompiledInObjectFormats">
+            <summary>
+            Returns whether UHT is emitting code for multiple compiled-in object formats, and therefore such
+            code should be surrounded by preprocessor checks
+            </summary>
         </member>
         <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtCodeGenerator.InitVerseInfo(EpicGames.UHT.Exporters.CodeGen.UhtCodeGenerator.HeaderInfo@,EpicGames.UHT.Types.UhtStruct)">
             <summary>
@@ -70,15 +132,6 @@
             <param name="classObj">Class in question</param>
             <returns>Enumeration of structs</returns>
         </member>
-        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtHaederCodeGeneratorStringBuilderExtensions.AppendVerseCallableReturnType(System.Text.StringBuilder,EpicGames.UHT.Types.UhtFunction,System.Boolean)">
-            <summary>
-            Append just the overall return type of the verse callable function
-            </summary>
-            <param name="builder">Destination builder</param>
-            <param name="function">Function in question</param>
-            <param name="isVerseVM">If true, this is for the verse VM where the outer TOptional is stripped</param>
-            <returns>Builder</returns>
-        </member>
         <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtHaederCodeGeneratorStringBuilderExtensions.AppendVerseNativeCallableReturnType(System.Text.StringBuilder,EpicGames.UHT.Types.UhtFunction)">
             <summary>
             Append just the overall return type of the native callable verse function
@@ -119,6 +172,18 @@
             <summary>
             Collection of string builder extensions used to generate the cpp files for individual headers.
             </summary>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtHeaderCodeGeneratorCppFileStringBuilderExtensions.AppendConstInitObjectParams(System.Text.StringBuilder,EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.IUhtSingletonNameProvider,System.Int32,System.String)">
+            <summary>
+            Appends a structure initialization expression for a constant-initialized UObject, followed
+            by a comma and newline for use in a larger aggregate initialization expression
+            </summary>
+            <param name="builder"></param>
+            <param name="uhtObject"></param>
+            <param name="names"></param>
+            <param name="tabs"></param>
+            <param name="additionalObjectFlags"></param>
+            <returns></returns>
         </member>
         <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtHeaderCodeGeneratorCppFileStringBuilderExtensions.AppendFunctionThunkParameterNames(System.Text.StringBuilder,EpicGames.UHT.Types.UhtFunction)">
             <summary>
@@ -277,28 +342,35 @@
             <param name="macroName">Name of the macro to deprecate</param>
             <returns>Output builder</returns>
         </member>
-        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtPackageCodeGenerator.GetSingletonName(EpicGames.UHT.Types.UhtObject,System.Boolean)">
+        <member name="T:EpicGames.UHT.Exporters.CodeGen.UhtConditionalMacroBlock">
+            <summary>
+            Utility class to wrap blocks of generated code in #if/#endif for a literal string conditionally.
+            i.e. used to conditionally wrap code in #if UE_WITH_CONSTINIT_UOBJECT depending on the value of 
+            Session.IsUsingMultipleCompiledInObjectFormats
+            </summary>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtPackageCodeGenerator.GetSingletonName(EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
             <summary>
             Return the singleton name for an object
             </summary>
             <param name="obj">The object in question.</param>
-            <param name="registered">If true, return the registered singleton name.  Otherwise return the unregistered.</param>
+            <param name="type">Type of declaration to get</param>
             <returns>Singleton name of "nullptr" if Object is null</returns>
         </member>
-        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtPackageCodeGenerator.GetExternalDecl(EpicGames.UHT.Types.UhtObject,System.Boolean)">
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtPackageCodeGenerator.GetExternalDecl(EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
             <summary>
             Return the external declaration for an object
             </summary>
             <param name="obj">The object in question.</param>
-            <param name="registered">If true, return the registered external declaration.  Otherwise return the unregistered.</param>
+            <param name="type">Type of declaration to get</param>
             <returns>External declaration</returns>
         </member>
-        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtPackageCodeGenerator.GetExternalDecl(System.Int32,System.Boolean)">
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtPackageCodeGenerator.GetExternalDecl(System.Int32,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
             <summary>
             Return the external declaration for an object
             </summary>
             <param name="objectIndex">The object in question.</param>
-            <param name="registered">If true, return the registered external declaration.  Otherwise return the unregistered.</param>
+            <param name="type">Type of declaration to get</param>
             <returns>External declaration</returns>
         </member>
         <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtPackageCodeGenerator.IsDelegateFunction(EpicGames.UHT.Types.UhtField)">
@@ -327,9 +399,20 @@
             Helper formatting methods
             </summary>
         </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtPackageCodeGeneratorExtensions.AppendMetaDataDecl(System.Text.StringBuilder,EpicGames.UHT.Types.UhtType,EpicGames.UHT.Exporters.CodeGen.IUhtSessionSettingsProvider,System.String,System.Int32)">
+            <summary>
+            Append a metadata definition for a type without properties (e.g. an enum)
+            </summary>
+            <param name="builder">Destination builder</param>
+            <param name="type">Source type containing the meta data</param>
+            <param name="settings">Access to code generation settings</param>
+            <param name="name">Name</param>
+            <param name="tabs">Number of tabs to indent</param>
+            <returns>Destination builder</returns>
+        </member>
         <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtPackageCodeGeneratorExtensions.AppendMetaDataDecl(System.Text.StringBuilder,EpicGames.UHT.Types.UhtType,EpicGames.UHT.Types.IUhtPropertyMemberContext,EpicGames.UHT.Exporters.CodeGen.UhtUsedDefineScopes{EpicGames.UHT.Types.UhtProperty},System.String,System.Int32)">
             <summary>
-            Append the meta data declaration
+            Append a metadata ddefinition for a type with properties (e.g. a class or struct)
             </summary>
             <param name="builder">Destination builder</param>
             <param name="type">Source type containing the meta data</param>
@@ -338,6 +421,35 @@
             <param name="name">Name</param>
             <param name="tabs">Number of tabs to indent</param>
             <returns>Destination builder</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtPackageCodeGeneratorExtensions.AppendSingletonRef(System.Text.StringBuilder,EpicGames.UHT.Exporters.CodeGen.IUhtSingletonNameProvider,EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
+            <summary>
+            Append an expression to reference a singleton. i.e. the name of a factory function, or an address-of expression for a constinit variable ref. 
+            </summary>
+            <param name="builder">String builder</param>
+            <param name="provider">Interface through which to access singleton names</param>
+            <param name="obj">Singleton to insert a reference to, or null</param>
+            <param name="singletonType">Type of singleton</param>
+            <returns></returns>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtPackageCodeGeneratorExtensions.AppendConstInitSingletonRef(System.Text.StringBuilder,EpicGames.UHT.Exporters.CodeGen.IUhtSingletonNameProvider,EpicGames.UHT.Types.UhtObject)">
+            <summary>
+            Append nullptr or an address-of expression for the constinit singleton for the given object
+            </summary>
+            <param name="builder">Stringbuillder to append to</param>
+            <param name="provider">Interface to access singleton names</param>
+            <param name="obj">Object to append the singleton for, e.g. a package or class</param>
+            <returns></returns>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtPackageCodeGeneratorExtensions.AppendConstInitSingletonRef(System.Text.StringBuilder,EpicGames.UHT.Utils.UhtSession,EpicGames.UHT.Exporters.CodeGen.IUhtSingletonNameProvider,EpicGames.UHT.Types.UhtEngineType)">
+            <summary>
+            Append nullptr or an address-of expression for the constinit singleton of a built in type
+            </summary>
+            <param name="builder">Stringbuillder to append to</param>
+            <param name="session">Session object to retrieve built-in types from</param>
+            <param name="provider">Interface to access singleton names</param>
+            <param name="type">Object to append the singleton for</param>
+            <returns></returns>
         </member>
         <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtPackageCodeGeneratorCppFile.#ctor(EpicGames.UHT.Exporters.CodeGen.UhtCodeGenerator,EpicGames.UHT.Types.UhtModule)">
             <summary>
@@ -450,6 +562,84 @@
             Enumerate all of the used defined scopes
             </summary>
             <returns>Enumeration</returns>
+        </member>
+        <member name="T:EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeListBuilder`1">
+            <summary>
+            Helper class to build linked lists of objects which are defined in different scopes.
+            e.g. properties of a class, where some properties are only present when WITH_EDITORONLY_DATA is defined
+            </summary>
+            <typeparam name="T"></typeparam>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeListBuilder`1.#ctor(EpicGames.UHT.Types.UhtDefineScope)">
+            <summary>
+            Initialize the builder with an empty 'head' link.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeListBuilder`1.Head">
+            <summary>
+            Link pointing to the first object in the list for each relevant define scope.
+            </summary>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeListBuilder`1.Add(`0)">
+            <summary>
+            Add the given object as the next object after any preceding object which does not yet have a following object
+            in the scope(s) the new object is defined in.
+            </summary>
+            <param name="inNext">Object to append to the list</param>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeListBuilder`1.Dispose">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeListBuilder`1.Dispose(System.Boolean)">
+            <summary>
+            Explicitly terminate each pending link with null
+            </summary>
+        </member>
+        <member name="T:EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeLink`1">
+            <summary>
+            This class can be used as a field in UhtTypes to perform as an intrusive linked list 'next' pointer to 
+            another object of the same type, resolving to a different object depending on which preprocessor definitions
+            are set.
+            </summary>
+            <typeparam name="T"></typeparam>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeLink`1.#ctor(EpicGames.UHT.Types.UhtDefineScope)">
+            <summary>
+            Initialize this link with the declaration scope of the object holding the link.
+            </summary>
+            <param name="thisScope"></param>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeLink`1.Add(`0)">
+            <summary>
+            Try to add a new element following this one in the linked list. 
+            If there is already a next element for every combination of scopes for which this and the candidate are defined, 
+            the new element will not be added.
+            If, after adding the new element, there is a next element for every combination of scopes in which this is defined,
+            this link will return true from IsComplete.
+            </summary>
+            <param name="inNext"></param>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeLink`1.Terminate">
+            <summary>
+            Must be called on an incomplete link. Terminates the link explicitly with nullptr to handle the case where there 
+            is a next link for some scopes, but none for all scopes the link is defined in.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeLink`1.IsComplete">
+            <summary>
+            Returns true if there is a next element for every combination of scopes which this is defined.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeLink`1.InitialScope">
+            <summary>
+            Returns the scope of the first object in the list, or UhtDefineScope.None.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeLink`1.Next">
+            <summary>
+            Returns all objects which follow this object in some relevant scope.
+            Only the last element may be null.
+            </summary>
         </member>
         <member name="T:EpicGames.UHT.Exporters.CodeGen.UhtUsedDefineScopesExtensions">
             <summary>
@@ -577,6 +767,19 @@
             <param name="postambleAction">Action to invoke following all instances</param>
             <returns>String builder</returns>
         </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtUsedDefineScopesExtensions.AppendArrayView``1(System.Text.StringBuilder,EpicGames.UHT.Exporters.CodeGen.UhtUsedDefineScopes{``0},EpicGames.UHT.Types.UhtDefineScopeNames,System.String,System.String,System.Int32,System.String)">
+            <summary>
+            Append an array view construction expression for the given instances
+            </summary>
+            <param name="builder">Destination builder</param>
+            <param name="instances">Collected instances</param>
+            <param name="defineScopeNames">Names to use when outputting the scope</param>
+            <param name="staticsName">Name of the statics section</param>
+            <param name="arrayName">The name of the arrray</param>
+            <param name="tabs">Number of tabs to start the line</param>
+            <param name="endl">Text to end the line</param>
+            <returns>Destination builder</returns>
+        </member>
         <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtUsedDefineScopesExtensions.AppendArrayPtrAndCountLine``1(System.Text.StringBuilder,EpicGames.UHT.Exporters.CodeGen.UhtUsedDefineScopes{``0},EpicGames.UHT.Types.UhtDefineScopeNames,System.String,System.String,System.Int32,System.String)">
             <summary>
             Append the given array list and count as arguments to a structure constructor
@@ -615,6 +818,32 @@
             <param name="tabs">Number of tabs to start the line</param>
             <param name="endl">Text to end the line</param>
             <returns>Destination builder</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtUsedDefineScopesExtensions.AppendScopeLink(System.Text.StringBuilder,EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeLink{EpicGames.UHT.Types.UhtProperty},EpicGames.UHT.Types.UhtDefineScopeNames,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.Int32,System.String,System.String)">
+            <summary>
+            Append a link which resolves to a different object under different preprocessor definitions
+            </summary>
+            <param name="builder"></param>
+            <param name="link"></param>
+            <param name="defineScopeNames"></param>
+            <param name="context"></param>
+            <param name="tabs"></param>
+            <param name="prefix"></param>
+            <param name="endl"></param>
+            <returns></returns>
+        </member>
+        <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtUsedDefineScopesExtensions.AppendScopeLink(System.Text.StringBuilder,EpicGames.UHT.Exporters.CodeGen.UhtDefineScopeLink{EpicGames.UHT.Types.UhtFunction},EpicGames.UHT.Types.UhtDefineScopeNames,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.Int32,System.String,System.String)">
+            <summary>
+            Append a link which resolves to a different object under different preprocessor definitions
+            </summary>
+            <param name="builder"></param>
+            <param name="link"></param>
+            <param name="defineScopeNames"></param>
+            <param name="context"></param>
+            <param name="tabs"></param>
+            <param name="prefix"></param>
+            <param name="endl"></param>
+            <returns></returns>
         </member>
         <member name="M:EpicGames.UHT.Exporters.CodeGen.UhtUsedDefineScopesExtensions.AppendIfPreprocessor(System.Text.StringBuilder,EpicGames.UHT.Types.UhtDefineScope,EpicGames.UHT.Types.UhtDefineScopeNames)">
             <summary>
@@ -778,6 +1007,11 @@
             This indicates we are in a "#if WITH_TESTS" block
             </summary>
         </member>
+        <member name="F:EpicGames.UHT.Parsers.UhtCompilerDirective.WithVerseBPVM">
+            <summary>
+            This indicates we are in a "#if WITH_VERSE_BPVM" block
+            </summary>
+        </member>
         <member name="F:EpicGames.UHT.Parsers.UhtCompilerDirective.AllowedCheckIgnoredFlags">
             <summary>
             The following flags are always ignored when keywords test for allowed conditional blocks
@@ -805,6 +1039,13 @@
             </summary>
             <param name="compilerDirective">Directive in question</param>
             <returns>String representation</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Parsers.UhtCompilerDirectiveExtensions.GetDefaultDefineScopes(EpicGames.UHT.Parsers.UhtCompilerDirective)">
+            <summary>
+            Return a define scope based on the given compiler directives
+            </summary>
+            <param name="compilerDirectives">Directives in question</param>
+            <returns>Matching define scope</returns>
         </member>
         <member name="M:EpicGames.UHT.Parsers.UhtCompilerDirectiveExtensions.ToStringList(EpicGames.UHT.Parsers.UhtCompilerDirective)">
             <summary>
@@ -874,6 +1115,11 @@
             of #if class of preprocessor statements are allowed.
             </summary>
         </member>
+        <member name="P:EpicGames.UHT.Parsers.UhtHeaderFileParser.NamespaceDepth">
+            <summary>
+            Depth of the namespaces
+            </summary>
+        </member>
         <member name="F:EpicGames.UHT.Parsers.UhtHeaderFileParser._compilerDirectives">
             <summary>
             Stack of current #if states
@@ -889,11 +1135,22 @@
             Current top of the parsing scopes.  Classes, structures and functions all allocate scopes.
             </summary>
         </member>
-        <member name="M:EpicGames.UHT.Parsers.UhtHeaderFileParser.Parse(EpicGames.UHT.Types.UhtHeaderFile)">
+        <member name="F:EpicGames.UHT.Parsers.UhtHeaderFileParser._namespaces">
+            <summary>
+            Current namespaces being parsed
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Parsers.UhtHeaderFileParser._namespaceLookupCache">
+            <summary>
+            Lookup cache for any namespaces defined in this header.
+            </summary>
+        </member>
+        <member name="M:EpicGames.UHT.Parsers.UhtHeaderFileParser.Parse(EpicGames.UHT.Types.UhtHeaderFile,EpicGames.UHT.Types.UhtNamespace)">
             <summary>
             Parse the given header file
             </summary>
             <param name="headerFile">Header file to parse</param>
+            <param name="globalNamespace">Global namespace</param>
             <returns>Parser</returns>
         </member>
         <member name="M:EpicGames.UHT.Parsers.UhtHeaderFileParser.PushScope(EpicGames.UHT.Parsers.UhtParsingScope)">
@@ -909,6 +1166,24 @@
             </summary>
             <param name="scope">Scope to be popped</param>
             <exception cref="T:EpicGames.UHT.Utils.UhtIceException">Thrown if the given scope isn't the top scope</exception>
+        </member>
+        <member name="M:EpicGames.UHT.Parsers.UhtHeaderFileParser.PushNamespace(EpicGames.UHT.Tokenizer.UhtToken)">
+            <summary>
+            Add a namespace to the token list
+            </summary>
+            <param name="token">Namespace being added</param>
+        </member>
+        <member name="M:EpicGames.UHT.Parsers.UhtHeaderFileParser.PopNamespaces(System.Int32)">
+            <summary>
+            Remove the given number of namespaces
+            </summary>
+            <param name="count"></param>
+        </member>
+        <member name="M:EpicGames.UHT.Parsers.UhtHeaderFileParser.GetNamespace">
+            <summary>
+            Returns the currently active namespace
+            </summary>
+            <returns></returns>
         </member>
         <member name="M:EpicGames.UHT.Parsers.UhtHeaderFileParser.GetCurrentCompositeCompilerDirective">
             <summary>
@@ -992,6 +1267,11 @@
         <member name="T:EpicGames.UHT.Parsers.UhtInterfaceClassParser">
             <summary>
             Interface class parser
+            </summary>
+        </member>
+        <member name="T:EpicGames.UHT.Parsers.UhtNamespaceParser">
+            <summary>
+            namespace parser
             </summary>
         </member>
         <member name="T:EpicGames.UHT.Parsers.UhtNativeInterfaceClassParser">
@@ -1507,7 +1787,13 @@
         <member name="M:EpicGames.UHT.Parsers.UhtPreResolveProperty.AppendMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Parsers.UhtPreResolveProperty.AppendConstInitMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Parsers.UhtPreResolveProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Parsers.UhtPreResolveProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Parsers.UhtPreResolveProperty.AppendFunctionThunkParameterGet(System.Text.StringBuilder)">
@@ -1665,6 +1951,11 @@
         <member name="T:EpicGames.UHT.Parsers.UhtDefaultSpecifiers">
             <summary>
             Collection of default specifiers that apply to everything
+            </summary>
+        </member>
+        <member name="M:EpicGames.UHT.Parsers.UhtDefaultSpecifiers.LongPathNameMetaDataSpecifierValidator(EpicGames.UHT.Types.UhtType,EpicGames.UHT.Types.UhtMetaData,EpicGames.UHT.Types.UhtMetaDataKey,EpicGames.Core.StringView)">
+            <summary>
+            Validator for metadata on various types which must be a long path name to another type/function/etc.
             </summary>
         </member>
         <member name="T:EpicGames.UHT.Parsers.UhtEnumSpecifiers">
@@ -3615,6 +3906,11 @@
             The next token in the list
             </summary>
         </member>
+        <member name="P:EpicGames.UHT.Tokenizer.UhtTokenList.Last">
+            <summary>
+            Return the last token list entry
+            </summary>
+        </member>
         <member name="M:EpicGames.UHT.Tokenizer.UhtTokenList.Join(System.Text.StringBuilder,System.String)">
             <summary>
             Join the tokens in the list
@@ -3629,6 +3925,12 @@
             </summary>
             <param name="separator">Separator between the tokens</param>
             <returns></returns>
+        </member>
+        <member name="M:EpicGames.UHT.Tokenizer.UhtTokenList.RedirectTypeIdentifier(EpicGames.UHT.Utils.IUhtConfig)">
+            <summary>
+            Remap the last identifier
+            </summary>
+            <param name="config">Configuration containing remapping information</param>
         </member>
         <member name="M:EpicGames.UHT.Tokenizer.UhtTokenList.ToArray">
             <summary>
@@ -4566,11 +4868,20 @@
             <param name="apiMacroToken">_API macro parsed</param>
             <returns>True if an _API macro was parsed</returns>
         </member>
-        <member name="M:EpicGames.UHT.Tokenizer.UhtTokenReaderUtilityExtensions.SkipDeclaration(EpicGames.UHT.Tokenizer.IUhtTokenReader,EpicGames.UHT.Tokenizer.UhtToken@)">
+        <member name="M:EpicGames.UHT.Tokenizer.UhtTokenReaderUtilityExtensions.CheckForUEMacro(EpicGames.UHT.Utils.IUhtMessageSite,EpicGames.UHT.Tokenizer.UhtToken@,System.Boolean)">
+            <summary>
+            Check to see if we have reached an identifier that is a UE macro
+            </summary>
+            <param name="messageSite">Used to generate error message</param>
+            <param name="token">Token being tested</param>
+            <param name="generateError">If true, generate an error.</param>
+            <returns>True if a UE macro was found</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Tokenizer.UhtTokenReaderUtilityExtensions.SkipDeclaration(EpicGames.UHT.Parsers.UhtParsingScope,EpicGames.UHT.Tokenizer.UhtToken)">
             <summary>
             Given a declaration/statement that starts with the given token, skip the declaration in the header.
             </summary>
-            <param name="tokenReader">Token reader</param>
+            <param name="topScope">Current scope being processed</param>
             <param name="token">Token that started the process</param>
             <returns>true if there could be more header to process, false if the end was reached.</returns>
         </member>
@@ -4736,6 +5047,9 @@
         <member name="M:EpicGames.UHT.Types.UhtAnsiStrProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtAnsiStrProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtAnsiStrProperty.SanitizeDefaultValue(EpicGames.UHT.Tokenizer.IUhtTokenReader,System.Text.StringBuilder)">
             <inheritdoc/>
         </member>
@@ -4772,12 +5086,6 @@
         <member name="M:EpicGames.UHT.Types.UhtArrayProperty.ResolveSelf(EpicGames.UHT.Types.UhtResolvePhase)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtArrayProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean)">
-            <inheritdoc/>
-        </member>
-        <member name="M:EpicGames.UHT.Types.UhtArrayProperty.GetForwardDeclarations">
-            <inheritdoc/>
-        </member>
         <member name="M:EpicGames.UHT.Types.UhtArrayProperty.EnumerateReferencedTypes">
             <inheritdoc/>
         </member>
@@ -4790,7 +5098,13 @@
         <member name="M:EpicGames.UHT.Types.UhtArrayProperty.AppendMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtArrayProperty.AppendConstInitMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtArrayProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtArrayProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtArrayProperty.AppendMemberPtr(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
@@ -4886,13 +5200,22 @@
         <member name="M:EpicGames.UHT.Types.UhtBoolProperty.AppendMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtBoolProperty.AppendConstInitMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtBoolProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtBoolProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtBoolProperty.AppendFullDecl(System.Text.StringBuilder,EpicGames.UHT.Types.UhtPropertyTextType,System.Boolean)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtBoolProperty.AppendNullConstructorArg(System.Text.StringBuilder,System.Boolean)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtBoolProperty.AppendTypedVerseArgumentUnmarshal(System.Text.StringBuilder)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtBoolProperty.SanitizeDefaultValue(EpicGames.UHT.Tokenizer.IUhtTokenReader,System.Text.StringBuilder)">
@@ -4943,17 +5266,18 @@
             Form in which the uint8 was specified
             </summary>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtByteProperty.#ctor(EpicGames.UHT.Types.UhtPropertySettings,EpicGames.UHT.Types.UhtEnum)">
+        <member name="M:EpicGames.UHT.Types.UhtByteProperty.#ctor(EpicGames.UHT.Types.UhtPropertySettings,EpicGames.UHT.Types.UhtByteCppForm,EpicGames.UHT.Types.UhtEnum)">
             <summary>
             Construct a new property
             </summary>
             <param name="propertySettings">Property settings</param>
+            <param name="cppForm">For the byte appears in code</param>
             <param name="enumObj">Optional referenced enum</param>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtByteProperty.EnumerateReferencedTypes">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtByteProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean)">
+        <member name="M:EpicGames.UHT.Types.UhtByteProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean,System.Boolean)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtByteProperty.AppendText(System.Text.StringBuilder,EpicGames.UHT.Types.UhtPropertyTextType,System.Boolean)">
@@ -4963,6 +5287,9 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtByteProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtByteProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtByteProperty.AppendObjectHashes(System.Text.StringBuilder,System.Int32,EpicGames.UHT.Types.IUhtPropertyMemberContext)">
@@ -4997,7 +5324,7 @@
             <param name="referencedClass">Referenced class</param>
             <param name="extraFlags">Extra flags to apply to the property.</param>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtClassProperty.GetForwardDeclarations">
+        <member name="M:EpicGames.UHT.Types.UhtClassProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean,System.Boolean)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtClassProperty.AppendText(System.Text.StringBuilder,EpicGames.UHT.Types.UhtPropertyTextType,System.Boolean)">
@@ -5007,6 +5334,9 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtClassProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtClassProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtClassProperty.Validate(EpicGames.UHT.Types.UhtStruct,EpicGames.UHT.Types.UhtProperty,EpicGames.UHT.Types.UhtValidationOptions)">
@@ -5026,6 +5356,9 @@
             </summary>
             <param name="propertySettings">Property settings</param>
             <param name="value">Value property</param>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtContainerBaseProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean,System.Boolean)">
+            <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtContainerBaseProperty.NeedsGCBarrierWhenPassedToFunctionImpl(EpicGames.UHT.Types.UhtFunction)">
             <inheritdoc/>
@@ -5052,7 +5385,7 @@
         <member name="M:EpicGames.UHT.Types.UhtContainerBaseProperty.ScanForInstancedReferenced(System.Boolean)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtContainerBaseProperty.ContainsEditorOnlyProperties">
+        <member name="M:EpicGames.UHT.Types.UhtContainerBaseProperty.IsAllowedInOptionalClass(System.String@)">
             <inheritdoc/>
         </member>
         <member name="T:EpicGames.UHT.Types.UhtDelegateProperty">
@@ -5090,7 +5423,7 @@
         <member name="M:EpicGames.UHT.Types.UhtDelegateProperty.ScanForInstancedReferenced(System.Boolean)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtDelegateProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean)">
+        <member name="M:EpicGames.UHT.Types.UhtDelegateProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean,System.Boolean)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtDelegateProperty.AppendText(System.Text.StringBuilder,EpicGames.UHT.Types.UhtPropertyTextType,System.Boolean)">
@@ -5100,6 +5433,9 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtDelegateProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtDelegateProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtDelegateProperty.AppendFunctionThunkParameterArg(System.Text.StringBuilder)">
@@ -5176,7 +5512,7 @@
         </member>
         <member name="P:EpicGames.UHT.Types.UhtEnumProperty.UnderlyingProperty">
             <summary>
-            Underlying property set when the enum has an underlying interger type
+            Underlying property set when the enum has an underlying integer type
             </summary>
         </member>
         <member name="P:EpicGames.UHT.Types.UhtEnumProperty.UnderlyingType">
@@ -5191,10 +5527,7 @@
             <param name="propertySettings">Property settings</param>
             <param name="enumObj">Referenced enum</param>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtEnumProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean)">
-            <inheritdoc/>
-        </member>
-        <member name="M:EpicGames.UHT.Types.UhtEnumProperty.GetForwardDeclarations">
+        <member name="M:EpicGames.UHT.Types.UhtEnumProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean,System.Boolean)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtEnumProperty.EnumerateReferencedTypes">
@@ -5239,7 +5572,13 @@
         <member name="M:EpicGames.UHT.Types.UhtEnumProperty.AppendMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtEnumProperty.AppendConstInitMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtEnumProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtEnumProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtEnumProperty.AppendMemberPtr(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
@@ -5289,7 +5628,7 @@
             <param name="propertySettings">Property settings</param>
             <param name="fieldClassName">Field class name</param>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtFieldPathProperty.GetForwardDeclarations">
+        <member name="M:EpicGames.UHT.Types.UhtFieldPathProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean,System.Boolean)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtFieldPathProperty.AppendText(System.Text.StringBuilder,EpicGames.UHT.Types.UhtPropertyTextType,System.Boolean)">
@@ -5299,6 +5638,9 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtFieldPathProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtFieldPathProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtFieldPathProperty.AppendNullConstructorArg(System.Text.StringBuilder,System.Boolean)">
@@ -5464,10 +5806,7 @@
         <member name="M:EpicGames.UHT.Types.UhtInterfaceProperty.ScanForInstancedReferenced(System.Boolean)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtInterfaceProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean)">
-            <inheritdoc/>
-        </member>
-        <member name="M:EpicGames.UHT.Types.UhtInterfaceProperty.GetForwardDeclarations">
+        <member name="M:EpicGames.UHT.Types.UhtInterfaceProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean,System.Boolean)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtInterfaceProperty.EnumerateReferencedTypes">
@@ -5480,6 +5819,9 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtInterfaceProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtInterfaceProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtInterfaceProperty.AppendNullConstructorArg(System.Text.StringBuilder,System.Boolean)">
@@ -5591,6 +5933,9 @@
         <member name="M:EpicGames.UHT.Types.UhtLazyObjectPtrProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtLazyObjectPtrProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtLazyObjectPtrProperty.AppendNullConstructorArg(System.Text.StringBuilder,System.Boolean)">
             <inheritdoc/>
         </member>
@@ -5633,10 +5978,7 @@
         <member name="M:EpicGames.UHT.Types.UhtMapProperty.ResolveSelf(EpicGames.UHT.Types.UhtResolvePhase)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtMapProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean)">
-            <inheritdoc/>
-        </member>
-        <member name="M:EpicGames.UHT.Types.UhtMapProperty.GetForwardDeclarations">
+        <member name="M:EpicGames.UHT.Types.UhtMapProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean,System.Boolean)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtMapProperty.EnumerateReferencedTypes">
@@ -5651,7 +5993,13 @@
         <member name="M:EpicGames.UHT.Types.UhtMapProperty.AppendMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtMapProperty.AppendConstInitMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtMapProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtMapProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtMapProperty.AppendMemberPtr(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
@@ -5719,7 +6067,7 @@
         <member name="M:EpicGames.UHT.Types.UhtMulticastDelegateProperty.ScanForInstancedReferenced(System.Boolean)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtMulticastDelegateProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean)">
+        <member name="M:EpicGames.UHT.Types.UhtMulticastDelegateProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean,System.Boolean)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtMulticastDelegateProperty.AppendText(System.Text.StringBuilder,EpicGames.UHT.Types.UhtPropertyTextType,System.Boolean)">
@@ -5764,6 +6112,9 @@
         <member name="M:EpicGames.UHT.Types.UhtMulticastInlineDelegateProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtMulticastInlineDelegateProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="T:EpicGames.UHT.Types.UhtMulticastSparseDelegateProperty">
             <summary>
             FMulticastSparseDelegateProperty
@@ -5786,6 +6137,9 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtMulticastSparseDelegateProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtMulticastSparseDelegateProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="T:EpicGames.UHT.Types.UhtNameProperty">
@@ -5820,6 +6174,9 @@
         <member name="M:EpicGames.UHT.Types.UhtNameProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtNameProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtNameProperty.SanitizeDefaultValue(EpicGames.UHT.Tokenizer.IUhtTokenReader,System.Text.StringBuilder)">
             <inheritdoc/>
         </member>
@@ -5844,6 +6201,9 @@
             <param name="propertySettings">Property settings</param>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtNumericProperty.AppendNullConstructorArg(System.Text.StringBuilder,System.Boolean)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtNumericProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="T:EpicGames.UHT.Types.UhtObjectProperty">
@@ -5886,6 +6246,9 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtObjectProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtObjectProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtObjectProperty.AppendNullConstructorArg(System.Text.StringBuilder,System.Boolean)">
@@ -5935,11 +6298,6 @@
             TSoftClassPtr
             </summary>
         </member>
-        <member name="F:EpicGames.UHT.Types.UhtObjectCppForm.TNonNullPtr">
-            <summary>
-            TNonNullPtr
-            </summary>
-        </member>
         <member name="F:EpicGames.UHT.Types.UhtObjectCppForm.TSubclassOf">
             <summary>
             TSubclassOf
@@ -5950,19 +6308,29 @@
             verse::type
             </summary>
         </member>
-        <member name="F:EpicGames.UHT.Types.UhtObjectCppForm.VerseCastableType">
-            <summary>
-            verse::castable_type
-            </summary>
-        </member>
         <member name="F:EpicGames.UHT.Types.UhtObjectCppForm.VerseSubtype">
             <summary>
             verse::subtype
             </summary>
         </member>
+        <member name="F:EpicGames.UHT.Types.UhtObjectCppForm.VerseCastableType">
+            <summary>
+            verse::castable_type
+            </summary>
+        </member>
         <member name="F:EpicGames.UHT.Types.UhtObjectCppForm.VerseCastableSubtype">
             <summary>
             verse:castable_subtype
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Types.UhtObjectCppForm.VerseConcreteType">
+            <summary>
+            verse::concrete_type
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Types.UhtObjectCppForm.VerseConcreteSubtype">
+            <summary>
+            verse:concrete_subtype
             </summary>
         </member>
         <member name="F:EpicGames.UHT.Types.UhtObjectCppForm.TInterfaceInstance">
@@ -6091,10 +6459,7 @@
         <member name="M:EpicGames.UHT.Types.UhtObjectPropertyBase.ScanForInstancedReferenced(System.Boolean)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtObjectPropertyBase.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean)">
-            <inheritdoc/>
-        </member>
-        <member name="M:EpicGames.UHT.Types.UhtObjectPropertyBase.GetForwardDeclarations">
+        <member name="M:EpicGames.UHT.Types.UhtObjectPropertyBase.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean,System.Boolean)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtObjectPropertyBase.EnumerateReferencedTypes">
@@ -6155,12 +6520,6 @@
         <member name="M:EpicGames.UHT.Types.UhtOptionalProperty.ResolveSelf(EpicGames.UHT.Types.UhtResolvePhase)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtOptionalProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean)">
-            <inheritdoc/>
-        </member>
-        <member name="M:EpicGames.UHT.Types.UhtOptionalProperty.GetForwardDeclarations">
-            <inheritdoc/>
-        </member>
         <member name="M:EpicGames.UHT.Types.UhtOptionalProperty.EnumerateReferencedTypes">
             <inheritdoc/>
         </member>
@@ -6173,7 +6532,13 @@
         <member name="M:EpicGames.UHT.Types.UhtOptionalProperty.AppendMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtOptionalProperty.AppendConstInitMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtOptionalProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtOptionalProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtOptionalProperty.AppendMemberPtr(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
@@ -6224,12 +6589,6 @@
         <member name="M:EpicGames.UHT.Types.UhtSetProperty.ResolveSelf(EpicGames.UHT.Types.UhtResolvePhase)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtSetProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean)">
-            <inheritdoc/>
-        </member>
-        <member name="M:EpicGames.UHT.Types.UhtSetProperty.GetForwardDeclarations">
-            <inheritdoc/>
-        </member>
         <member name="M:EpicGames.UHT.Types.UhtSetProperty.EnumerateReferencedTypes">
             <inheritdoc/>
         </member>
@@ -6242,7 +6601,13 @@
         <member name="M:EpicGames.UHT.Types.UhtSetProperty.AppendMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtSetProperty.AppendConstInitMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtSetProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtSetProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtSetProperty.AppendMemberPtr(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
@@ -6284,10 +6649,7 @@
             <param name="propertySettings">Property setting</param>
             <param name="referencedClass">Referenced class</param>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtSoftClassProperty.GetForwardDeclarations">
-            <inheritdoc/>
-        </member>
-        <member name="M:EpicGames.UHT.Types.UhtSoftClassProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean)">
+        <member name="M:EpicGames.UHT.Types.UhtSoftClassProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean,System.Boolean)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtSoftClassProperty.AppendText(System.Text.StringBuilder,EpicGames.UHT.Types.UhtPropertyTextType,System.Boolean)">
@@ -6297,6 +6659,9 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtSoftClassProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtSoftClassProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="T:EpicGames.UHT.Types.UhtSoftObjectProperty">
@@ -6337,6 +6702,9 @@
         <member name="M:EpicGames.UHT.Types.UhtSoftObjectProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtSoftObjectProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtSoftObjectProperty.IsSameType(EpicGames.UHT.Types.UhtProperty)">
             <inheritdoc/>
         </member>
@@ -6370,6 +6738,9 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtStrProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtStrProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtStrProperty.SanitizeDefaultValue(EpicGames.UHT.Tokenizer.IUhtTokenReader,System.Text.StringBuilder)">
@@ -6416,10 +6787,7 @@
         <member name="M:EpicGames.UHT.Types.UhtStructProperty.ScanForInstancedReferenced(System.Boolean)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtStructProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean)">
-            <inheritdoc/>
-        </member>
-        <member name="M:EpicGames.UHT.Types.UhtStructProperty.GetForwardDeclarations">
+        <member name="M:EpicGames.UHT.Types.UhtStructProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean,System.Boolean)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtStructProperty.EnumerateReferencedTypes">
@@ -6432,6 +6800,9 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtStructProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtStructProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtStructProperty.AppendObjectHashes(System.Text.StringBuilder,System.Int32,EpicGames.UHT.Types.IUhtPropertyMemberContext)">
@@ -6455,7 +6826,7 @@
         <member name="M:EpicGames.UHT.Types.UhtStructProperty.ValidateStructPropertyOkForNet(EpicGames.UHT.Types.UhtProperty)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtStructProperty.ContainsEditorOnlyProperties">
+        <member name="M:EpicGames.UHT.Types.UhtStructProperty.IsAllowedInOptionalClass(System.String@)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtStructProperty.DefaultDefaultValue(EpicGames.UHT.Tokenizer.IUhtTokenReader,System.Text.StringBuilder)">
@@ -6492,7 +6863,7 @@
             <param name="templateWrapperName">The name of wrapping template type</param>
             <param name="templateArgumentStruct">The path name of the type being managed by the template</param>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtTemplateStructProperty.GetForwardDeclarations">
+        <member name="M:EpicGames.UHT.Types.UhtTemplateStructProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean,System.Boolean)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtTemplateStructProperty.AppendText(System.Text.StringBuilder,EpicGames.UHT.Types.UhtPropertyTextType,System.Boolean)">
@@ -6528,6 +6899,9 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtTextProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtTextProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtTextProperty.AppendNullConstructorArg(System.Text.StringBuilder,System.Boolean)">
@@ -6658,6 +7032,9 @@
         <member name="M:EpicGames.UHT.Types.UhtUtf8StrProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtUtf8StrProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtUtf8StrProperty.SanitizeDefaultValue(EpicGames.UHT.Tokenizer.IUhtTokenReader,System.Text.StringBuilder)">
             <inheritdoc/>
         </member>
@@ -6703,6 +7080,9 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtVerseCellProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtVerseCellProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtVerseCellProperty.AppendNullConstructorArg(System.Text.StringBuilder,System.Boolean)">
@@ -6754,7 +7134,7 @@
         <member name="M:EpicGames.UHT.Types.UhtVerseStringProperty.ScanForInstancedReferenced(System.Boolean)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtVerseStringProperty.ContainsEditorOnlyProperties">
+        <member name="M:EpicGames.UHT.Types.UhtVerseStringProperty.IsAllowedInOptionalClass(System.String@)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtVerseStringProperty.EnumerateReferencedTypes">
@@ -6769,7 +7149,13 @@
         <member name="M:EpicGames.UHT.Types.UhtVerseStringProperty.AppendMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtVerseStringProperty.AppendConstInitMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtVerseStringProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtVerseStringProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtVerseStringProperty.AppendMemberPtr(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
@@ -6816,6 +7202,9 @@
         <member name="M:EpicGames.UHT.Types.UhtVerseValueProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtVerseValueProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtVerseValueProperty.SanitizeDefaultValue(EpicGames.UHT.Tokenizer.IUhtTokenReader,System.Text.StringBuilder)">
             <inheritdoc/>
         </member>
@@ -6845,7 +7234,13 @@
         <member name="M:EpicGames.UHT.Types.UhtVoidProperty.AppendMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtVoidProperty.AppendConstInitMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtVoidProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtVoidProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtVoidProperty.AppendFunctionThunkParameterGet(System.Text.StringBuilder)">
@@ -6892,6 +7287,9 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtWeakObjectPtrProperty.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtWeakObjectPtrProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtWeakObjectPtrProperty.AppendNullConstructorArg(System.Text.StringBuilder,System.Boolean)">
@@ -6981,6 +7379,11 @@
             legacy generated body.  If this flag is set, generate the legacy instead of the GENERATED_BODY macros.
             </summary>
         </member>
+        <member name="F:EpicGames.UHT.Types.UhtClassExportFlags.Final">
+            <summary>
+            Class is marked as final
+            </summary>
+        </member>
         <member name="T:EpicGames.UHT.Types.UhtClassExportFlagsExtensions">
             <summary>
             Helper methods for testing flags.  These methods perform better than the generic HasFlag which hits
@@ -7030,6 +7433,11 @@
         <member name="F:EpicGames.UHT.Types.UhtClassType.NativeInterface">
             <summary>
             Class is the native interface for a UINTERFACE
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Types.UhtClassType.VModule">
+            <summary>
+            Class is an implementation detail for a Verse module
             </summary>
         </member>
         <member name="T:EpicGames.UHT.Types.UhtSerializerArchiveType">
@@ -7155,7 +7563,9 @@
         </member>
         <member name="P:EpicGames.UHT.Types.UhtClass.ClassFlags">
             <summary>
-            Class flags
+            Class flags used to populate UMyClass::StaticClassFlags. 
+            Note that these may be different to those in the instance field UClass::ClassFlags which
+            does not respect removing class flags in a derived class.
             </summary>
         </member>
         <member name="P:EpicGames.UHT.Types.UhtClass.ClassCastFlags">
@@ -7263,6 +7673,11 @@
             Class group names
             </summary>
         </member>
+        <member name="P:EpicGames.UHT.Types.UhtClass.FirstFunction">
+            <summary>
+            After functions are fully resolved, points to the first non-delegate function in this class
+            </summary>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtClass.AddClassFlags(EpicGames.Core.EClassFlags)">
             <summary>
             Add the given class flags
@@ -7281,6 +7696,17 @@
         <member name="P:EpicGames.UHT.Types.UhtClass.EngineClassName">
             <inheritdoc/>
         </member>
+        <member name="P:EpicGames.UHT.Types.UhtClass.EngineLinkClassName">
+            <inheritdoc/>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtClass.EngineClass">
+            <inheritdoc/>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtClass.NativeFunctionCallName">
+            <summary>
+            The name used to scope native function calls into this type e.g. UClassName or IInterfaceName
+            </summary>
+        </member>
         <member name="P:EpicGames.UHT.Types.UhtClass.Deprecated">
             <inheritdoc/>
         </member>
@@ -7292,11 +7718,12 @@
             The super class
             </summary>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtClass.#ctor(EpicGames.UHT.Types.UhtHeaderFile,EpicGames.UHT.Types.UhtType,System.Int32)">
+        <member name="M:EpicGames.UHT.Types.UhtClass.#ctor(EpicGames.UHT.Types.UhtHeaderFile,EpicGames.UHT.Types.UhtNamespace,EpicGames.UHT.Types.UhtType,System.Int32)">
             <summary>
             Construct a new instance of the class
             </summary>
             <param name="headerFile">Header being parsed</param>
+            <param name="namespaceObj">Namespace where the field was defined</param>
             <param name="outer">The outer type</param>
             <param name="lineNumber">Line number where class begins</param>
         </member>
@@ -7377,7 +7804,15 @@
         <member name="M:EpicGames.UHT.Types.UhtClass.ResolveChildren(EpicGames.UHT.Types.UhtResolvePhase)">
             <inheritdoc/>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtClass.LinkFunctions">
+            <summary>
+            Create a linked list of functions across preprocessor definition changes
+            </summary>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtClass.ScanForInstancedReferencedInternal(System.Boolean)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtClass.AppendForwardDeclaration(System.Text.StringBuilder)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtClass.TryMatchGetterSetter(EpicGames.UHT.Types.UhtProperty,System.Boolean,EpicGames.UHT.Types.UhtDeclaration,System.Int32)">
@@ -7594,9 +8029,25 @@
             Full enumeration type.  For namespace enumerations, this includes the namespace name and the enum type name
             </summary>
         </member>
+        <member name="P:EpicGames.UHT.Types.UhtEnum.FullyQualifiedCppType">
+            <summary>
+            Fully qualified cpp type name. Inc;ude enclosing namespace as well as CppType (which may include enum's own namespace) 
+            </summary>
+        </member>
         <member name="P:EpicGames.UHT.Types.UhtEnum.EnumValues">
             <summary>
             Collection of enumeration values
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtEnum.GeneratedMaxName">
+            <summary>
+            If header didn't declare a max value, this is a generated name to be appended to the list of names in reflection data.
+            This is a full name as returned by GetFullEnumName i.e. it may be namespaced.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtEnum.GeneratedMaxValue">
+            <summary>
+            If header didn't declare a max value, and UHT was able to parse all values, this the value for GeneratedMaxName
             </summary>
         </member>
         <member name="P:EpicGames.UHT.Types.UhtEnum.EngineType">
@@ -7605,16 +8056,29 @@
         <member name="P:EpicGames.UHT.Types.UhtEnum.EngineClassName">
             <inheritdoc/>
         </member>
+        <member name="P:EpicGames.UHT.Types.UhtEnum.EngineLinkClassName">
+            <inheritdoc/>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtEnum.EngineClass">
+            <inheritdoc/>
+        </member>
         <member name="P:EpicGames.UHT.Types.UhtEnum.SpecifierValidatorTable">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtEnum.#ctor(EpicGames.UHT.Types.UhtHeaderFile,EpicGames.UHT.Types.UhtType,System.Int32)">
+        <member name="M:EpicGames.UHT.Types.UhtEnum.#ctor(EpicGames.UHT.Types.UhtHeaderFile,EpicGames.UHT.Types.UhtNamespace,EpicGames.UHT.Types.UhtType,System.Int32)">
             <summary>
             Construct a new enumeration
             </summary>
             <param name="headerFile">Header being parsed</param>
+            <param name="namespaceObj">Namespace where the field was defined</param>
             <param name="outer">Outer type</param>
             <param name="lineNumber">Line number of declaration</param>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtEnum.AppendForwardDeclaration(System.Text.StringBuilder)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtEnum.ResolveSelf(EpicGames.UHT.Types.UhtResolvePhase)">
+            <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtEnum.IsValidEnumValue(System.Int64)">
             <summary>
@@ -7645,6 +8109,23 @@
             <param name="shortEnumName">Enum value name</param>
             <returns>If required, enum type name combined with value name.  Otherwise just the value name.</returns>
             <exception cref="T:EpicGames.UHT.Utils.UhtIceException">Unexpected enum form</exception>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtEnum.GetShortEnumName(System.String)">
+            <summary>
+            Return the enum name without any namespacing
+            </summary>
+            <param name="longEnumName"></param>
+            <returns></returns>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtEnum.GenerateEnumPrefix">
+            <summary>
+            Return a prefix common to all members of this enumeration, or the enum name, without a trailing underscore.
+            This should return the same strings as UEnum::GenerateEnumPrefix.
+            Note that UEnum::GenerateEnumPrefix generates some surprising results, such as giving a namespaced enum such as 
+            ESomeEnum_WithUnderScore whose short names share no prefix the prefix ESomeEnum_, giving the generated max name
+            of ESomeEnum_WithUnderScore::ESomeEnum_MAX
+            </summary>
+            <returns>Depending on the type of enum and where underscores appear, this may return a short or long enum name</returns>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtEnum.AddEnumValue(System.String,System.Int64)">
             <summary>
@@ -7714,19 +8195,24 @@
             <param name="matchFlags">Expected value of the tested flags</param>
             <returns>True if the given flags have a specific value.</returns>
         </member>
-        <member name="T:EpicGames.UHT.Types.UhtVerseFullNameMode">
+        <member name="T:EpicGames.UHT.Types.UhtVerseNameMode">
             <summary>
             Controls how the verse name is appended to the builder
             </summary>
         </member>
-        <member name="F:EpicGames.UHT.Types.UhtVerseFullNameMode.Default">
+        <member name="F:EpicGames.UHT.Types.UhtVerseNameMode.Default">
             <summary>
             Default mode
             </summary>
         </member>
-        <member name="F:EpicGames.UHT.Types.UhtVerseFullNameMode.Qualified">
+        <member name="F:EpicGames.UHT.Types.UhtVerseNameMode.Qualified">
             <summary>
             Fully qualified mode
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Types.UhtVerseNameMode.PackageRelative">
+            <summary>
+            Used to generate the name but not including the package.  Unlike the default. '/' is used instead of '_' 
             </summary>
         </member>
         <member name="T:EpicGames.UHT.Types.UhtField">
@@ -7757,55 +8243,77 @@
             Returns true if field is a verse element
             </summary>
         </member>
-        <member name="P:EpicGames.UHT.Types.UhtField.VersePath">
+        <member name="P:EpicGames.UHT.Types.UhtField.Namespace">
             <summary>
-            Return the complete verse name
+            Namespace where the field was defined
             </summary>
         </member>
-        <member name="P:EpicGames.UHT.Types.UhtField.EncodedVersePath">
+        <member name="P:EpicGames.UHT.Types.UhtField.FullyQualifiedSourceName">
             <summary>
-            Return the function name encoded for BPVM
+            Fully qualified name of the field in source, i.e. Namespace and SourceName concatenated.
             </summary>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtField.#ctor(EpicGames.UHT.Types.UhtHeaderFile,EpicGames.UHT.Types.UhtType,System.Int32)">
+        <member name="M:EpicGames.UHT.Types.UhtField.#ctor(EpicGames.UHT.Types.UhtHeaderFile,EpicGames.UHT.Types.UhtNamespace,EpicGames.UHT.Types.UhtType,System.Int32)">
             <summary>
             Construct a new field
             </summary>
             <param name="headerFile">Header file being parsed</param>
+            <param name="namespaceObj">Namespace where the field was defined</param>
             <param name="outer">Outer object</param>
             <param name="lineNumber">Line number of declaration</param>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtField.GetVerseFullName(EpicGames.UHT.Types.UhtVerseFullNameMode)">
+        <member name="M:EpicGames.UHT.Types.UhtField.GetVerseScopeAndName(EpicGames.UHT.Types.UhtVerseNameMode)">
             <summary>
-            Return the full name of the verse type
+            Return the scope and name of the verse type (scope:)name
             </summary>
             <param name="mode">Controls how the name is generated</param>
             <returns></returns>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtField.AppendVerseFullName(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseFullNameMode)">
+        <member name="M:EpicGames.UHT.Types.UhtField.GetEncodedVerseScopeAndName(EpicGames.UHT.Types.UhtVerseNameMode)">
             <summary>
-            Append the verse path to the given builder
+            Return the encoded verse scope and name of the field
+            </summary>
+            <param name="mode">Controls how the name is generated</param>
+            <returns></returns>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtField.GetVerseScope(EpicGames.UHT.Types.UhtVerseNameMode)">
+            <summary>
+            Return the verse scope of the field
+            </summary>
+            <param name="mode">Controls how the name is generated</param>
+            <returns></returns>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtField.GetVerseName(EpicGames.UHT.Types.UhtVerseNameMode)">
+            <summary>
+            Return the verse name of the field
+            </summary>
+            <param name="mode">Controls how the name is generated</param>
+            <returns></returns>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtField.AppendVerseScopeAndName(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseNameMode)">
+            <summary>
+            Append the scope and name of the verse type (scope:)name
             </summary>
             <param name="builder">Destination builder</param>
             <param name="mode">Controls how the name is generated</param>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtField.AppendVersePathInternal(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseFullNameMode,System.Boolean)">
+        <member name="M:EpicGames.UHT.Types.UhtField.AppendVerseScope(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseNameMode)">
             <summary>
-            Append the verse path to the given builder
+            Append the verse scope part to the given builder
             </summary>
             <param name="builder">Destination builder</param>
             <param name="mode">Controls how the name is generated</param>
-            <param name="isTopLevel">If true, this is the type that initiated the verse path</param>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtField.AppendVerseScopeInternal(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseNameMode,System.Boolean)">
+            <summary>
+            Append the verse scope to the given builder
+            </summary>
+            <param name="builder">Destination builder</param>
+            <param name="mode">Controls how the name is generated</param>
+            <param name="isTopLevel">If true, this is the type that initiated the verse scope</param>
             <exception cref="T:EpicGames.UHT.Utils.UhtException"></exception>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtField.AppendVersePathPart(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseFullNameMode)">
-            <summary>
-            Append the verse path part to the given builder
-            </summary>
-            <param name="builder">Destination builder</param>
-            <param name="mode">Controls how the name is generated</param>
-        </member>
-        <member name="M:EpicGames.UHT.Types.UhtField.AppendVersePath(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseFullNameMode,System.Boolean)">
+        <member name="M:EpicGames.UHT.Types.UhtField.AppendVerseMyScope(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseNameMode,System.Boolean)">
             <summary>
             Helper method that appends only this path contribution to the verse path.
             </summary>
@@ -7813,12 +8321,19 @@
             <param name="mode">Controls how the name is generated</param>
             <param name="isTopLevel">If true, this is the type that initiated the verse path</param>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtField.AppendVerseName(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseFullNameMode)">
+        <member name="M:EpicGames.UHT.Types.UhtField.AppendVerseName(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseNameMode)">
             <summary>
             Helper method that appends only this instance contribution to the verse path.
             </summary>
             <param name="builder"></param>
             <param name="mode">Controls how the name is generated</param>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtField.AppendForwardDeclaration(System.Text.StringBuilder)">
+            <summary>
+            Append the field's forward declaration
+            </summary>
+            <param name="builder">Destination builder</param>
+            <returns>Builder</returns>
         </member>
         <member name="T:EpicGames.UHT.Types.UhtFieldStringBuilderExtensions">
             <summary>
@@ -7841,21 +8356,21 @@
             <param name="fieldObj">Field to serialize</param>
             <returns>Builder</returns>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtFieldStringBuilderExtensions.AppendVersePath(System.Text.StringBuilder,EpicGames.UHT.Types.UhtField,EpicGames.UHT.Types.UhtVerseFullNameMode)">
+        <member name="M:EpicGames.UHT.Types.UhtFieldStringBuilderExtensions.AppendVerseScopeAndName(System.Text.StringBuilder,EpicGames.UHT.Types.UhtField,EpicGames.UHT.Types.UhtVerseNameMode)">
             <summary>
-            Append the full verse name of the field
+            Append the scope and name of the verse type (scope:)name
             </summary>
             <param name="builder">Destination builder</param>
             <param name="fieldObj">Field to serialize</param>
             <param name="mode">Controls the type of string generated</param>
             <returns>Builder</returns>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtFieldStringBuilderExtensions.AppendEncodedVerseName(System.Text.StringBuilder,System.ReadOnlySpan{System.Char})">
+        <member name="M:EpicGames.UHT.Types.UhtFieldStringBuilderExtensions.AppendForwardDeclaration(System.Text.StringBuilder,EpicGames.UHT.Types.UhtField)">
             <summary>
-            Given a verse name, encode it so it can be represented as an FName
+            Append the fields forward declaration
             </summary>
             <param name="builder">Destination builder</param>
-            <param name="name">Name to encode</param>
+            <param name="fieldObj">Field in question</param>
             <returns>Builder</returns>
         </member>
         <member name="T:EpicGames.UHT.Types.UhtFunctionExportFlags">
@@ -7990,6 +8505,11 @@
             True if the function is marked as rtfm_always_open
             </summary>
         </member>
+        <member name="F:EpicGames.UHT.Types.UhtFunctionExportFlags.VerseExtensionMethod">
+            <summary>
+            True if the function is an extension method
+            </summary>
+        </member>
         <member name="T:EpicGames.UHT.Types.UhtFunctionExportFlagsExtensions">
             <summary>
             Helper methods for testing flags.  These methods perform better than the generic HasFlag which hits
@@ -8078,6 +8598,11 @@
             The type of function
             </summary>
         </member>
+        <member name="P:EpicGames.UHT.Types.UhtFunction.InheritanceSuperStruct">
+            <summary>
+            Super struct type for inheritance, i.e. functions do not inherit properties from their Super
+            </summary>
+        </member>
         <member name="P:EpicGames.UHT.Types.UhtFunction.MacroLineNumber">
             <summary>
             The line number for the macro.
@@ -8098,10 +8623,21 @@
             The super function.  Currently unused
             </summary>
         </member>
+        <member name="P:EpicGames.UHT.Types.UhtFunction.NextFunction">
+            <summary>
+            After functions are fully resolved, points to the next function in the owning struct in each define scope.
+            </summary>
+        </member>
         <member name="P:EpicGames.UHT.Types.UhtFunction.EngineType">
             <inheritdoc/>
         </member>
         <member name="P:EpicGames.UHT.Types.UhtFunction.EngineClassName">
+            <inheritdoc/>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtFunction.EngineLinkClassName">
+            <inheritdoc/>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtFunction.EngineClass">
             <inheritdoc/>
         </member>
         <member name="P:EpicGames.UHT.Types.UhtFunction.StrippedFunctionName">
@@ -8175,21 +8711,22 @@
             True if the function has any outputs including a return value
             </summary>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtFunction.#ctor(EpicGames.UHT.Types.UhtHeaderFile,EpicGames.UHT.Types.UhtType,System.Int32)">
+        <member name="M:EpicGames.UHT.Types.UhtFunction.#ctor(EpicGames.UHT.Types.UhtHeaderFile,EpicGames.UHT.Types.UhtNamespace,EpicGames.UHT.Types.UhtType,System.Int32)">
             <summary>
             Construct a new instance of a function
             </summary>
             <param name="headerFile">Header being parsed</param>
+            <param name="namespaceObj">Namespace where the field was defined</param>
             <param name="outer">The parent object</param>
             <param name="lineNumber">The line number where the function is defined</param>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtFunction.AddChild(EpicGames.UHT.Types.UhtType)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtFunction.AppendVersePathPart(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseFullNameMode)">
+        <member name="M:EpicGames.UHT.Types.UhtFunction.AppendVerseScopeAndName(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseNameMode)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtFunction.AppendVerseName(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseFullNameMode)">
+        <member name="M:EpicGames.UHT.Types.UhtFunction.AppendVerseName(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseNameMode)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtFunction.ResolveSelf(EpicGames.UHT.Types.UhtResolvePhase)">
@@ -8900,6 +9437,11 @@
             C++ API name for the module with a trailing space
             </summary>
         </member>
+        <member name="P:EpicGames.UHT.Types.UhtModule.NonAttributedApi">
+            <summary>
+            C++ API non-attributed name for the module with a trailing space
+            </summary>
+        </member>
         <member name="P:EpicGames.UHT.Types.UhtModule.Packages">
             <summary>
             Enumeration of all the packages in the module.
@@ -8961,6 +9503,76 @@
             <param name="filePath">Path to normalize</param>
             <returns>Normalized path possibly converted to a full path.</returns>
         </member>
+        <member name="T:EpicGames.UHT.Types.UhtNamespaceElement">
+            <summary>
+            Represents an element that makes up a namespace.  This includes a previously looked up namespace
+            </summary>
+            <param name="Name">Name of the namespace</param>
+            <param name="Namespace">If already looked up, the namespace object</param>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtNamespaceElement.#ctor(EpicGames.Core.StringView,EpicGames.UHT.Types.UhtNamespace)">
+            <summary>
+            Represents an element that makes up a namespace.  This includes a previously looked up namespace
+            </summary>
+            <param name="Name">Name of the namespace</param>
+            <param name="Namespace">If already looked up, the namespace object</param>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtNamespaceElement.Name">
+            <summary>Name of the namespace</summary>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtNamespaceElement.Namespace">
+            <summary>If already looked up, the namespace object</summary>
+        </member>
+        <member name="T:EpicGames.UHT.Types.UhtNamespace">
+            <summary>
+            Represents a C++ namespace
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtNamespace.Parent">
+            <summary>
+            Parent namespace.  If null, then this is the global namespace
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtNamespace.SourceName">
+            <summary>
+            Name of this namespace
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtNamespace.FullSourceName">
+            <summary>
+            The full name of the namespace
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtNamespace.IsGlobal">
+            <summary>
+            True if this is the global namespace
+            </summary>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtNamespace.#ctor(EpicGames.UHT.Types.UhtNamespace,System.String,System.String,System.Boolean)">
+            <summary>
+            Construct a namespace instance
+            </summary>
+            <param name="parent">Parent namespace</param>
+            <param name="sourceName">Name (will be empty if global)</param>
+            <param name="fullSourceName">Full name of the namespace</param>
+            <param name="isGlobal">True if this is the global namespace</param>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtNamespace.AppendSingleLine(System.Text.StringBuilder,System.Action{System.Text.StringBuilder})">
+            <summary>
+            Append the body inside the namespace on a single line
+            </summary>
+            <param name="builder">Destination builder</param>
+            <param name="body">Body of the namespace</param>
+            <returns>Destination builder</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtNamespace.AppendMultipleLines(System.Text.StringBuilder,System.Action{System.Text.StringBuilder})">
+            <summary>
+            Append the body inside the namespace on multiple lines
+            </summary>
+            <param name="builder">Destination builder</param>
+            <param name="body">Body of the namespace</param>
+            <returns>Destination builder</returns>
+        </member>
         <member name="T:EpicGames.UHT.Types.UhtObject">
             <summary>
             Represents a UObject in the engine
@@ -9018,6 +9630,9 @@
             <inheritdoc/>
         </member>
         <member name="P:EpicGames.UHT.Types.UhtPackage.EngineClassName">
+            <inheritdoc/>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtPackage.EngineClass">
             <inheritdoc/>
         </member>
         <member name="P:EpicGames.UHT.Types.UhtPackage.Package">
@@ -9117,6 +9732,26 @@
         <member name="F:EpicGames.UHT.Types.UhtPropertyExportFlags.TVerseTask">
             <summary>
             If true, the type is a TVerseTask
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Types.UhtPropertyExportFlags.TVerseCall">
+            <summary>
+            If true, the type is a TVerseCall
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Types.UhtPropertyExportFlags.TNonNullPtr">
+            <summary>
+            If true, the type is a TNonNullPtr 
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Types.UhtPropertyExportFlags.VerseNamed">
+            <summary>
+            If true, this function argument is named
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Types.UhtPropertyExportFlags.VerseDefaultValue">
+            <summary>
+            If true, this function argument has a default value
             </summary>
         </member>
         <member name="T:EpicGames.UHT.Types.UhtPropertyExportFlagsExtensions">
@@ -9379,6 +10014,11 @@
             If true, the property type can be TOptional value
             </summary>
         </member>
+        <member name="F:EpicGames.UHT.Types.UhtPropertyCaps.SupportsVerse">
+            <summary>
+            If true, the property type can be used in conjunction with verse
+            </summary>
+        </member>
         <member name="T:EpicGames.UHT.Types.UhtPropertyCapsExtensions">
             <summary>
             Helper methods for testing flags.  These methods perform better than the generic HasFlag which hits
@@ -9561,6 +10201,11 @@
             The outer/owning structure
             </summary>
         </member>
+        <member name="P:EpicGames.UHT.Types.IUhtPropertyMemberContext.OuterStructNamespaceName">
+            <summary>
+            The outer/owning structure namespace name.  In some cases, this can differ from the OuterStruct.Namespace.FullName
+            </summary>
+        </member>
         <member name="P:EpicGames.UHT.Types.IUhtPropertyMemberContext.OuterStructSourceName">
             <summary>
             The outer/owning structure source name.  In some cases, this can differ from the OuterStruct.SourceName
@@ -9587,14 +10232,6 @@
             </summary>
             <param name="obj">Object in question</param>
             <returns>Hash code</returns>
-        </member>
-        <member name="M:EpicGames.UHT.Types.IUhtPropertyMemberContext.GetSingletonName(EpicGames.UHT.Types.UhtObject,System.Boolean)">
-            <summary>
-            Return the singleton name for the given object
-            </summary>
-            <param name="obj">Object in question</param>
-            <param name="registered">If true, the singleton that returns the registered object is returned.</param>
-            <returns>Singleton function name</returns>
         </member>
         <member name="T:EpicGames.UHT.Types.UhtPropertySettings">
             <summary>
@@ -9798,6 +10435,11 @@
             Type of the PGet argument if one is required
             </summary>
         </member>
+        <member name="P:EpicGames.UHT.Types.UhtProperty.VerseNameOverride">
+            <summary>
+            If set, the name was set via a UPROPERTY or UPARAM
+            </summary>
+        </member>
         <member name="P:EpicGames.UHT.Types.UhtProperty.VerseName">
             <summary>
             Verse name of the property 
@@ -9881,6 +10523,9 @@
         <member name="P:EpicGames.UHT.Types.UhtProperty.EngineType">
             <inheritdoc/>
         </member>
+        <member name="P:EpicGames.UHT.Types.UhtProperty.EngineClass">
+            <inheritdoc/>
+        </member>
         <member name="P:EpicGames.UHT.Types.UhtProperty.Deprecated">
             <inheritdoc/>
         </member>
@@ -9900,6 +10545,16 @@
         <member name="P:EpicGames.UHT.Types.UhtProperty.IsEditorOnlyProperty">
             <summary>
             If true, the property is editor only
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtProperty.NextProperty">
+            <summary>
+            After properties are fully resolved, points to the next property in the owning struct in each define scope.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtProperty.HasGetterOrSetter">
+            <summary>
+            Returns whether this property has a setter or getter function and therefor needs to be wrapped in a template property type
             </summary>
         </member>
         <member name="P:EpicGames.UHT.Types.UhtProperty.RootProperty">
@@ -9961,6 +10616,19 @@
             <param name="tabs">Number of tabs prefix the line with</param>
             <returns>Output builder</returns>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtProperty.AppendConstInitMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
+            <summary>
+            Append a declaration of the given property as a constinit variable.
+            For non-compound properties this is simply a declaration of a single variable of the appropriate type.
+            For comound properties this must be overridden to declare the inner/key/value property.
+            </summary>
+            <param name="builder">Output builder</param>
+            <param name="context">Current context</param>
+            <param name="name">Name of the property.  This is needed in some cases where the name in the declarations doesn't match the property name.</param>
+            <param name="nameSuffix">Suffix to the property name</param>
+            <param name="tabs">Number of tabs prefix the line with</param>
+            <returns>Output builder</returns>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtProperty.AppendMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32,System.String)">
             <summary>
             Append the required code to declare the property as a member
@@ -9985,6 +10653,19 @@
             <param name="tabs">Number of tabs prefix the line with</param>
             <returns>Output builder</returns>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtProperty.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
+            <summary>
+            Append a full definition of constinit variable(s) for this property
+            </summary>
+            <param name="builder">Output builder</param>
+            <param name="context">Context of the call</param>
+            <param name="name">Name of the property.  This is needed in some cases where the name in the declarations doesn't match the property name.</param>
+            <param name="nameSuffix">Suffix to the property name</param>
+            <param name="outerFunc">Optional function to append an expression for the address of the outer property of this property</param>
+            <param name="offset">Offset of the property</param>
+            <param name="tabs">Number of tabs prefix the line with</param>
+            <returns>Output builder</returns>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtProperty.AppendMemberDefStart(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32,System.String,System.String,System.Boolean)">
             <summary>
             Append the required start of code to define the property as a member
@@ -10000,6 +10681,27 @@
             <param name="appendOffset">If true, add the offset parameter</param>
             <returns>Output builder</returns>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtProperty.AppendConstInitMemberDefStart(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
+            <summary>
+            Append the required start of code to define a constinit property variable for the member
+            </summary>
+            <param name="builder">Output builder</param>
+            <param name="context">Context of the call</param>
+            <param name="name">Name of the property.  This is needed in some cases where the name in the declarations doesn't match the property name.</param>
+            <param name="nameSuffix">Suffix to the property name</param>
+            <param name="outerFunc">Optional function to append an expression for the outer property of this property</param>
+            <param name="offset">Offset of the property</param>
+            <param name="tabs">Number of tabs prefix the line with</param>
+            <returns>Output builder</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtProperty.AppendConstInitMemberDefEnd(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext)">
+            <summary>
+            Append the required end of code to define the property as a member
+            </summary>
+            <param name="builder">Output builder</param>
+            <param name="context">Context of the call</param>
+            <returns>Output builder</returns>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtProperty.AppendMemberDefEnd(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String)">
             <summary>
             Append the required end of code to define the property as a member
@@ -10010,14 +10712,14 @@
             <param name="nameSuffix">Suffix to the property name</param>
             <returns>Output builder</returns>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtProperty.AppendMemberDefRef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,EpicGames.UHT.Types.UhtObject,System.Boolean,System.Boolean)">
+        <member name="M:EpicGames.UHT.Types.UhtProperty.AppendMemberDefRef(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType,System.Boolean)">
             <summary>
             Append the a type reference to the member definition
             </summary>
             <param name="builder">Output builder</param>
             <param name="context">Context of the call</param>
             <param name="obj">Referenced object</param>
-            <param name="registered">True if the registered singleton name is to be used</param>
+            <param name="type">Type of declaration to get</param>
             <param name="appendNull">True if a "nullptr" is to be appended if the object is null</param>
             <returns>Output builder</returns>
         </member>
@@ -10031,6 +10733,26 @@
             <param name="nameSuffix">Suffix to the property name</param>
             <param name="tabs">Number of tabs prefix the line with</param>
             <returns>Output builder</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtProperty.AppendConstInitMemberPtr(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
+            <summary>
+            Append an expression to get a pointer to the property object
+            </summary>
+            <param name="builder">Output builder</param>
+            <param name="context">Context of the call</param>
+            <param name="name">Name of the property.  This is needed in some cases where the name in the declarations doesn't match the property name.</param>
+            <param name="nameSuffix">Suffix to the property name</param>
+            <param name="tabs">Number of tabs prefix the line with</param>
+            <returns>Output builder</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtProperty.AppendGetNextProperty(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.Int32)">
+            <summary>
+            If this property needs a different 'next property' pointer under different preprocessor definitions, append an inline function that returns 
+            the correct property in each preprocessor state.
+            </summary>
+            <param name="builder"></param>
+            <param name="context"></param>
+            <param name="tabs"></param>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtProperty.AppendFunctionThunkParameterGet(System.Text.StringBuilder)">
             <summary>
@@ -10048,10 +10770,27 @@
         </member>
         <member name="M:EpicGames.UHT.Types.UhtProperty.AppendFunctionThunkParameterName(System.Text.StringBuilder)">
             <summary>
-            Apppend the name of a function thunk paramter
+            Append the name of a function thunk parameter
             </summary>
             <param name="builder">Output builder</param>
             <returns>Output builder</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtProperty.AppendVerseArgumentUnmarshal(System.Text.StringBuilder,System.Boolean)">
+            <summary>
+            Append the Verse function unmarshaling for the given argument
+            </summary>
+            <param name="builder">Output builder</param>
+            <param name="isVerseVM">If true this is Verse VM and not BPVM</param>
+            <returns></returns>
+            <exception cref="T:EpicGames.UHT.Utils.UhtIceException"></exception>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtProperty.AppendTypedVerseArgumentUnmarshal(System.Text.StringBuilder)">
+            <summary>
+            Append the Verse function marshaling for the given argument
+            </summary>
+            <param name="builder"></param>
+            <returns></returns>
+            <exception cref="T:EpicGames.UHT.Utils.UhtIceException"></exception>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtProperty.AppendNullConstructorArg(System.Text.StringBuilder,System.Boolean)">
             <summary>
@@ -10157,31 +10896,29 @@
             <param name="errorType">If const is required, returns the type that is forcing the const</param>
             <returns>True if the argument must be marked as const</returns>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtProperty.ContainsEditorOnlyProperties">
+        <member name="M:EpicGames.UHT.Types.UhtProperty.IsAllowedInOptionalClass(System.String@)">
             <summary>
-            Test to see if the property contains any editor only properties.  This does not 
-            test to see if the property itself is editor only.  This is implemented for struct properties.
+            Test to see if this property (and it's fields for a struct) are allowed in Optional classes. Due to how
+            we choose to save the properties when saving (while filtering editor-only), just marking a struct property
+            as allowed in optional (with AllowedInOptional metadata) won't force all nested properties to be serialized,
+            so the whole hierarchy of properties must be non-EditorOnly or be marked with AllowedInOptional. So, this
+            function checks itself and all children properties, looking for any EditorOnly properties without AllowedInOptional
+            Additionally, if any bad property is found, it will return a string describing the path to the property
             </summary>
-            <returns></returns>
+            <param name="propPath">A displayable string to show the path to the property that is editor only</param>
+            <returns>True if his and child properties are allowed in Optional classes</returns>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtProperty.CollectReferences(EpicGames.UHT.Utils.IUhtReferenceCollector)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean)">
+        <member name="M:EpicGames.UHT.Types.UhtProperty.CollectReferencesInternal(EpicGames.UHT.Utils.IUhtReferenceCollector,System.Boolean,System.Boolean)">
             <summary>
             Collect the references for the property.  This method is used by container properties to
             collect the contained property's references.
             </summary>
             <param name="collector">Reference collector</param>
+            <param name="addForwardDeclarations">If true, forward declarations should be added</param>
             <param name="isTemplateProperty">If true, this is a property in a container</param>
-        </member>
-        <member name="M:EpicGames.UHT.Types.UhtProperty.GetForwardDeclarations">
-            <summary>
-            Return a string of all the forward declarations.
-            This method should be removed once C++ UHT is removed.
-            This information can be collected via CollectReferences.
-            </summary>
-            <returns></returns>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtProperty.EnumerateReferencedTypes">
             <summary>
@@ -10250,6 +10987,18 @@
             <param name="tabs">Number of tabs in the formatting</param>
             <returns>Destination builder</returns>
         </member>
+        <member name="M:EpicGames.UHT.Types.UhtPropertyStringBuilderExtensions.AppendConstInitMemberDecl(System.Text.StringBuilder,EpicGames.UHT.Types.UhtProperty,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
+            <summary>
+            Append a declaration of a constinit variable representing the given property.
+            </summary>
+            <param name="builder">Destination builder</param>
+            <param name="property">Property in question</param>
+            <param name="context">Context of the property</param>
+            <param name="name">Property name</param>
+            <param name="nameSuffix">Name suffix</param>
+            <param name="tabs">Number of tabs in the formatting</param>
+            <returns>Destination builder</returns>
+        </member>
         <member name="M:EpicGames.UHT.Types.UhtPropertyStringBuilderExtensions.AppendMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.UhtProperty,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.String,System.Int32)">
             <summary>
             Append the member definition
@@ -10259,6 +11008,20 @@
             <param name="context">Context of the property</param>
             <param name="name">Property name</param>
             <param name="nameSuffix">Name suffix</param>
+            <param name="offset">Offset of the property in the parent</param>
+            <param name="tabs">Number of tabs in the formatting</param>
+            <returns>Destination builder</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtPropertyStringBuilderExtensions.AppendConstInitMemberDef(System.Text.StringBuilder,EpicGames.UHT.Types.UhtProperty,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Action{System.Text.StringBuilder},System.String,System.Int32)">
+            <summary>
+            Append a definition of the constinit variable representing the property
+            </summary>
+            <param name="builder">Destination builder</param>
+            <param name="property">Property in question</param>
+            <param name="context">Context of the property</param>
+            <param name="name">Property name</param>
+            <param name="nameSuffix">Name suffix</param>
+            <param name="outerFunc">Optional function to add expression for outer property</param>
             <param name="offset">Offset of the property in the parent</param>
             <param name="tabs">Number of tabs in the formatting</param>
             <returns>Destination builder</returns>
@@ -10273,6 +11036,19 @@
             <param name="name">Property name</param>
             <param name="nameSuffix">Name suffix</param>
             <param name="tabs">Number of tabs in the formatting</param>
+            <returns>Destination builder</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtPropertyStringBuilderExtensions.AppendConstInitMemberPtr(System.Text.StringBuilder,EpicGames.UHT.Types.UhtProperty,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32,System.String)">
+            <summary>
+            Append an expression resolving to a pointer to the constinit object instance for this property
+            </summary>
+            <param name="builder">Destination builder</param>
+            <param name="property">Property in question</param>
+            <param name="context">Context of the property</param>
+            <param name="name">Property name</param>
+            <param name="nameSuffix">Name suffix</param>
+            <param name="tabs">Number of tabs in the formatting</param>
+            <param name="post">String to append afterwards</param>
             <returns>Destination builder</returns>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtPropertyStringBuilderExtensions.AppendFullDecl(System.Text.StringBuilder,EpicGames.UHT.Types.UhtProperty,EpicGames.UHT.Types.UhtPropertyTextType,System.Boolean)">
@@ -10296,6 +11072,15 @@
         <member name="M:EpicGames.UHT.Types.UhtPropertyStringBuilderExtensions.AppendFunctionThunkParameterArrayType(System.Text.StringBuilder,EpicGames.UHT.Types.UhtProperty,System.Boolean)">
             <summary>
             Append the function thunk parameter array type
+            </summary>
+            <param name="builder">Destination builder</param>
+            <param name="property">Property in question</param>
+            <param name="isTemplateArgument">If true, this is a template argument instead of the top level property</param>
+            <returns>Destination builder</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtPropertyStringBuilderExtensions.AppendFunctionThunkParameterArgType(System.Text.StringBuilder,EpicGames.UHT.Types.UhtProperty,System.Boolean)">
+            <summary>
+            Append the function thunk parameter argument type
             </summary>
             <param name="builder">Destination builder</param>
             <param name="property">Property in question</param>
@@ -10398,14 +11183,14 @@
             <param name="context">Context of the property</param>
             <returns>Destination builder</returns>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtPropertyStringBuilderExtensions.AppendSingletonName(System.Text.StringBuilder,EpicGames.UHT.Types.IUhtPropertyMemberContext,EpicGames.UHT.Types.UhtObject,System.Boolean)">
+        <member name="M:EpicGames.UHT.Types.UhtPropertyStringBuilderExtensions.AppendSingletonName(System.Text.StringBuilder,EpicGames.UHT.Exporters.CodeGen.IUhtSingletonNameProvider,EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
             <summary>
             Append the singleton name for the given type
             </summary>
             <param name="builder">Destination builder</param>
-            <param name="context">Context of the property</param>
+            <param name="provider">Object to provide the names of singletons</param>
             <param name="type">Type to append</param>
-            <param name="registered">If true, append the registered type singleton.</param>
+            <param name="singletonType">Type of declaration to append</param>
             <returns>Destination builder</returns>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtPropertyStringBuilderExtensions.AppendPropertyGetterWrapperName(System.Text.StringBuilder,EpicGames.UHT.Types.UhtProperty)">
@@ -10431,6 +11216,16 @@
             <param name="builder">Destination builder</param>
             <param name="property">Property in question</param>
             <returns>Destination builder</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtPropertyStringBuilderExtensions.AppendVerseArgumentUnmarshal(System.Text.StringBuilder,EpicGames.UHT.Types.UhtProperty,System.Boolean)">
+            <summary>
+            Append the Verse function marshaling for the given argument
+            </summary>
+            <param name="builder">Destination builder</param>
+            <param name="property">Property in question</param>
+            <param name="isVerseVM">If true, this is verse VM and not BPVM</param>
+            <returns></returns>
+            <exception cref="T:EpicGames.UHT.Utils.UhtIceException"></exception>
         </member>
         <member name="T:EpicGames.UHT.Types.UhtRigVMParameterFlags">
             <summary>
@@ -10927,8 +11722,20 @@
         <member name="P:EpicGames.UHT.Types.UhtScriptStruct.EngineClassName">
             <inheritdoc/>
         </member>
+        <member name="P:EpicGames.UHT.Types.UhtScriptStruct.EngineLinkClassName">
+            <inheritdoc/>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtScriptStruct.EngineClass">
+            <inheritdoc/>
+        </member>
         <member name="P:EpicGames.UHT.Types.UhtScriptStruct.EngineNamePrefix">
             <inheritdoc/>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtScriptStruct.NamespaceExportName">
+            <summary>
+            In certain cases (usually with NoExportTypes), a locally generated version of the structures is created and we do code 
+            generation based on it.  In such cases, we can't use the namespace.
+            </summary>
         </member>
         <member name="P:EpicGames.UHT.Types.UhtScriptStruct.SpecifierValidatorTable">
             <inheritdoc/>
@@ -10938,11 +11745,12 @@
             Super struct
             </summary>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtScriptStruct.#ctor(EpicGames.UHT.Types.UhtHeaderFile,EpicGames.UHT.Types.UhtType,System.Int32)">
+        <member name="M:EpicGames.UHT.Types.UhtScriptStruct.#ctor(EpicGames.UHT.Types.UhtHeaderFile,EpicGames.UHT.Types.UhtNamespace,EpicGames.UHT.Types.UhtType,System.Int32)">
             <summary>
             Construct a new script struct
             </summary>
             <param name="headerFile">Header being parsed</param>
+            <param name="namespaceObj">Namespace where the field was defined</param>
             <param name="outer">Outer type</param>
             <param name="lineNumber">Line number of the definition</param>
         </member>
@@ -10964,10 +11772,13 @@
         <member name="M:EpicGames.UHT.Types.UhtScriptStruct.Validate(EpicGames.UHT.Types.UhtValidationOptions)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtScriptStruct.AppendVersePath(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseFullNameMode,System.Boolean)">
+        <member name="M:EpicGames.UHT.Types.UhtScriptStruct.AppendVerseMyScope(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseNameMode,System.Boolean)">
             <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtScriptStruct.AppendVerseName(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseFullNameMode)">
+        <member name="M:EpicGames.UHT.Types.UhtScriptStruct.AppendVerseName(System.Text.StringBuilder,EpicGames.UHT.Types.UhtVerseNameMode)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtScriptStruct.AppendForwardDeclaration(System.Text.StringBuilder)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtScriptStruct.CollectReferences(EpicGames.UHT.Utils.IUhtReferenceCollector)">
@@ -11114,16 +11925,32 @@
             Super struct type
             </summary>
         </member>
+        <member name="P:EpicGames.UHT.Types.UhtStruct.InheritanceSuperStruct">
+            <summary>
+            Super struct type for inheritance, i.e. functions do not inherit properties from their Super
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtStruct.FirstProperty">
+            <summary>
+            After properties are fully resolved, points to the first property in this struct
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtStruct.SparseClassDataStruct">
+            <summary>
+            For classes, struct type for sparse class data shared between all instances
+            </summary>
+        </member>
         <member name="F:EpicGames.UHT.Types.UhtStruct.s_scanForInstanceReferencedStack">
             <summary>
             Stack used to test to see if we are recursing in a ScanForInstanceReferenced call
             </summary>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtStruct.#ctor(EpicGames.UHT.Types.UhtHeaderFile,EpicGames.UHT.Types.UhtType,System.Int32)">
+        <member name="M:EpicGames.UHT.Types.UhtStruct.#ctor(EpicGames.UHT.Types.UhtHeaderFile,EpicGames.UHT.Types.UhtNamespace,EpicGames.UHT.Types.UhtType,System.Int32)">
             <summary>
             Construct a new instance
             </summary>
             <param name="headerFile">Header file being parsed</param>
+            <param name="namespaceObj">Namespace where the field was defined</param>
             <param name="outer">Outer type</param>
             <param name="lineNumber">Line number where definition begins</param>
         </member>
@@ -11135,6 +11962,9 @@
             <returns>True if the given structure is the specified base or derives from the base.  If the base is null, the false is returned.</returns>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtStruct.ResolveSuper(EpicGames.UHT.Types.UhtResolvePhase)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtStruct.ResolveChildren(EpicGames.UHT.Types.UhtResolvePhase)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtStruct.ScanForInstancedReferenced(System.Boolean)">
@@ -11153,7 +11983,7 @@
             <param name="deepScan">If true, the ScanForInstancedReferenced method on the properties will also be called.</param>
             <returns></returns>
         </member>
-        <member name="M:EpicGames.UHT.Types.UhtStruct.BindSuper(EpicGames.UHT.Tokenizer.UhtToken,EpicGames.UHT.Types.UhtFindOptions)">
+        <member name="M:EpicGames.UHT.Types.UhtStruct.BindSuper(EpicGames.UHT.Tokenizer.UhtToken[],EpicGames.UHT.Types.UhtFindOptions)">
             <summary>
             Resolve super identifier
             </summary>
@@ -11173,6 +12003,9 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Types.UhtStruct.ValidateDocumentationPolicy(EpicGames.UHT.Types.UhtDocumentationPolicy)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Types.UhtStruct.CollectReferences(EpicGames.UHT.Utils.IUhtReferenceCollector)">
             <inheritdoc/>
         </member>
         <member name="T:EpicGames.UHT.Types.UhtEngineType">
@@ -11218,6 +12051,11 @@
         <member name="F:EpicGames.UHT.Types.UhtEngineType.Delegate">
             <summary>
             Type is a delegate (UhtFunction)
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Types.UhtEngineType.SparseDelegate">
+            <summary>
+            Type is a sparse delegate (UhtFunction)
             </summary>
         </member>
         <member name="F:EpicGames.UHT.Types.UhtEngineType.Property">
@@ -11559,6 +12397,11 @@
             Exists inside of a WITH_TESTS block
             </summary>
         </member>
+        <member name="F:EpicGames.UHT.Types.UhtDefineScope.VerseBPVM">
+            <summary>
+            Exists inside of a WITH_VERSE_BPVM block
+            </summary>
+        </member>
         <member name="F:EpicGames.UHT.Types.UhtDefineScope.ScopeCount">
             <summary>
             Number of unique scope combinations
@@ -11759,7 +12602,19 @@
         </member>
         <member name="P:EpicGames.UHT.Types.UhtType.EngineClassName">
             <summary>
-            The name of the engine's class for this type
+            The name of the engine's class for this type i.e. Class, Function
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtType.EngineLinkClassName">
+            <summary>
+            The name of the engine's class for this type for linking with registration functions. 
+            i.e. EngineClassName may be VerseStruct, but EngineLinkClassName may be ScriptStruct
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Types.UhtType.EngineClass">
+            <summary>
+            Return the runtime type of this object in the engine after parsing, when the Session
+            has references to such types available.
             </summary>
         </member>
         <member name="P:EpicGames.UHT.Types.UhtType.Deprecated">
@@ -12370,6 +13225,48 @@
             Log a warning.
             </summary>
         </member>
+        <member name="T:EpicGames.UHT.Utils.UhtIssueBehaviorSet">
+            <summary>
+            Collection of the behaviors for engine, engine plugin, and non engine projects
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtIssueBehaviorSet.Engine">
+            <summary>
+            Behavior for engine projects that aren't engine plugins
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtIssueBehaviorSet.EnginePlugin">
+            <summary>
+            Behavior for engine plugin projects
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtIssueBehaviorSet.NonEngine">
+            <summary>
+            Behavior for non engine projects
+            </summary>
+        </member>
+        <member name="M:EpicGames.UHT.Utils.UhtIssueBehaviorSet.#ctor(EpicGames.UHT.Utils.UhtIssueBehavior,EpicGames.UHT.Utils.UhtIssueBehavior,EpicGames.UHT.Utils.UhtIssueBehavior)">
+            <summary>
+            Construct a behavior set
+            </summary>
+            <param name="engine">Behavior for engine projects that aren't engine plugins</param>
+            <param name="enginePlugin">Behavior for engine plugin projects</param>
+            <param name="nonEngine">Behavior for non engine projects</param>
+        </member>
+        <member name="M:EpicGames.UHT.Utils.UhtIssueBehaviorSet.#ctor(EpicGames.UHT.Utils.UhtIssueBehavior,EpicGames.UHT.Utils.UhtIssueBehavior)">
+            <summary>
+            Construct a behavior set where the engine plugin setting is the same as the engine setting
+            </summary>
+            <param name="engine">Behavior for engine projects that aren't engine plugins</param>
+            <param name="nonEngine">Behavior for non engine projects</param>
+        </member>
+        <member name="M:EpicGames.UHT.Utils.UhtIssueBehaviorSet.GetBehavior(EpicGames.UHT.Types.UhtModule)">
+            <summary>
+            Return the behavior based on the module type
+            </summary>
+            <param name="module"></param>
+            <returns></returns>
+        </member>
         <member name="T:EpicGames.UHT.Utils.IUhtConfig">
             <summary>
             Interface for accessing configuration data.  Since UnrealBuildTool depends on EpicGames.UHT and all 
@@ -12381,34 +13278,24 @@
             Default version of generated code. Defaults to oldest possible, unless specified otherwise in config.
             </summary>
         </member>
-        <member name="P:EpicGames.UHT.Utils.IUhtConfig.EngineNativePointerMemberBehavior">
+        <member name="P:EpicGames.UHT.Utils.IUhtConfig.NativePointerMemberBehavior">
             <summary>
-            Pointer warning for native pointers in the engine
+            Pointer warning for native pointers
             </summary>
         </member>
-        <member name="P:EpicGames.UHT.Utils.IUhtConfig.EngineObjectPtrMemberBehavior">
+        <member name="P:EpicGames.UHT.Utils.IUhtConfig.ObjectPtrMemberBehavior">
             <summary>
-            Pointer warning for object pointers in the engine
+            Pointer warning for object pointers
             </summary>
         </member>
-        <member name="P:EpicGames.UHT.Utils.IUhtConfig.EnginePluginNativePointerMemberBehavior">
+        <member name="P:EpicGames.UHT.Utils.IUhtConfig.MissingGeneratedHeaderIncludeBehavior">
             <summary>
-            Pointer warning for native pointers in engine plugins
+            Behavior for when generated headers aren't properly included.
             </summary>
         </member>
-        <member name="P:EpicGames.UHT.Utils.IUhtConfig.EnginePluginObjectPtrMemberBehavior">
+        <member name="P:EpicGames.UHT.Utils.IUhtConfig.EnumUnderlyingTypeNotSet">
             <summary>
-            Pointer warning for object pointers in engine plugins
-            </summary>
-        </member>
-        <member name="P:EpicGames.UHT.Utils.IUhtConfig.NonEngineNativePointerMemberBehavior">
-            <summary>
-            Pointer warning for native pointers outside the engine
-            </summary>
-        </member>
-        <member name="P:EpicGames.UHT.Utils.IUhtConfig.NonEngineObjectPtrMemberBehavior">
-            <summary>
-            Pointer warning for object pointers outside the engine
+            Behavior for when enum underlying types aren't set for engine code.
             </summary>
         </member>
         <member name="P:EpicGames.UHT.Utils.IUhtConfig.ShowDeprecations">
@@ -12424,26 +13311,6 @@
         <member name="P:EpicGames.UHT.Utils.IUhtConfig.AreRigVMUInterfaceProeprtiesEnabled">
             <summary>
             If true, UInterface properties are enabled in RigVM
-            </summary>
-        </member>
-        <member name="P:EpicGames.UHT.Utils.IUhtConfig.EngineMissingGeneratedHeaderIncludeBehavior">
-            <summary>
-            Behavior for when generated headers aren't properly included in engine code.
-            </summary>
-        </member>
-        <member name="P:EpicGames.UHT.Utils.IUhtConfig.NonEngineMissingGeneratedHeaderIncludeBehavior">
-            <summary>
-            Behavior for when generated headers aren't properly included in non-engine code.
-            </summary>
-        </member>
-        <member name="P:EpicGames.UHT.Utils.IUhtConfig.EngineEnumUnderlyingTypeNotSet">
-            <summary>
-            Behavior for when enum underlying types aren't set for engine code.
-            </summary>
-        </member>
-        <member name="P:EpicGames.UHT.Utils.IUhtConfig.NonEngineEnumUnderlyingTypeNotSet">
-            <summary>
-            Behavior for when enum underlying types aren't set for non engine code.
             </summary>
         </member>
         <member name="P:EpicGames.UHT.Utils.IUhtConfig.DocumentationPolicies">
@@ -12864,13 +13731,6 @@
             <param name="fragment">Read fragment information</param>
             <returns>True if the file was read</returns>
         </member>
-        <member name="M:EpicGames.UHT.Utils.IUhtFileManager.ReadOutput(System.String)">
-            <summary>
-            Read the given source file
-            </summary>
-            <param name="filePath">File path</param>
-            <returns>Buffer containing the read data or null if not found.  The returned buffer must be returned to the cache via a call to UhtBuffer.Return</returns>
-        </member>
         <member name="M:EpicGames.UHT.Utils.IUhtFileManager.ReadOutput(System.String,EpicGames.UHT.Utils.UhtPoolBuffer{System.Char}@)">
             <summary>
             Read the given source file
@@ -12909,9 +13769,6 @@
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Utils.UhtStdFileManager.ReadSource(System.String,EpicGames.UHT.Utils.UhtSourceFragment@)">
-            <inheritdoc/>
-        </member>
-        <member name="M:EpicGames.UHT.Utils.UhtStdFileManager.ReadOutput(System.String)">
             <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Utils.UhtStdFileManager.ReadOutput(System.String,EpicGames.UHT.Utils.UhtPoolBuffer{System.Char}@)">
@@ -13619,6 +14476,14 @@
             </summary>
             <returns></returns>
         </member>
+        <member name="M:EpicGames.UHT.Utils.UhtPropertyResolveArgs.ParseWrappedType(EpicGames.Core.EPropertyFlags,EpicGames.UHT.Types.UhtPropertyExportFlags)">
+            <summary>
+            For types such as TPtr or TVal, this method parses the template parameter and extracts the type
+            </summary>
+            <param name="additionalFlags">Additional flags to be applied to the property</param>
+            <param name="additionalExportFlags">Additional export flags to be applied to the property</param>
+            <returns></returns>
+        </member>
         <member name="M:EpicGames.UHT.Utils.UhtPropertyResolveArgs.ParseTemplateObject(EpicGames.UHT.Utils.UhtTemplateObjectMode)">
             <summary>
             Parse a template type
@@ -13646,13 +14511,11 @@
             </summary>
             <returns>Referenced class</returns>
         </member>
-        <member name="M:EpicGames.UHT.Utils.UhtPropertyResolveArgs.ConditionalLogPointerUsage(EpicGames.UHT.Utils.UhtIssueBehavior,EpicGames.UHT.Utils.UhtIssueBehavior,EpicGames.UHT.Utils.UhtIssueBehavior,System.String,System.Int32,System.String)">
+        <member name="M:EpicGames.UHT.Utils.UhtPropertyResolveArgs.ConditionalLogPointerUsage(EpicGames.UHT.Utils.UhtIssueBehaviorSet,System.String,System.Int32,System.String)">
             <summary>
             Logs message for Object pointers to convert UObject* to TObjectPtr or the reverse
             </summary>
-            <param name="engineBehavior">Expected behavior for engine types</param>
-            <param name="enginePluginBehavior">Expected behavior for engine plugin types</param>
-            <param name="nonEngineBehavior">Expected behavior for non-engine types</param>
+            <param name="behaviorSet">Behavior set being tested against</param>
             <param name="pointerTypeDesc">Description of the pointer type</param>
             <param name="typeStartPos">Starting character position of the type</param>
             <param name="alternativeTypeDesc">Suggested alternate declaration</param>
@@ -13678,19 +14541,19 @@
             references due to assorted reasons.
             </summary>
         </member>
-        <member name="M:EpicGames.UHT.Utils.IUhtReferenceCollector.AddCrossModuleReference(EpicGames.UHT.Types.UhtObject,System.Boolean)">
+        <member name="M:EpicGames.UHT.Utils.IUhtReferenceCollector.AddCrossModuleReference(EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
             <summary>
             Add a cross module reference to a given object type.
             </summary>
-            <param name="obj">Object type being referenced</param>
-            <param name="registered">If true, the method being invoked must return the registered object.  This only applies to classes.</param>
+            <param name="obj">Object/type being referenced</param>
+            <param name="type">Type of reference required</param>
         </member>
-        <member name="M:EpicGames.UHT.Utils.IUhtReferenceCollector.AddDeclaration(EpicGames.UHT.Types.UhtObject,System.Boolean)">
+        <member name="M:EpicGames.UHT.Utils.IUhtReferenceCollector.AddDeclaration(EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
             <summary>
             Add an object declaration
             </summary>
             <param name="obj">Object in question</param>
-            <param name="registered">If true, the method being invoked must return the registered object.  This only applies to classes.</param>
+            <param name="type">Type of reference required</param>
         </member>
         <member name="M:EpicGames.UHT.Utils.IUhtReferenceCollector.AddSingleton(EpicGames.UHT.Types.UhtField)">
             <summary>
@@ -13704,65 +14567,63 @@
             </summary>
             <param name="field">Field to be added</param>
         </member>
-        <member name="M:EpicGames.UHT.Utils.IUhtReferenceCollector.AddForwardDeclaration(System.String)">
+        <member name="M:EpicGames.UHT.Utils.IUhtReferenceCollector.AddForwardDeclaration(EpicGames.UHT.Types.UhtField)">
+            <summary>
+            Add a forward declaration.  This is the preferred way of adding a forward declaration since the exporter will
+            handle all the formatting requirements.
+            </summary>
+            <param name="field"></param>
+        </member>
+        <member name="M:EpicGames.UHT.Utils.IUhtReferenceCollector.AddForwardDeclaration(EpicGames.UHT.Types.UhtNamespace,System.String)">
             <summary>
             Add a forward declaration.  The string can contain multiple declarations but must only exist on one line.
             </summary>
+            <param name="namespaceObj">The namespace to place the string</param>
             <param name="declaration">The declarations to add</param>
-        </member>
-        <member name="T:EpicGames.UHT.Utils.GetReferenceStringDelegate">
-            <summary>
-            Delegate used to fetch the string associated with a reference
-            </summary>
-            <param name="objectIndex">Index of the referenced object</param>
-            <param name="registered">If true return the registered string, otherwise the unregistered string.  Classes have an unregistered version.</param>
-            <returns>The requested string</returns>
         </member>
         <member name="T:EpicGames.UHT.Utils.UhtUniqueReferenceCollection">
             <summary>
             Maintains a list of referenced object indices.
             </summary>
         </member>
-        <member name="P:EpicGames.UHT.Utils.UhtUniqueReferenceCollection.Uniques">
+        <member name="P:EpicGames.UHT.Utils.UhtUniqueReferenceCollection.IsEmpty">
             <summary>
-            Collection use to quickly detect if a reference is already in the collection
+            Returns whether there is anything in this collection
             </summary>
         </member>
-        <member name="P:EpicGames.UHT.Utils.UhtUniqueReferenceCollection.References">
+        <member name="P:EpicGames.UHT.Utils.UhtUniqueReferenceCollection.Uniques">
             <summary>
             List of all unique reference keys.  Use UngetKey to get the object index and the flag.
             </summary>
         </member>
-        <member name="M:EpicGames.UHT.Utils.UhtUniqueReferenceCollection.GetKey(EpicGames.UHT.Types.UhtObject,System.Boolean)">
+        <member name="M:EpicGames.UHT.Utils.UhtUniqueReferenceCollection.GetKey(EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
             <summary>
-            Return an encoded key that represents the object and registered flag. 
+            Return an encoded key that represents the object and type of reference.
             If the object has the alternate object set (i.e. native interfaces), then
             that object's index is used to generate the key.
             </summary>
             <param name="obj">Object being referenced</param>
-            <param name="registered">If true, then the API that ensures the object is registered is returned.</param>
+            <param name="type">The type of reference required for linking.</param>
             <returns>Integer key value.</returns>
         </member>
-        <member name="M:EpicGames.UHT.Utils.UhtUniqueReferenceCollection.UngetKey(System.Int32,System.Int32@,System.Boolean@)">
+        <member name="M:EpicGames.UHT.Utils.UhtUniqueReferenceCollection.UngetKey(System.Int32)">
             <summary>
             Given a key, return the object index and registered flag
             </summary>
             <param name="key">The key in question</param>
-            <param name="objectIndex">Index of the referenced object</param>
-            <param name="registered">True if referencing the registered API.</param>
         </member>
-        <member name="M:EpicGames.UHT.Utils.UhtUniqueReferenceCollection.Add(EpicGames.UHT.Types.UhtObject,System.Boolean)">
+        <member name="M:EpicGames.UHT.Utils.UhtUniqueReferenceCollection.Add(EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
             <summary>
             Add the given object to the references
             </summary>
             <param name="obj">Object to be added</param>
-            <param name="registered">True if the registered API is being returned.</param>
+            <param name="type">Type of reference required</param>
         </member>
-        <member name="M:EpicGames.UHT.Utils.UhtUniqueReferenceCollection.GetSortedReferences(EpicGames.UHT.Utils.GetReferenceStringDelegate)">
+        <member name="M:EpicGames.UHT.Utils.UhtUniqueReferenceCollection.GetSortedReferences(System.Func{System.Int32,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType,System.String})">
             <summary>
             Return the collection of references sorted by the API string returned by the delegate.
             </summary>
-            <param name="referenceStringDelegate">Delegate to invoke to return the requested object API string</param>
+            <param name="referenceToString">Function to invoke to return the requested object API string, taking the object index and the UhtSingletonType.</param>
             <returns>Read only memory region of all the string.</returns>
         </member>
         <member name="T:EpicGames.UHT.Utils.UhtReferenceCollector">
@@ -13792,7 +14653,12 @@
         </member>
         <member name="P:EpicGames.UHT.Utils.UhtReferenceCollector.ForwardDeclarations">
             <summary>
-            Collection of forward declarations
+            Collection of fields needing forward declarations
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtReferenceCollector.ForwardDeclarationStrings">
+            <summary>
+            Collection of forward declarations in text form
             </summary>
         </member>
         <member name="P:EpicGames.UHT.Utils.UhtReferenceCollector.ReferencedHeaders">
@@ -13800,37 +14666,23 @@
             Collection of referenced headers
             </summary>
         </member>
-        <member name="M:EpicGames.UHT.Utils.UhtReferenceCollector.AddCrossModuleReference(EpicGames.UHT.Types.UhtObject,System.Boolean)">
-            <summary>
-            Add a cross module reference
-            </summary>
-            <param name="obj">Object being referenced</param>
-            <param name="registered">True if the object being referenced must be registered</param>
+        <member name="M:EpicGames.UHT.Utils.UhtReferenceCollector.AddCrossModuleReference(EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
+            <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Utils.UhtReferenceCollector.AddDeclaration(EpicGames.UHT.Types.UhtObject,System.Boolean)">
-            <summary>
-            Add a declaration
-            </summary>
-            <param name="obj">Object being declared</param>
-            <param name="registered">True if the object being declared must be registered</param>
+        <member name="M:EpicGames.UHT.Utils.UhtReferenceCollector.AddDeclaration(EpicGames.UHT.Types.UhtObject,EpicGames.UHT.Exporters.CodeGen.UhtSingletonType)">
+            <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Utils.UhtReferenceCollector.AddSingleton(EpicGames.UHT.Types.UhtField)">
-            <summary>
-            Add a singleton.  These are added as forward declared functions in the package file.
-            </summary>
-            <param name="field">Field being added</param>
+            <inheritdoc/>
         </member>
         <member name="M:EpicGames.UHT.Utils.UhtReferenceCollector.AddExportType(EpicGames.UHT.Types.UhtField)">
-            <summary>
-            Add a type to be exported.
-            </summary>
-            <param name="field">Type to be exported</param>
+            <inheritdoc/>
         </member>
-        <member name="M:EpicGames.UHT.Utils.UhtReferenceCollector.AddForwardDeclaration(System.String)">
-            <summary>
-            Add a symbol that must be forward declared
-            </summary>
-            <param name="declaration">Symbol to be forward declared.</param>
+        <member name="M:EpicGames.UHT.Utils.UhtReferenceCollector.AddForwardDeclaration(EpicGames.UHT.Types.UhtField)">
+            <inheritdoc/>
+        </member>
+        <member name="M:EpicGames.UHT.Utils.UhtReferenceCollector.AddForwardDeclaration(EpicGames.UHT.Types.UhtNamespace,System.String)">
+            <inheritdoc/>
         </member>
         <member name="T:EpicGames.UHT.Utils.UhtSourceFragment">
             <summary>
@@ -14179,6 +15031,16 @@
             If true, warnings are considered to be errors
             </summary>
         </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.CompiledInObjectFormat">
+            <summary>
+            What format of code to generate for compiled-in UObject instances such as UClass instances
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.TargetSettings">
+            <summary>
+            Access to target-wide settings for code generation etc.
+            </summary>
+        </member>
         <member name="P:EpicGames.UHT.Utils.UhtSession.RelativePathInLog">
             <summary>
             If true, include relative file paths in the log file
@@ -14272,9 +15134,59 @@
             After headers are parsed, returns the UObject class.
             </summary>
         </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.UPackage">
+            <summary>
+            After headers are parsed, returns the UPackage class.
+            </summary>
+        </member>
         <member name="P:EpicGames.UHT.Utils.UhtSession.UClass">
             <summary>
             After headers are parsed, returns the UClass class.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.UVerseClass">
+            <summary>
+            After headers are parsed, returns the UClass class.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.UScriptStruct">
+            <summary>
+            After headers are parsed, returns the UScriptStruct class.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.UVerseStruct">
+            <summary>
+            After headers are parsed, returns the UScriptStruct class.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.UFunction">
+            <summary>
+            After headers are parsed, returns the UFunction class.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.UVerseFunction">
+            <summary>
+            After headers are parsed, returns the UFunction class.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.UDelegateFunction">
+            <summary>
+            After headers are parsed, returns the UDelegateFunction class.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.USparseDelegateFunction">
+            <summary>
+            After headers are parsed, returns the USparseDelegateFunction class.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.UEnum">
+            <summary>
+            After headers are parsed, returns the UEnum class.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.UVerseEnum">
+            <summary>
+            After headers are parsed, returns the UEnum class.
             </summary>
         </member>
         <member name="P:EpicGames.UHT.Utils.UhtSession.UInterface">
@@ -14315,6 +15227,16 @@
             <summary>
             After headers are parsed, returns the EVerseNativeCallResult enumeration.
             There is no requirement for EVerseNativeCallResult to be defined. May be null.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.NoExportTypesHeader">
+            <summary>
+            NoExportTypes.h header in CoreUObject module.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.TotalFilesWritten">
+            <summary>
+            Number of new/modified files written to disk
             </summary>
         </member>
         <member name="P:EpicGames.UHT.Utils.UhtSession.ErrorCount">
@@ -14465,6 +15387,19 @@
             <param name="structDefaultValue">Structure default value handler</param>
             <returns></returns>
         </member>
+        <member name="M:EpicGames.UHT.Utils.UhtSession.IsUsingCompiledInObjectFormat(EpicGames.Core.UhtCompiledInObjectFormat)">
+            <summary>
+            Returns whether UHT should generate a certain type of code for compiled-in object instances
+            </summary>
+            <param name="format">Format to test for</param>
+            <returns>Whether the given format is active - multiple formats may be active in certain development modes</returns>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtSession.IsUsingMultipleCompiledInObjectFormats">
+            <summary>
+            Returns whether UHT is emitting code for multiple compiled-in object formats, and therefore such
+            code should be surrounded by preprocessor checks
+            </summary>
+        </member>
         <member name="M:EpicGames.UHT.Utils.UhtSession.Run(System.String,EpicGames.Core.CommandLineArguments)">
             <summary>
             Run UHT on the given manifest.  Use the bHasError property to see if process was successful.
@@ -14509,13 +15444,6 @@
             </summary>
             <param name="filePath">Full or relative file path</param>
             <returns>Information about the read source</returns>
-        </member>
-        <member name="M:EpicGames.UHT.Utils.UhtSession.ReadSourceToBuffer(System.String)">
-            <summary>
-            Read the given source file
-            </summary>
-            <param name="filePath">Full or relative file path</param>
-            <returns>Buffer containing the read data or null if not found.  The returned buffer must be returned to the cache via a call to UhtBuffer.Return</returns>
         </member>
         <member name="M:EpicGames.UHT.Utils.UhtSession.ReadSource(System.String,EpicGames.UHT.Utils.UhtPoolBuffer{System.Char}@)">
             <summary>
@@ -14630,6 +15558,15 @@
             </summary>
             <param name="name">Name to be found</param>
             <returns></returns>
+        </member>
+        <member name="M:EpicGames.UHT.Utils.UhtSession.GetNamespace(System.Collections.Generic.List{EpicGames.UHT.Types.UhtNamespaceElement},System.Collections.Generic.Dictionary{System.String,EpicGames.UHT.Types.UhtNamespace})">
+            <summary>
+            Get the given namespace
+            </summary>
+            <param name="namespaceElements">Elements of the namespace</param>
+            <param name="headerNamespaceLookupCache">Header file local version of the namespace cache (to avoid locking)</param>
+            <returns></returns>
+            <exception cref="T:EpicGames.UHT.Utils.UhtIceException"></exception>
         </member>
         <member name="M:EpicGames.UHT.Utils.UhtSession.AddMessage(EpicGames.UHT.Utils.UhtMessage)">
             <summary>
@@ -14792,6 +15729,28 @@
             <returns>Destination builder</returns>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown if the number of spaces is out of range</exception>
         </member>
+        <member name="M:EpicGames.UHT.Utils.UhtStringBuilderExtensions.AppendEach``1(System.Text.StringBuilder,System.Collections.Generic.IReadOnlyCollection{``0},System.Action{System.Text.StringBuilder,``0})">
+            <summary>
+            Append a list of items, transforming each into a StringBuilder append operation
+            </summary>
+            <typeparam name="T">Type of element</typeparam>
+            <param name="builder">StringBuilder to append to </param>
+            <param name="items">List of items</param>
+            <param name="transform">Action to transform each item into some kind of Append call on the stringbuilder</param>
+            <returns></returns>
+        </member>
+        <member name="M:EpicGames.UHT.Utils.UhtStringBuilderExtensions.AppendEach``1(System.Text.StringBuilder,System.Collections.Generic.IReadOnlyCollection{``0},System.Action{System.Text.StringBuilder},System.Action{System.Text.StringBuilder,``0},System.Action{System.Text.StringBuilder})">
+            <summary>
+            Optionally append a list of items with a prefix and suffix. If the list is empty, the prefix and suffix are also omitted
+            </summary>
+            <typeparam name="T"></typeparam>
+            <param name="builder"></param>
+            <param name="items"></param>
+            <param name="prefix"></param>
+            <param name="transform"></param>
+            <param name="suffix"></param>
+            <returns></returns>
+        </member>
         <member name="M:EpicGames.UHT.Utils.UhtStringBuilderExtensions.AppendNameDecl(System.Text.StringBuilder,System.String,System.String,System.String)">
             <summary>
             Append a name declaration to the builder
@@ -14833,6 +15792,29 @@
             <param name="nameSuffix">Optional name suffix</param>
             <returns>Destination builder</returns>
         </member>
+        <member name="M:EpicGames.UHT.Utils.UhtStringBuilderExtensions.AppendArrayView(System.Text.StringBuilder,System.String,System.String,System.Int32,System.String)">
+            <summary>
+            Append an array view construction expression for the given variable
+            </summary>
+            <param name="builder">Destination builder</param>
+            <param name="staticsName">Name of the statics section</param>
+            <param name="arrayName">The name of the arrray, pass null to insert an expression for an empty array view</param>
+            <param name="tabs">Number of tabs to start the line</param>
+            <param name="endl">Text to end the line</param>
+            <returns>Destination builder</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Utils.UhtStringBuilderExtensions.AppendMetaDataArrayView(System.Text.StringBuilder,EpicGames.UHT.Types.UhtMetaData,System.String,System.String,System.Int32,System.String)">
+            <summary>
+            Append an array view construction expression for metadata if the metadata collection is not empty.
+            </summary>
+            <param name="builder">Destination builder</param>
+            <param name="metaData">MetaData object to check for emptiness</param>
+            <param name="staticsName">Name of the statics section</param>
+            <param name="arrayName">The name of the arrray</param>
+            <param name="tabs">Number of tabs to start the line</param>
+            <param name="endl">Text to end the line</param>
+            <returns>Destination builder</returns>
+        </member>
         <member name="M:EpicGames.UHT.Utils.UhtStringBuilderExtensions.AppendMetaDataParams(System.Text.StringBuilder,EpicGames.UHT.Types.UhtType,System.String,System.String,System.String,System.String,System.String)">
             <summary>
             Append the meta data parameters.  This is intended to be used as arguments to a function call.
@@ -14867,28 +15849,17 @@
             <param name="nameSuffix">Optional name suffix</param>
             <returns>Destination builder</returns>
         </member>
-        <member name="M:EpicGames.UHT.Utils.UhtStringBuilderExtensions.AppendMetaDataDecl(System.Text.StringBuilder,EpicGames.UHT.Types.UhtType,System.String,System.String,System.String,System.String,System.Int32)">
+        <member name="M:EpicGames.UHT.Utils.UhtStringBuilderExtensions.AppendMetaDataDefinition(System.Text.StringBuilder,EpicGames.UHT.Types.UhtType,EpicGames.UHT.Exporters.CodeGen.IUhtSessionSettingsProvider,System.String,System.String,System.String,System.String,System.Int32)">
             <summary>
-            Append the meta data declaration.
+            Append the metadata definition, i.e. a definition for a array of structures containing name/value string pairs.
             </summary>
             <param name="builder">Destination builder</param>
             <param name="type">Source type containing the meta data</param>
+            <param name="settings">Access to necessary info for code generation such as code format</param>
             <param name="namePrefix">Name prefix</param>
             <param name="name">Name</param>
             <param name="nameSuffix">Optional name suffix</param>
             <param name="metaNameSuffix">Optional meta data name suffix</param>
-            <param name="tabs">Number of tabs to indent</param>
-            <returns>Destination builder</returns>
-        </member>
-        <member name="M:EpicGames.UHT.Utils.UhtStringBuilderExtensions.AppendMetaDataDecl(System.Text.StringBuilder,EpicGames.UHT.Types.UhtProperty,EpicGames.UHT.Types.IUhtPropertyMemberContext,System.String,System.String,System.Int32)">
-            <summary>
-            Append the meta data declaration
-            </summary>
-            <param name="builder">Destination builder</param>
-            <param name="property">Source type containing the meta data</param>
-            <param name="context">Property context used to get the statics name and name prefix</param>
-            <param name="name">Name</param>
-            <param name="nameSuffix">Optional name suffix</param>
             <param name="tabs">Number of tabs to indent</param>
             <returns>Destination builder</returns>
         </member>
@@ -14942,6 +15913,14 @@
             <param name="classObj">Class to append name</param>
             <returns>Destination builder</returns>
             <exception cref="T:System.NotImplementedException">Class has an unexpected class type</exception>
+        </member>
+        <member name="M:EpicGames.UHT.Utils.UhtStringBuilderExtensions.AppendEncodedVerseName(System.Text.StringBuilder,System.ReadOnlySpan{System.Char})">
+            <summary>
+            Given a verse name, encode it so it can be represented as an FName
+            </summary>
+            <param name="builder">Destination builder</param>
+            <param name="name">Name to encode</param>
+            <returns>Builder</returns>
         </member>
         <member name="T:EpicGames.UHT.Utils.StringBuilderCache">
             <summary>
@@ -15277,6 +16256,11 @@
         <member name="F:EpicGames.UHT.Utils.UhtTableNames.Struct">
             <summary>
             Table for all UStruct objects (structs, classes, and functions)
+            </summary>
+        </member>
+        <member name="F:EpicGames.UHT.Utils.UhtTableNames.VModule">
+            <summary>
+            Table for VModules
             </summary>
         </member>
         <member name="T:EpicGames.UHT.Utils.UhtLookupTableBase">
@@ -15669,22 +16653,43 @@
             Collection of type segments
             </summary>
         </member>
-        <member name="P:EpicGames.UHT.Utils.UhtTypeTokensRef.SegmentIndex">
+        <member name="P:EpicGames.UHT.Utils.UhtTypeTokensRef.DeclarationSegmentIndex">
             <summary>
-            Index of the segment being referenced
+            Index of the segment that contains only the declaration used to generate the property.
+            This will not include such things as TPtr which themselves do not generate a property.
             </summary>
         </member>
-        <member name="P:EpicGames.UHT.Utils.UhtTypeTokensRef.Segment">
+        <member name="P:EpicGames.UHT.Utils.UhtTypeTokensRef.FullDeclarationSegmentIndex">
             <summary>
-            The type segment for this reference
+            Index of the full segment that includes not only the declaration used to generate the 
+            property, but any templates such as TPtr that wrap the property declaration.
             </summary>
         </member>
-        <member name="P:EpicGames.UHT.Utils.UhtTypeTokensRef.MyType">
+        <member name="P:EpicGames.UHT.Utils.UhtTypeTokensRef.DeclarationSegment">
             <summary>
-            The collection of my types for this declaration
+            The segment that contains only the declaration used to generate the property.
+            This will not include such things as TPtr which themselves do not generate a property.
             </summary>
         </member>
-        <member name="P:EpicGames.UHT.Utils.UhtTypeTokensRef.MyTokens">
+        <member name="P:EpicGames.UHT.Utils.UhtTypeTokensRef.FullDeclarationSegment">
+            <summary>
+            the full segment that includes not only the declaration used to generate the 
+            property, but any templates such as TPtr that wrap the property declaration.
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtTypeTokensRef.TypeTokens">
+            <summary>
+            The tokens that represent the property's basic type.
+            Example: "const USomeType*" has type tokens of "USomeType" 
+            Example: "const verse::my_verse_type*" has type tokens of "verse::my_verse_type" 
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtTypeTokensRef.DeclarationTokens">
+            <summary>
+            The collection of tokens that define this type
+            </summary>
+        </member>
+        <member name="P:EpicGames.UHT.Utils.UhtTypeTokensRef.FullDeclarationTokens">
             <summary>
             The collection of tokens that define this type
             </summary>
@@ -15694,14 +16699,22 @@
             Construct a new instance of a type tokens
             </summary>
             <param name="typeTokens">Complete type tokens</param>
-            <param name="segmentIndex">Segment index</param>
+            <param name="declarationSegmentIndex">Segment index</param>
         </member>
         <member name="M:EpicGames.UHT.Utils.UhtTypeTokensRef.#ctor(EpicGames.UHT.Utils.UhtTypeTokensRef,System.Int32)">
             <summary>
             Construct a new instance of a type tokens
             </summary>
             <param name="typeTokens">Complete type tokens</param>
-            <param name="segmentIndex">Segment index</param>
+            <param name="declarationSegmentIndex">Segment index</param>
+        </member>
+        <member name="M:EpicGames.UHT.Utils.UhtTypeTokensRef.#ctor(EpicGames.UHT.Utils.UhtTypeTokensRef,System.Int32,System.Int32)">
+            <summary>
+            Construct a new instance of a type tokens
+            </summary>
+            <param name="typeTokens">Complete type tokens</param>
+            <param name="declarationSegmentIndex">Segment index</param>
+            <param name="fullDeclarationSegmentIndex">Segment index for wrapped type</param>
         </member>
         <member name="M:EpicGames.UHT.Utils.UhtTypeTokensRef.ToString">
             <inheritdoc/>
@@ -15804,6 +16817,24 @@
             <param name="sourceName">Source name</param>
             <returns>Resulting engine name parts</returns>
         </member>
+        <member name="M:EpicGames.UHT.Utils.UhtUtilities.IsValidLongPathName(EpicGames.Core.StringView)">
+            <summary>
+            Returns whether the given string is a valid long path name for an object.
+            See FSoftObjectPath::SetPath for reference.
+            e.g. MyClass is a short name, but /Script/MyModule.MyClass is a full path name.
+            </summary>
+            <param name="name"></param>
+            <returns></returns>
+        </member>
+        <member name="M:EpicGames.UHT.Utils.UhtUtilities.IsValidLongPathName(System.String)">
+            <summary>
+            Returns whether the given string is a valid long path name for an object.
+            See FSoftObjectPath::SetPath for reference.
+            e.g. MyClass is a short name, but /Script/MyModule.MyClass is a full path name.
+            </summary>
+            <param name="name"></param>
+            <returns></returns>
+        </member>
         <member name="T:EpicGames.UHT.Utils.StringViewBuilder">
             <summary>
             String builder class that has support for StringView so that if a single instance of
@@ -15893,6 +16924,13 @@
             </summary>
             <param name="name">Name to be mangled</param>
             <returns>True if the name needed to be mangled, false if not.</returns>
+        </member>
+        <member name="M:EpicGames.UHT.Utils.VerseNameMangling.EncodeVerseName(System.String)">
+            <summary>
+            Given a verse name, encode it
+            </summary>
+            <param name="name">Name to be encoded</param>
+            <returns>Encoded name</returns>
         </member>
         <member name="T:System.Text.RegularExpressions.Generated.GetEngineVersionFragmentRegex_0">
             <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the GetEngineVersionFragmentRegex method.</summary>

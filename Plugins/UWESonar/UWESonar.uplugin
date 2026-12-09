@@ -35,6 +35,10 @@
       "Enabled": true
     },
     {
+      "Name": "CommonUser",
+      "Enabled": true
+    },
+    {
       "Name": "ModelViewViewModel",
       "Enabled": true
     },
@@ -51,19 +55,15 @@
       ]
     },
     {
-      "Name": "OnlineSubsystemGDK",
-      "Enabled": true,
-      "PlatformAllowList": [
-        "WinGDK",
-        "XSX"
-      ]
-    },
-    {
       "Name": "OnlineSubsystemEOS",
       "Enabled": true
     },
     {
       "Name": "UWESonarAPI",
+      "Enabled": true
+    },
+    {
+      "Name": "SDFutureExtensions",
       "Enabled": true
     },
     {

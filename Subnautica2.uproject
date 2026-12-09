@@ -18,6 +18,10 @@
 	],
 	"Plugins": [
 		{
+			"Name": "PythonScriptPlugin",
+			"Enabled": true
+		},
+		{
 			"Name": "Suzie",
 			"Enabled": true
 		},
@@ -186,7 +190,7 @@
 		},
 		{
 			"Name": "CommonLoadingScreen",
-			"Enabled": false
+			"Enabled": true
 		},
 		{
 			"Name": "Landmass",
@@ -469,7 +473,8 @@
 			"Name": "OnlineSubsystemGDK",
 			"Enabled": false,
 			"PlatformDenyList": [
-				"Win64"
+				"Win64",
+				"Mac"
 			],
 			"SupportedTargetPlatforms": [
 				"Win64",
@@ -656,6 +661,38 @@
 		},
 		{
 			"Name": "UWEMover",
+			"Enabled": true
+		},
+		{
+			"Name": "ChaosMover",
+			"Enabled": true
+		},
+		{
+			"Name": "DeprecationManager",
+			"Enabled": false
+		},
+		{
+			"Name": "UWEProxyWorld",
+			"Enabled": true
+		},
+		{
+			"Name": "Metasound",
+			"Enabled": false
+		},
+		{
+			"Name": "UE_MCP_Bridge",
+			"Enabled": true
+		},
+		{
+			"Name": "Niagara",
+			"Enabled": true
+		},
+		{
+			"Name": "EnhancedInput",
+			"Enabled": true
+		},
+		{
+			"Name": "Meatload",
 			"Enabled": true
 		}
 	]

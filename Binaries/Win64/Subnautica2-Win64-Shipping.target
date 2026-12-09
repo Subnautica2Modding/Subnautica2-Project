@@ -2,6 +2,8 @@
 	"TargetName": "Subnautica2",
 	"Platform": "Win64",
 	"Configuration": "Shipping",
+	"BuildSettingsVersion": "V6",
+	"TargetBuildEnvironment": "Shared",
 	"TargetType": "Game",
 	"IsTestTarget": false,
 	"Architecture": "x64",
@@ -10,14 +12,14 @@
 	"Version": 
 	{
 		"MajorVersion": 5,
-		"MinorVersion": 6,
-		"PatchVersion": 1,
+		"MinorVersion": 7,
+		"PatchVersion": 4,
 		"Changelist": 0,
-		"CompatibleChangelist": 43139311,
+		"CompatibleChangelist": 47537391,
 		"IsLicenseeVersion": 0,
 		"IsPromotedBuild": 0,
 		"BranchName": "UE5",
-		"BuildId": "9b07dfa4-a86b-4d9e-a122-74991383c1e6"
+		"BuildId": "c0209619-dea8-4c99-a93c-01fc3641f7a9"
 	},
 	"BuildProducts": [
 		{
@@ -79,6 +81,18 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/CommonLoadingScreen/CommonLoadingScreen.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/CommonUser/CommonUser.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/ExamplePluginMod/ExamplePluginMod.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/Plugins/FMODStudioNiagara/FMODStudioNiagara.uplugin",
 			"Type": "UFS"
 		},
@@ -96,6 +110,14 @@
 		},
 		{
 			"Path": "$(ProjectDir)/Plugins/LeviathanPOV/LeviathanPOV.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/Loom/Loom.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/Meatload/Meatload.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -127,11 +149,19 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/SN2ModLib/SN2ModLib.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/Plugins/Suzie/Suzie.uplugin",
 			"Type": "UFS"
 		},
 		{
 			"Path": "$(ProjectDir)/Plugins/TestPluginMod/TestPluginMod.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UE_MCP_Bridge/UE_MCP_Bridge.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -183,6 +213,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/UWEAnim/UWEAnim.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/Plugins/UWEAssetFilter/UWEAssetFilter.uplugin",
 			"Type": "UFS"
 		},
@@ -215,6 +249,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/UWEBudgetedGameplayCue/UWEBudgetedGameplayCue.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/Plugins/UWECameraFeed/UWECameraFeed.uplugin",
 			"Type": "UFS"
 		},
@@ -236,6 +274,10 @@
 		},
 		{
 			"Path": "$(ProjectDir)/Plugins/UWEChildActor/UWEChildActor.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UWEChildTransformThrottler/UWEChildTransformThrottler.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -291,7 +333,15 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/UWEEMT/UWEEMT.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/Plugins/UWEEdgeOfWorld/UWEEdgeOfWorld.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UWEEmotes/UWEEmotes.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -316,6 +366,10 @@
 		},
 		{
 			"Path": "$(ProjectDir)/Plugins/UWEFeedback/UWEFeedback.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UWEFlooding/UWEFlooding.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -360,6 +414,10 @@
 		},
 		{
 			"Path": "$(ProjectDir)/Plugins/UWEGlobalSimulation/UWEGlobalSimulation.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UWEGravitizeable/UWEGravitizeable.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -471,6 +529,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/UWEPhysicalFoliage/UWEPhysicalFoliage.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/Plugins/UWEPhysics/UWEPhysics.uplugin",
 			"Type": "UFS"
 		},
@@ -499,6 +561,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/UWEProxyWorld/UWEProxyWorld.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/Plugins/UWERangeTracker/UWERangeTracker.uplugin",
 			"Type": "UFS"
 		},
@@ -519,6 +585,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/UWEScriptableTools/UWEScriptableTools.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/Plugins/UWEScubaMask/UWEScubaMask.uplugin",
 			"Type": "UFS"
 		},
@@ -527,7 +597,15 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/UWESecurity/UWESecurity.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/Plugins/UWESequence/UWESequence.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UWESignificanceManager/UWESignificanceManager.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -611,6 +689,14 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/UWETips/UWETips.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UWETrackingTag/UWETrackingTag.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/Plugins/UWETrigger/UWETrigger.uplugin",
 			"Type": "UFS"
 		},
@@ -635,6 +721,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/UWEVoiceChat/UWEVoiceChat.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/Plugins/UWEVolumeTracker/UWEVolumeTracker.uplugin",
 			"Type": "UFS"
 		},
@@ -651,7 +741,15 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(ProjectDir)/Plugins/UWEWorldFXManager/UWEWorldFXManager.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(ProjectDir)/Plugins/UWEWorldForces/UWEWorldForces.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/UWEWorldInteractionFX/UWEWorldInteractionFX.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -664,6 +762,10 @@
 		},
 		{
 			"Path": "$(ProjectDir)/Plugins/UWEXboxFSE/UWEXboxFSE.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(ProjectDir)/Plugins/future-extensions/SDFutureExtensions.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -687,7 +789,7 @@
 			"Type": "NonUFS"
 		},
 		{
-			"Path": "$(EngineDir)/Binaries/ThirdParty/Steamworks/Steamv157/Win64/steam_api64.dll",
+			"Path": "$(EngineDir)/Binaries/ThirdParty/Steamworks/Steamv161/Win64/steam_api64.dll",
 			"Type": "NonUFS"
 		},
 		{
@@ -2587,6 +2689,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(EngineDir)/Content/Slate/Starship/Common/TagCollection_16.svg",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(EngineDir)/Content/Slate/Starship/Common/TagSimple_16.svg",
 			"Type": "UFS"
 		},
@@ -2596,6 +2702,10 @@
 		},
 		{
 			"Path": "$(EngineDir)/Content/Slate/Starship/Common/TokenTextBox_16.svg",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(EngineDir)/Content/Slate/Starship/Common/TranslationPicker.svg",
 			"Type": "UFS"
 		},
 		{
@@ -2651,7 +2761,15 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(EngineDir)/Content/Slate/Starship/Common/alert-triangle-badge.svg",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(EngineDir)/Content/Slate/Starship/Common/alert-triangle-large.svg",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(EngineDir)/Content/Slate/Starship/Common/alert-triangle-red-outlined.svg",
 			"Type": "UFS"
 		},
 		{
@@ -2664,6 +2782,10 @@
 		},
 		{
 			"Path": "$(EngineDir)/Content/Slate/Starship/Common/arrow-left.svg",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(EngineDir)/Content/Slate/Starship/Common/arrow-leftright.svg",
 			"Type": "UFS"
 		},
 		{
@@ -3139,6 +3261,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(EngineDir)/Content/Slate/Starship/Docking/OpenTabInWindow.svg",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(EngineDir)/Content/Slate/Starship/Docking/drawer-shadow.png",
 			"Type": "UFS"
 		},
@@ -3543,6 +3669,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(EngineDir)/Content/Slate/Starship/SourceControl/RC_Merged.svg",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(EngineDir)/Content/Slate/Starship/SourceControl/RC_Modified.svg",
 			"Type": "UFS"
 		},
@@ -3791,6 +3921,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(EngineDir)/Plugins/Animation/EaseCurveTool/EaseCurveTool.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(EngineDir)/Plugins/Animation/GameplayInsights/GameplayInsights.uplugin",
 			"Type": "UFS"
 		},
@@ -3823,6 +3957,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(EngineDir)/Plugins/BaseMaterial/BaseMaterial.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(EngineDir)/Plugins/Cameras/CameraShakePreviewer/CameraShakePreviewer.uplugin",
 			"Type": "UFS"
 		},
@@ -3848,6 +3986,10 @@
 		},
 		{
 			"Path": "$(EngineDir)/Plugins/Chooser/Chooser.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(EngineDir)/Plugins/Compositing/CompositeCore/CompositeCore.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -3884,6 +4026,10 @@
 		},
 		{
 			"Path": "$(EngineDir)/Plugins/Developer/PluginUtils/PluginUtils.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(EngineDir)/Plugins/Developer/PropertyAccessNode/PropertyAccessNode.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -3944,6 +4090,10 @@
 		},
 		{
 			"Path": "$(EngineDir)/Plugins/Editor/GeometryMode/GeometryMode.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(EngineDir)/Plugins/Editor/LandscapePatch/LandscapePatch.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -4027,6 +4177,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(EngineDir)/Plugins/Experimental/ChaosMover/ChaosMover.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(EngineDir)/Plugins/Experimental/ChaosNiagara/ChaosNiagara.uplugin",
 			"Type": "UFS"
 		},
@@ -4048,10 +4202,6 @@
 		},
 		{
 			"Path": "$(EngineDir)/Plugins/Experimental/CodeView/CodeView.uplugin",
-			"Type": "UFS"
-		},
-		{
-			"Path": "$(EngineDir)/Plugins/Experimental/Compositing/CompositeCore/CompositeCore.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -4099,11 +4249,11 @@
 			"Type": "UFS"
 		},
 		{
-			"Path": "$(EngineDir)/Plugins/Experimental/Landmass/Landmass.uplugin",
+			"Path": "$(EngineDir)/Plugins/Experimental/GlobalConfigurationData/GlobalConfigurationData.uplugin",
 			"Type": "UFS"
 		},
 		{
-			"Path": "$(EngineDir)/Plugins/Experimental/LandscapePatch/LandscapePatch.uplugin",
+			"Path": "$(EngineDir)/Plugins/Experimental/Landmass/Landmass.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -4167,6 +4317,10 @@
 			"Type": "UFS"
 		},
 		{
+			"Path": "$(EngineDir)/Plugins/FX/NiagaraPreviewContent/NiagaraPreviewContent.uplugin",
+			"Type": "UFS"
+		},
+		{
 			"Path": "$(EngineDir)/Plugins/FX/NiagaraSimCaching/NiagaraSimCaching.uplugin",
 			"Type": "UFS"
 		},
@@ -4196,6 +4350,10 @@
 		},
 		{
 			"Path": "$(EngineDir)/Plugins/JsonBlueprintUtilities/JsonBlueprintUtilities.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(EngineDir)/Plugins/Marketplace/Developer/RiderLink/RiderLink.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -4260,6 +4418,10 @@
 		},
 		{
 			"Path": "$(EngineDir)/Plugins/MovieScene/MovieRenderPipeline/MovieRenderPipeline.uplugin",
+			"Type": "UFS"
+		},
+		{
+			"Path": "$(EngineDir)/Plugins/MovieScene/SequenceValidator/SequenceValidator.uplugin",
 			"Type": "UFS"
 		},
 		{
@@ -4555,10 +4717,6 @@
 			"Type": "UFS"
 		},
 		{
-			"Path": "$(EngineDir)/Plugins/VirtualProduction/CameraCalibrationCore/CameraCalibrationCore.uplugin",
-			"Type": "UFS"
-		},
-		{
 			"Path": "$(EngineDir)/Plugins/VirtualProduction/Takes/Takes.uplugin",
 			"Type": "UFS"
 		},
@@ -4600,6 +4758,7 @@
 		"AudioWidgets",
 		"AutomationUtils",
 		"BackChannel",
+		"BaseMaterial",
 		"BinkMedia",
 		"BlendSpaceMotionAnalysis",
 		"BlendStack",
@@ -4607,7 +4766,6 @@
 		"BlueprintMaterialTextureNodes",
 		"CLionSourceCodeAccess",
 		"CableComponent",
-		"CameraCalibrationCore",
 		"CameraShakePreviewer",
 		"Cascade",
 		"ChangelistReview",
@@ -4616,6 +4774,7 @@
 		"ChaosClothAsset",
 		"ChaosEditor",
 		"ChaosInsights",
+		"ChaosMover",
 		"ChaosNiagara",
 		"ChaosSolverPlugin",
 		"ChaosUserDataPT",
@@ -4628,7 +4787,9 @@
 		"CodeLiteSourceCodeAccess",
 		"CodeView",
 		"ColorGrading",
+		"CommonLoadingScreen",
 		"CommonUI",
+		"CommonUser",
 		"CompositeCore",
 		"ComputeFramework",
 		"ConcertMain",
@@ -4654,6 +4815,7 @@
 		"EOSOverlayInputProvider",
 		"EOSShared",
 		"EOSVoiceChat",
+		"EaseCurveTool",
 		"EditorDataStorage",
 		"EditorDataStorageFeatures",
 		"EditorDebugTools",
@@ -4665,13 +4827,14 @@
 		"EnhancedInput",
 		"EnvironmentQueryEditor",
 		"ExampleDeviceProfileSelector",
+		"ExamplePluginMod",
 		"FMODStudio",
 		"FMODStudioNiagara",
 		"FacialAnimation",
-		"FastBuildController",
 		"Fracture",
 		"FullBodyIK",
 		"GLTFExporter",
+		"GPUReshape",
 		"GameplayAbilities",
 		"GameplayBehaviorSmartObjects",
 		"GameplayBehaviors",
@@ -4686,6 +4849,7 @@
 		"GeometryProcessing",
 		"GeometryScripting",
 		"GitSourceControl",
+		"GlobalConfigurationData",
 		"HairStrands",
 		"HardwareEncoders",
 		"HttpBlueprint",
@@ -4710,9 +4874,11 @@
 		"LinuxDeviceProfileSelector",
 		"LocalizableMessage",
 		"LocationServicesBPLibrary",
+		"Loom",
 		"MacGraphicsSwitching",
 		"MassInsights",
 		"MaterialAnalyzer",
+		"Meatload",
 		"MediaCompositing",
 		"MediaPlate",
 		"MediaPlayerEditor",
@@ -4744,6 +4910,7 @@
 		"Niagara",
 		"NiagaraFluids",
 		"NiagaraMRQ",
+		"NiagaraPreviewContent",
 		"NiagaraSimCaching",
 		"NiagaraUIRenderer",
 		"NullSourceCodeAccess",
@@ -4786,10 +4953,13 @@
 		"RigLogic",
 		"RigVM",
 		"RuntimeTelemetry",
+		"SDFutureExtensions",
+		"SN2ModLib",
 		"SQLiteCore",
 		"ScriptableToolsEditorMode",
 		"ScriptableToolsFramework",
 		"SequenceNavigator",
+		"SequenceValidator",
 		"SequencerAnimTools",
 		"SequencerScripting",
 		"SignificanceManager",
@@ -4815,6 +4985,7 @@
 		"TraceSourceFilters",
 		"TraceUtilities",
 		"TweeningUtils",
+		"UE_MCP_Bridge",
 		"UMGWidgetPreview",
 		"UObjectPlugin",
 		"UVEditor",
@@ -4830,6 +5001,7 @@
 		"UWEAlerts",
 		"UWEAmbienceSound",
 		"UWEAnalytics",
+		"UWEAnim",
 		"UWEAssetFilter",
 		"UWEAssetRegistry",
 		"UWEAudio",
@@ -4838,12 +5010,14 @@
 		"UWEBiomods",
 		"UWEBiosampler",
 		"UWEBreakable",
+		"UWEBudgetedGameplayCue",
 		"UWECamera",
 		"UWECameraFeed",
 		"UWECarryable",
 		"UWEChangelistValidators",
 		"UWECharacterTracker",
 		"UWEChildActor",
+		"UWEChildTransformThrottler",
 		"UWECollision",
 		"UWECommonUI",
 		"UWEComputerTextInterface",
@@ -4857,13 +5031,16 @@
 		"UWEDynamicEvents",
 		"UWEDynamicItems",
 		"UWEDynamicResources",
+		"UWEEMT",
 		"UWEEdgeOfWorld",
+		"UWEEmotes",
 		"UWEEntitlements",
 		"UWEEquipment",
 		"UWEEventTracker",
 		"UWEFarming",
 		"UWEFeedback",
 		"UWEFeedbackSurvey",
+		"UWEFlooding",
 		"UWEFrontend",
 		"UWEGameCapture",
 		"UWEGameConfiguration",
@@ -4875,6 +5052,7 @@
 		"UWEGauntletTests",
 		"UWEGlobalActorData",
 		"UWEGlobalSimulation",
+		"UWEGravitizeable",
 		"UWEImGui",
 		"UWEInGameCurrency",
 		"UWEInputActions",
@@ -4902,6 +5080,7 @@
 		"UWEPawnAttachment",
 		"UWEPerfMon",
 		"UWEPhotoTours",
+		"UWEPhysicalFoliage",
 		"UWEPhysics",
 		"UWEPingSystem",
 		"UWEPinnedRecipes",
@@ -4909,14 +5088,18 @@
 		"UWEPlayerReady",
 		"UWEPower",
 		"UWEPrototype",
+		"UWEProxyWorld",
 		"UWERangeTracker",
 		"UWERendering",
 		"UWES3Uploader",
 		"UWESaveSystem",
 		"UWEScanner",
+		"UWEScriptableTools",
 		"UWEScubaMask",
 		"UWESculpturalBase",
+		"UWESecurity",
 		"UWESequence",
+		"UWESignificanceManager",
 		"UWESkeletalMeshScalability",
 		"UWESky",
 		"UWESkyEditor",
@@ -4937,17 +5120,22 @@
 		"UWETemperatureRegions",
 		"UWETickAggregation",
 		"UWETimeOfDay",
+		"UWETips",
+		"UWETrackingTag",
 		"UWETrigger",
 		"UWETriggeredNotifications",
 		"UWEUnlockables",
 		"UWEUserGeneratedContent",
 		"UWEUtilities",
 		"UWEVehicle",
+		"UWEVoiceChat",
 		"UWEVolumeTracker",
 		"UWEWater",
 		"UWEWaterCurrents",
 		"UWEWeather",
+		"UWEWorldFXManager",
 		"UWEWorldForces",
+		"UWEWorldInteractionFX",
 		"UWEWorldPartitionTest",
 		"UWEWorldPopulation2",
 		"UWEXboxFSE",

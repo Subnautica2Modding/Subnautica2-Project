@@ -1,7 +1,8 @@
-// Copyright (c), Firelight Technologies Pty, Ltd. 2012-2025.
+// Copyright (c), Firelight Technologies Pty, Ltd. 2012-2026.
 
 #include "FMODAmbientSound.h"
 #include "FMODEvent.h"
+#include "FMODSettings.h"
 #include "Logging/MessageLog.h"
 #include "Misc/UObjectToken.h"
 #include "Misc/MapErrors.h"
@@ -11,7 +12,10 @@
 AFMODAmbientSound::AFMODAmbientSound(const FObjectInitializer &ObjectInitializer)
     : Super(ObjectInitializer)
 {
-    AudioComponent = ObjectInitializer.CreateDefaultSubobject<UFMODAudioComponent>(this, TEXT("FMODAudioComponent0"));
+    // modkit: create the component class from AudioComponentClass; it's unresolved for the editor CDO (UWEAudio loads after FMODStudio)
+    const UClass* AudioComponentClass = GetDefault<UFMODSettings>()->AudioComponentClass.Get();
+    AudioComponent = CastChecked<UFMODAudioComponent>(ObjectInitializer.CreateDefaultSubobject(this, TEXT("FMODAudioComponent0"),
+        UFMODAudioComponent::StaticClass(), AudioComponentClass ? AudioComponentClass : UFMODAudioComponent::StaticClass()));
 
     AudioComponent->bAutoActivate = true;
     AudioComponent->bStopWhenOwnerDestroyed = true;

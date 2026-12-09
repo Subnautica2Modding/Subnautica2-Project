@@ -25,5 +25,10 @@ public:
 			ToolTip="Leave blank to use the engine this project was opened with."))
 	FFilePath RunUATOverride;
 
+	UPROPERTY(Config, EditAnywhere, Category="Base Sync",
+		meta=(DisplayName="Check Linked Data Assets On Startup",
+			ToolTip="After the editor starts, compare linked mod data assets with their base game assets and notify if any drifted."))
+	bool bCheckLinkedDataAssetsOnStartup = true;
+
 	static FString DetectGameDir();
 };

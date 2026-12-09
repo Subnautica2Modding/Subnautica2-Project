@@ -32,6 +32,10 @@
     {
       "Name": "UWEAssetRegistry",
       "Enabled": true
+    },
+    {
+      "Name": "MeshBlend",
+      "Enabled": true
     }
   ],
   "IsExperimentalVersion": false

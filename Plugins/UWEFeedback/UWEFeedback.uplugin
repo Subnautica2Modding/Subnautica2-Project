@@ -29,6 +29,18 @@
     {
       "Name": "UWEAnalytics",
       "Enabled": true
+    },
+    {
+      "Name": "UWESaveSystem",
+      "Enabled": true
+    },
+    {
+      "Name": "UWESonarAPI",
+      "Enabled": true
+    },
+    {
+      "Name": "UWESecurity",
+      "Enabled": true
     }
   ]
 }

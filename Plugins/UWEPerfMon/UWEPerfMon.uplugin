@@ -21,6 +21,18 @@
     {
       "Name": "UWEImGui",
       "Enabled": true
+    },
+    {
+      "Name": "UWESaveSystem",
+      "Enabled": true
+    },
+    {
+      "Name": "UWEGameplay",
+      "Enabled": true
+    },
+    {
+      "Name": "UWEGameplayCues",
+      "Enabled": true
     }
   ]
 }

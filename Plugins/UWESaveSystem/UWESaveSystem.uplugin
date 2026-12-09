@@ -46,6 +46,10 @@
     {
       "Name": "UWEGameModeTypes",
       "Enabled": true
+    },
+    {
+      "Name": "UWECrashReporter",
+      "Enabled": true
     }
   ]
 }

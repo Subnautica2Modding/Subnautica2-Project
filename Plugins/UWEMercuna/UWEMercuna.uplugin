@@ -12,5 +12,19 @@
   "CanContainContent": false,
   "IsBetaVersion": false,
   "IsExperimentalVersion": false,
-  "Installed": false
+  "Installed": false,
+  "Plugins": [
+    {
+      "Name": "Mercuna",
+      "Enabled": true
+    },
+    {
+      "Name": "UWESculpturalBase",
+      "Enabled": true
+    },
+    {
+      "Name": "UWEUtilities",
+      "Enabled": true
+    }
+  ]
 }

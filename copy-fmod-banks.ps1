@@ -22,7 +22,19 @@ if (-not (Test-Path $bankSrc)) {
 }
 
 New-Item -ItemType Directory -Force $bankDst | Out-Null
+
+# support updates: remove banks the game removed or changed to another bank event
+$srcBankNames = @(Get-ChildItem -Path $bankSrc -File -Filter *.bank | ForEach-Object { $_.Name })
+$removed = 0
+Get-ChildItem -Path $bankDst -File -Filter *.bank | Where-Object { $srcBankNames -notcontains $_.Name } | ForEach-Object {
+    Write-Host "  - removing stale bank $($_.Name)"
+    Remove-Item $_.FullName -Force
+    $removed++
+}
+
+$copied = 0
 Get-ChildItem -Path $bankSrc -File | ForEach-Object {
     Copy-Item $_.FullName (Join-Path $bankDst $_.Name) -Force
+    $copied++
 }
-Write-Host "[OK] FMOD banks copied from $bankSrc"
+Write-Host "[OK] FMOD banks copied from $bankSrc ($copied copied, $removed stale removed)"

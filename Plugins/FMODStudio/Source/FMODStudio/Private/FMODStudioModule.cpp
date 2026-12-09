@@ -1,4 +1,4 @@
-// Copyright (c), Firelight Technologies Pty, Ltd. 2012-2024.
+// Copyright (c), Firelight Technologies Pty, Ltd. 2012-2026.
 
 #include "FMODStudioModule.h"
 #include "FMODSettings.h"
@@ -35,7 +35,6 @@
 
 #include "fmod_studio.hpp"
 #include "fmod_errors.h"
-#include "FMODStudioPrivatePCH.h"
 
 #include <atomic>
 
@@ -643,10 +642,15 @@ void FFMODStudioModule::CreateStudioSystem(EFMODSystemContext::Type Type)
         outputType = FMOD_OUTPUTTYPE_WAVWRITER;
         InitData = (void *)WavWriterDestUTF8.Get();
     }
+    else if (Type == EFMODSystemContext::Editor)
+    {
+        outputType = FMOD_OUTPUTTYPE_NOSOUND;
+    }
     else
     {
         outputType = ConvertOutputType(Settings.GetOutputType());
     }
+
     verifyfmod(lowLevelSystem->setOutput(outputType));
 
     int DriverIndex = 0;
@@ -720,11 +724,14 @@ void FFMODStudioModule::CreateStudioSystem(EFMODSystemContext::Type Type)
     if (Type == EFMODSystemContext::Runtime)
     {
         advSettings.profilePort = Settings.LiveUpdatePort;
+        advSettings.maxSpatialObjects = 0;
     }
     else if (Type == EFMODSystemContext::Auditioning)
     {
         advSettings.profilePort = Settings.EditorLiveUpdatePort;
+        advSettings.maxSpatialObjects = 8;
     }
+
     advSettings.randomSeed = FMath::Rand();
     verifyfmod(lowLevelSystem->setAdvancedSettings(&advSettings));
 
@@ -737,8 +744,11 @@ void FFMODStudioModule::CreateStudioSystem(EFMODSystemContext::Type Type)
     advStudioSettings.cbsize = sizeof(advStudioSettings);
     advStudioSettings.studioupdateperiod = Settings.StudioUpdatePeriod;
 
-    auto conv = StringCast<TCHAR>(*Settings.StudioBankKey);
-    advStudioSettings.encryptionkey = (const char*)conv.Get();
+    if (!Settings.StudioBankKey.IsEmpty())
+    {
+        auto conv = StringCast<UTF8CHAR>(*Settings.StudioBankKey);
+        advStudioSettings.encryptionkey = (const char*)conv.Get();
+    }
 
     verifyfmod(StudioSystem[Type]->setAdvancedSettings(&advStudioSettings));
 
@@ -826,10 +836,15 @@ void FFMODStudioModule::DestroyStudioSystem(EFMODSystemContext::Type Type)
 
     if (StudioSystem[Type])
     {
-        FMOD::Studio::Bus* mBus;
-        StudioSystem[Type]->getBus("bus:/", &mBus);
-        mBus->setMute(true);
-        StudioSystem[Type]->flushCommands();
+        int bankCount = 0;
+        StudioSystem[Type]->getBankCount(&bankCount);
+        if (bankCount > 0)
+        {
+            FMOD::Studio::Bus* mBus;
+            StudioSystem[Type]->getBus("bus:/", &mBus);
+            mBus->setMute(true);
+            StudioSystem[Type]->flushCommands();
+        }
 
         verifyfmod(StudioSystem[Type]->release());
         StudioSystem[Type] = nullptr;

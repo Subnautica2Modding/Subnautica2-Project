@@ -1,0 +1,10 @@
+{
+	"BuildId": "9c846fd1-f147-4ed6-8d1e-c17eacbc4c27",
+	"Modules": 
+	{
+		"UE_MCP_Bridge": "UnrealEditor-UE_MCP_Bridge.dll",
+		"UE_MCP_BridgeMVVM": "UnrealEditor-UE_MCP_BridgeMVVM.dll",
+		"UE_MCP_BridgeRuntime": "UnrealEditor-UE_MCP_BridgeRuntime.dll",
+		"UE_MCP_BridgeStatus": "UnrealEditor-UE_MCP_BridgeStatus.dll"
+	}
+}

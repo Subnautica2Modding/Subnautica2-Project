@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"Version": 1,
 	"VersionName": "1.0",
-	"FriendlyName": "TestPluginMod",
+	"FriendlyName": "Test Plugin Mod",
 	"Description": "Testing DLC plugin mods",
 	"Category": "Modding",
 	"CreatedBy": "Buckminsterfullerene",
@@ -15,5 +15,11 @@
 	"IsExperimentalVersion": false,
 	"Installed": false,
 	"SemVersion": "",
-	"RequiredOnRemote": false
+	"RequiredOnRemote": false,
+	"Plugins": [
+		{
+			"Name": "SN2ModLib",
+			"Enabled": true
+		}
+	]
 }

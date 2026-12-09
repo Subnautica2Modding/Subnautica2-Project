@@ -109,6 +109,10 @@
     {
       "Name": "UWEPinnedRecipes",
       "Enabled": true
+    },
+    {
+      "Name": "UWEScanner",
+      "Enabled": true
     }
   ]
 }

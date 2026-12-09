@@ -174,8 +174,8 @@ class UAIDataProvider_QueryParams : public UAIDataProvider {
 };
 
 class UAIDataProvider_Random : public UAIDataProvider_QueryParams {
-    float min;
-    float max;
+    float Min;
+    float Max;
     bool bInteger;
 };
 
@@ -681,6 +681,13 @@ class UBTNode : public UObject {
     FString NodeName;
     UBehaviorTree* TreeAsset;
     UBTCompositeNode* ParentNode;
+    uint16_t ExecutionIndex;
+    uint16_t MemoryOffset;
+    uint8_t TreeDepth;
+    bool bIsInstanced;
+    bool bIsInjected;
+    bool bCreateNodeInstance;
+    bool bOwnsGameplayTasks;
 };
 
 class UBTService : public UBTAuxiliaryNode {
@@ -1225,6 +1232,13 @@ enum class EEnvQueryParam {
     EEnvQueryParam_MAX = 3,
 };
 
+enum class EEnvQueryResultNormalizationOption {
+    Default = 0,
+    Normalized = 1,
+    Unaltered = 2,
+    EEnvQueryResultNormalizationOption_MAX = 3,
+};
+
 enum class EEnvQueryRunMode {
     SingleResult = 0,
     RandomBest5Pct = 1,
@@ -1436,6 +1450,7 @@ class AEQSTestingPawn : public ACharacter {
     bool bRunQueryOnSelectionChanged;
     uint8_t QueryingMode;
     FNavAgentProperties NavAgentProperties;
+    TArray<FEnvQueryInstance> StepResults;
 };
 
 enum class ETeamAttitude {
@@ -1486,6 +1501,10 @@ class UEnvQuery : public UDataAsset {
 class UEnvQueryContext : public UObject {
 };
 
+struct FEnvQueryContextData {
+    UClass* ValueType;
+};
+
 class UEnvQueryContext_BlueprintBase : public UEnvQueryContext {
 
     void ProvideActorsSet(UObject* QuerierObject, AActor* QuerierActor, TArray<AActor*>& ResultingActorsSet) const;
@@ -1512,6 +1531,7 @@ class UEnvQueryGenerator : public UEnvQueryNode {
     UClass* ItemType;
     bool bAutoSortTests;
     bool bCanRunAsync;
+    EEnvQueryResultNormalizationOption EnvQueryResultNormalizationOption;
 };
 
 class UEnvQueryGenerator_ActorsOfClass : public UEnvQueryGenerator {
@@ -1605,6 +1625,14 @@ class UEnvQueryGenerator_SimpleGrid : public UEnvQueryGenerator_ProjectedPoints 
     UClass* GenerateAround;
 };
 
+struct FEnvQueryInstance : public FEnvQueryResult {
+    UWorld* World;
+    TArray<FEnvQueryInstanceContextCacheItem> ContextCache;
+    TArray<FEnvQueryOptionInstance> Options;
+    UEnvQueryItemType_VectorBase* ItemTypeVectorCDO;
+    UEnvQueryItemType_ActorBase* ItemTypeActorCDO;
+};
+
 class UEnvQueryInstanceBlueprintWrapper : public UObject {
     int32_t QueryID;
     UClass* ItemType;
@@ -1622,6 +1650,12 @@ class UEnvQueryInstanceBlueprintWrapper : public UObject {
 
 struct FEnvQueryInstanceCache {
     UEnvQuery* Template;
+    FEnvQueryInstance Instance;
+};
+
+struct FEnvQueryInstanceContextCacheItem {
+    UClass* Class;
+    FEnvQueryContextData ContextData;
 };
 
 class UEnvQueryItemType : public UObject {
@@ -1676,6 +1710,12 @@ class UEnvQueryOption : public UObject {
     TArray<UEnvQueryTest*> Tests;
 };
 
+struct FEnvQueryOptionInstance {
+    UEnvQueryGenerator* Generator;
+    TArray<UEnvQueryTest*> Tests;
+    UClass* ItemType;
+};
+
 struct FEnvQueryRequest {
     UEnvQuery* QueryTemplate;
     UObject* Owner;
@@ -1724,6 +1764,7 @@ class UEnvQueryTest_Dot : public UEnvQueryTest {
 
 class UEnvQueryTest_GameplayTags : public UEnvQueryTest {
     FGameplayTagQuery TagQueryToMatch;
+    bool bSearchComponentsForTags;
     bool bRejectIncompatibleItems;
     bool bUpdatedToUseQuery;
     EGameplayContainerMatchType TagsToMatch;
@@ -1996,6 +2037,7 @@ class UActorSequenceComponent : public UActorComponent {
 
     void PauseSequence();
     void PlaySequence();
+    void PlaySequenceReverse();
     void StopSequence();
 };
 
@@ -2188,6 +2230,7 @@ struct FAnimNode_AnimDynamics : public FAnimNode_SkeletalControlBase {
     FVector ComponentLinearAccScale;
     FVector ComponentLinearVelScale;
     FVector ComponentAppliedLinearAccClamp;
+    FAnimPhysSimSpaceSettings SimSpaceSettings;
     float AngularBiasOverride;
     int32_t NumSolverIterationsPreUpdate;
     int32_t NumSolverIterationsPostUpdate;
@@ -2554,6 +2597,7 @@ struct FAnimNode_ResetRoot : public FAnimNode_SkeletalControlBase {
 struct FAnimNode_RigidBody : public FAnimNode_SkeletalControlBase {
     UPhysicsAsset* OverridePhysicsAsset;
     bool bDefaultToSkeletalMeshPhysicsAsset;
+    bool bUseDefaultAsSimulated;
     bool bUseLocalLODThresholdOnly;
     FVector OverrideWorldGravity;
     FVector ExternalForce;
@@ -2698,6 +2742,8 @@ struct FAnimNode_SpringBone : public FAnimNode_SkeletalControlBase {
     bool bRotateX;
     bool bRotateY;
     bool bRotateZ;
+    bool bOverrideOwnerVelocity;
+    FVector OwnerVelocityOverride;
 };
 
 struct FAnimNode_Sync : public FAnimNode_Base {
@@ -2817,6 +2863,13 @@ enum class AnimPhysLinearConstraintType {
 struct FAnimPhysPlanarLimit {
     FBoneReference DrivingBone;
     FTransform PlaneTransform;
+};
+
+struct FAnimPhysSimSpaceSettings {
+    float SimSpaceAngularAlpha;
+    float MaxAngularVelocity;
+    float MaxAngularAcceleration;
+    FVector ExternalAngularVelocity;
 };
 
 enum class AnimPhysSimSpaceType {
@@ -3179,7 +3232,7 @@ struct FIKFootPelvisPullDownSolver {
 class UKismetAnimationLibrary : public UBlueprintFunctionLibrary {
 
     static float CalculateDirection(const FVector& Velocity, const FRotator& BaseRotation);
-    static float K2_CalculateVelocityFromPositionHistory(float DeltaSeconds, FVector position, FPositionHistory& History, int32_t NumberOfSamples, float VelocityMin, float VelocityMax);
+    static float K2_CalculateVelocityFromPositionHistory(float DeltaSeconds, FVector Position, FPositionHistory& History, int32_t NumberOfSamples, float VelocityMin, float VelocityMax);
     static float K2_CalculateVelocityFromSockets(float DeltaSeconds, USkeletalMeshComponent* Component, const FName SocketOrBoneName, const FName ReferenceSocketOrBone, uint8_t SocketSpace, FVector OffsetInBoneSpace, FPositionHistory& History, int32_t NumberOfSamples, float VelocityMin, float VelocityMax, EEasingFuncType EasingType, const FRuntimeFloatCurve& CustomCurve);
     static FVector K2_DirectionBetweenSockets(const USkeletalMeshComponent* Component, const FName SocketOrBoneNameFrom, const FName SocketOrBoneNameTo);
     static float K2_DistanceBetweenTwoSocketsAndMapRange(const USkeletalMeshComponent* Component, const FName SocketOrBoneNameA, uint8_t SocketSpaceA, const FName SocketOrBoneNameB, uint8_t SocketSpaceB, bool bRemapRange, float InRangeMin, float InRangeMax, float OutRangeMin, float OutRangeMax);
@@ -3498,11 +3551,11 @@ struct FAnimToTextureFrameData {
 
 class UAnimToTextureInstancePlaybackLibrary : public UBlueprintFunctionLibrary {
 
-    static bool BatchUpdateInstancesAutoPlayData(UInstancedStaticMeshComponent* InstancedMeshComponent, const TArray<FAnimToTextureAutoPlayData>& AutoPlayData, const TArray<FMatrix>& Transforms, bool bMarkRenderStateDirty);
-    static bool BatchUpdateInstancesFrameData(UInstancedStaticMeshComponent* InstancedMeshComponent, const TArray<FAnimToTextureFrameData>& FrameData, const TArray<FMatrix>& Transforms, bool bMarkRenderStateDirty);
+    static bool BatchUpdateInstancesAutoPlayData(UInstancedStaticMeshComponent* InstancedMeshComponent, const TArray<FAnimToTextureAutoPlayData>& AutoPlayData, const TArray<FTransform>& Transforms, bool bMarkRenderStateDirty);
+    static bool BatchUpdateInstancesFrameData(UInstancedStaticMeshComponent* InstancedMeshComponent, const TArray<FAnimToTextureFrameData>& FrameData, const TArray<FTransform>& Transforms, bool bMarkRenderStateDirty);
     static bool GetAutoPlayDataFromDataAsset(const UAnimToTextureDataAsset* DataAsset, int32_t AnimationIndex, FAnimToTextureAutoPlayData& AutoPlayData, float TimeOffset, float PlayRate);
     static float GetFrame(float Time, float StartFrame, float EndFrame, float TimeOffset, float PlayRate, float SampleRate);
-    static bool GetFrameDataFromDataAsset(const UAnimToTextureDataAsset* DataAsset, int32_t AnimationIndex, float Time, FAnimToTextureFrameData& AutoPlayData, float TimeOffset, float PlayRate);
+    static bool GetFrameDataFromDataAsset(const UAnimToTextureDataAsset* DataAsset, int32_t AnimationIndex, float Time, FAnimToTextureFrameData& FrameData, float TimeOffset, float PlayRate);
     static bool SetupInstancedMeshComponent(UInstancedStaticMeshComponent* InstancedMeshComponent, int32_t NumInstances, bool bAutoPlay);
     static bool UpdateInstanceAutoPlayData(UInstancedStaticMeshComponent* InstancedMeshComponent, int32_t InstanceIndex, const FAnimToTextureAutoPlayData& AutoPlayData, bool bMarkRenderStateDirty);
     static bool UpdateInstanceFrameData(UInstancedStaticMeshComponent* InstancedMeshComponent, int32_t InstanceIndex, const FAnimToTextureFrameData& FrameData, bool bMarkRenderStateDirty);
@@ -3910,7 +3963,9 @@ struct FAnimNode_WarpTest : public FAnimNode_Base {
 class UAnimationWarpingLibrary : public UBlueprintFunctionLibrary {
 
     static bool GetCurveValueFromAnimation(const UAnimSequenceBase* Animation, FName CurveName, float Time, float& OutValue);
+    static bool GetFloatValueFromCurve(const UCurveFloat* InCurve, float Time, float& OutValue);
     static FTransform GetOffsetRootTransform(const FAnimNodeReference& node);
+    static bool GetVectorValueFromCurve(const UCurveVector* InCurve, float Time, FVector& OutValue);
 };
 
 enum class EActorMovementCompensationMode {
@@ -4114,10 +4169,18 @@ class UMovieGraphAppleProResNode : public UMovieGraphVideoOutputNode {
     bool bOverride_bIncludeAudio;
     bool bOverride_OCIOConfiguration;
     bool bOverride_OCIOContext;
+    bool bOverride_bEnableBurnIn;
+    bool bOverride_BurnInClass;
+    bool bOverride_bCompositeOntoFinalImage;
+    bool bOverride_BurnInFileNameFormat;
     EAppleProResEncoderCodec Quality;
     bool bIncludeAudio;
     FOpenColorIODisplayConfiguration OCIOConfiguration;
     TMap<FString, FString> OCIOContext;
+    bool bEnableBurnIn;
+    FSoftClassPath BurnInClass;
+    bool bCompositeOntoFinalImage;
+    FString BurnInFileNameFormat;
 };
 
 class UMoviePipelineAppleProResOutput : public UMoviePipelineVideoOutputBase {
@@ -4185,6 +4248,8 @@ class IAssetRegistry : public UInterface {
 struct FAssetRegistryDependencyOptions {
     bool bIncludeSoftPackageReferences;
     bool bIncludeHardPackageReferences;
+    bool bIncludeGamePackageReferences;
+    bool bIncludeEditorOnlyPackageReferences;
     bool bIncludeSearchableNames;
     bool bIncludeSoftManagementReferences;
     bool bIncludeHardManagementReferences;
@@ -4198,6 +4263,7 @@ class UAssetRegistryHelpers : public UObject {
     static TScriptInterface<IAssetRegistry> GetAssetRegistry();
     static void GetBlueprintAssets(const FARFilter& InFilter, TArray<FAssetData>& OutAssetData);
     static UClass* GetClass(const FAssetData& InAssetData);
+    static void GetDerivedClassAssetData(const TArray<FTopLevelAssetPath>& InBaseClasses, TArray<FAssetData>& OutDerivedClassAssetData);
     static FString GetExportTextName(const FAssetData& InAssetData);
     static FString GetFullName(const FAssetData& InAssetData);
     static bool GetTagValue(const FAssetData& InAssetData, const FName& InTagName, FString& OutTagValue);
@@ -4595,15 +4661,16 @@ enum class ESourceManagerRenderThreadPhase {
     PumpCmds = 2,
     ProcessModulators = 3,
     UpdatePendingReleaseData = 4,
-    GenerateSrcAudio_WithBusses = 5,
-    ComputeBusses = 6,
-    GenerateSrcAudio_WithoutBusses = 7,
-    UpdateBusses = 8,
-    SpatialInterface_OnAllSourcesProcessed = 9,
-    SourceDataOverride_OnAllSourcesProcessed = 10,
-    UpdateGameThreadCopies = 11,
-    Finished = 12,
-    ESourceManagerRenderThreadPhase_MAX = 13,
+    RunScheduledRenderSteps = 5,
+    GenerateSrcAudio_WithBusses = 6,
+    ComputeBusses = 7,
+    GenerateSrcAudio_WithoutBusses = 8,
+    UpdateBusses = 9,
+    SpatialInterface_OnAllSourcesProcessed = 10,
+    SourceDataOverride_OnAllSourcesProcessed = 11,
+    UpdateGameThreadCopies = 12,
+    Finished = 13,
+    ESourceManagerRenderThreadPhase_MAX = 14,
 };
 
 enum class ESubmixEffectDynamicsChannelLinkMode {
@@ -5176,6 +5243,43 @@ enum class EMeterPeakType {
     EMeterPeakType_MAX = 4,
 };
 
+class ULKFSAnalyzer : public UAudioAnalyzer {
+    ULKFSSettings* Settings;
+    FMulticastInlineDelegate OnOverallLKFSResults;
+    FMulticastInlineDelegate OnPerChannelLKFSResults;
+    FMulticastInlineDelegate OnLatestOverallLKFSResults;
+    FMulticastInlineDelegate OnLatestPerChannelLKFSResults;
+};
+
+class ULKFSNRT : public UAudioSynesthesiaNRT {
+    ULKFSNRTSettings* Settings;
+
+    void GetChannelLoudnessAtTime(const float InSeconds, const int32_t InChannel, float& OutLoudness) const;
+    float GetGatedLoudness() const;
+    float GetGatedLoudnessForChannel(int32_t InChannel) const;
+    float GetIntegratedLoudness() const;
+    float GetIntegratedLoudnessForChannel(int32_t InChannel) const;
+    void GetLoudnessAtTime(const float InSeconds, float& OutLoudness) const;
+    TArray<FLKFSNRTResults> GetLoudnessData() const;
+    FLKFSNRTResults GetLoudnessDataAtTime(const float InSeconds) const;
+    TArray<FLKFSNRTResults> GetLoudnessDataForChannel(int32_t InChannel) const;
+    FLKFSNRTResults GetLoudnessDataForChannelAtTime(const float InSeconds, int32_t InChannel) const;
+};
+
+class ULKFSNRTSettings : public UAudioSynesthesiaNRTSettings {
+    float AnalysisPeriod;
+    float AnalysisWindowDuration;
+    float ShortTermLoudnessDuration;
+};
+
+class ULKFSSettings : public UAudioSynesthesiaSettings {
+    float AnalysisPeriod;
+    float AnalysisWindowDuration;
+    float ShortTermLoudnessDuration;
+    float IntegratedLoudnessAnalysisPeriod;
+    float IntegratedLoudnessDuration;
+};
+
 class ULoudnessAnalyzer : public UAudioAnalyzer {
     ULoudnessSettings* Settings;
     FMulticastInlineDelegate OnOverallLoudnessResults;
@@ -5277,6 +5381,41 @@ class USynesthesiaSpectrumAnalyzer : public UAudioAnalyzer {
 struct FSynesthesiaSpectrumResults {
     float TimeSeconds;
     TArray<float> SpectrumValues;
+};
+
+struct FLKFSNRTAggregateStats {
+    float IntegratedLoudness;
+    float GatedLoudness;
+};
+
+struct FLKFSNRTChannelData {
+    FLKFSNRTAggregateStats AggregateStats;
+    TArray<FLKFSNRTResults> LoudnessArray;
+    FFloatInterval LoudnessInterval;
+};
+
+struct FLKFSNRTResults {
+    int32_t Channel;
+    float Timestamp;
+    float Energy;
+    float Loudness;
+    float ShortTermLoudness;
+};
+
+struct FLKFSNRTWaveData {
+    bool bIsSortedChronologically;
+    float DurationInSeconds;
+    TMap<int32_t, FLKFSNRTChannelData> ChannelData;
+};
+
+struct FLKFSResults {
+    int32_t Channel;
+    float Timestamp;
+    float Energy;
+    float Loudness;
+    float ShortTermLoudness;
+    float IntegratedLoudness;
+    float GatedLoudness;
 };
 
 class UAudioFrequencyRadialSlider : public UAudioRadialSlider {
@@ -5475,33 +5614,10 @@ class UAudioMeter : public UWidget {
     void SetMeterValueColor(FLinearColor InValue);
 };
 
-struct FAudioMeterDefaultColorStyle : public FSlateWidgetStyle {
-    FLinearColor MeterBackgroundColor;
-    FLinearColor MeterValueColor;
-    FLinearColor MeterPeakColor;
-    FLinearColor MeterClippingColor;
-    FLinearColor MeterScaleColor;
-    FLinearColor MeterScaleLabelColor;
+struct FAudioMeterDefaultColorStyle : public FAudioMeterDefaultColorWidgetStyle {
 };
 
-struct FAudioMeterStyle : public FSlateWidgetStyle {
-    FSlateBrush MeterValueImage;
-    FSlateBrush BackgroundImage;
-    FSlateBrush MeterBackgroundImage;
-    FSlateBrush MeterValueBackgroundImage;
-    FSlateBrush MeterPeakImage;
-    FVector2D MeterSize;
-    FVector2D MeterPadding;
-    float MeterValuePadding;
-    float PeakValueWidth;
-    FVector2D ValueRangeDb;
-    bool bShowScale;
-    bool bScaleSide;
-    float ScaleHashOffset;
-    float ScaleHashWidth;
-    float ScaleHashHeight;
-    int32_t DecibelsPerHash;
-    FSlateFontInfo Font;
+struct FAudioMeterStyle : public FAudioMeterWidgetStyle {
 };
 
 class UAudioOscilloscope : public UWidget {
@@ -5783,10 +5899,19 @@ struct FFixedSampleSequenceRulerStyle : public FSlateWidgetStyle {
     float DesiredHeight;
 };
 
-struct FMeterChannelInfo {
-    float MeterValue;
-    float PeakValue;
-    float ClippingValue;
+struct FLoudnessMeterRackUnitSettings {
+    bool bDisplayAnalysisTimer;
+    FLoudnessMetricDisplayOptions LongTermLoudness;
+    FLoudnessMetricDisplayOptions ShortTermLoudness;
+    FLoudnessMetricDisplayOptions MomentaryLoudness;
+};
+
+struct FLoudnessMetricDisplayOptions {
+    bool bShowValue;
+    bool bShowMeter;
+};
+
+struct FMeterChannelInfo : public FAudioMeterChannelInfo {
 };
 
 struct FPlayheadOverlayStyle : public FSlateWidgetStyle {
@@ -5852,6 +5977,41 @@ struct FTriggerThresholdLineStyle : public FSlateWidgetStyle {
     FLinearColor LineColor;
 };
 
+struct FAudioMeterChannelInfo {
+    float MeterValue;
+    float PeakValue;
+    float ClippingValue;
+};
+
+struct FAudioMeterDefaultColorWidgetStyle : public FSlateWidgetStyle {
+    FLinearColor MeterBackgroundColor;
+    FLinearColor MeterValueColor;
+    FLinearColor MeterPeakColor;
+    FLinearColor MeterClippingColor;
+    FLinearColor MeterScaleColor;
+    FLinearColor MeterScaleLabelColor;
+};
+
+struct FAudioMeterWidgetStyle : public FSlateWidgetStyle {
+    FSlateBrush MeterValueImage;
+    FSlateBrush BackgroundImage;
+    FSlateBrush MeterBackgroundImage;
+    FSlateBrush MeterValueBackgroundImage;
+    FSlateBrush MeterPeakImage;
+    FVector2D MeterSize;
+    FVector2D MeterPadding;
+    float MeterValuePadding;
+    float PeakValueWidth;
+    FVector2D ValueRangeDb;
+    bool bShowScale;
+    bool bScaleSide;
+    float ScaleHashOffset;
+    float ScaleHashWidth;
+    float ScaleHashHeight;
+    int32_t DecibelsPerHash;
+    FSlateFontInfo Font;
+};
+
 struct FAutomationScreenshotMetadata {
     FString ScreenShotName;
     FString VariantName;
@@ -5866,6 +6026,7 @@ struct FAutomationScreenshotMetadata {
     FString Platform;
     FString FeatureLevel;
     bool bIsStereo;
+    bool bIsSubstrate;
     FString Vendor;
     FString AdapterName;
     FString AdapterInternalDriverVersion;
@@ -6404,489 +6565,6 @@ class UCableComponent : public UMeshComponent {
     void SetAttachEndToComponent(USceneComponent* Component, FName SocketName);
 };
 
-struct FAnamorphicDistortionParameters {
-    float PixelAspect;
-    float CX02;
-    float CX04;
-    float CX22;
-    float CX24;
-    float CX44;
-    float CY02;
-    float CY04;
-    float CY22;
-    float CY24;
-    float CY44;
-    float SqueezeX;
-    float SqueezeY;
-    float LensRotation;
-};
-
-class UAnamorphicLensDistortionModelHandler : public ULensDistortionModelHandlerBase {
-};
-
-class UAnamorphicLensModel : public ULensModel {
-};
-
-struct FBaseFocusCurve {
-};
-
-struct FBaseFocusPoint {
-};
-
-struct FBaseLensTable {
-    TWeakObjectPtr<ULensFile> LensFile;
-};
-
-struct FCalibratedMapFormat {
-    ECalibratedMapPixelOrigin PixelOrigin;
-    ECalibratedMapChannels UndistortionChannels;
-    ECalibratedMapChannels DistortionChannels;
-};
-
-class UCalibrationPointComponent : public UProceduralMeshComponent {
-    TMap<FString, FVector> SubPoints;
-    bool bVisualizePointsInEditor;
-    float PointVisualizationScale;
-    uint8_t VisualizationShape;
-
-    void GetNamespacedPointNames(TArray<FString>& OutNamespacedNames) const;
-    bool GetWorldLocation(FString InPointName, FVector& OutLocation) const;
-    bool NamespacedSubpointName(FString InSubpointName, FString& OutNamespacedName) const;
-    void RebuildVertices();
-};
-
-class ACameraCalibrationCheckerboard : public AActor {
-    USceneComponent* Root;
-    UCalibrationPointComponent* TopLeft;
-    UCalibrationPointComponent* TopRight;
-    UCalibrationPointComponent* BottomLeft;
-    UCalibrationPointComponent* BottomRight;
-    UCalibrationPointComponent* Center;
-    int32_t NumCornerRows;
-    int32_t NumCornerCols;
-    float SquareSideLength;
-    float Thickness;
-    UStaticMesh* CubeMesh;
-    UMaterialInterface* OddCubeMaterial;
-    UMaterialInterface* EvenCubeMaterial;
-
-    void Rebuild();
-};
-
-class UCameraCalibrationEditorSettings : public UDeveloperSettings {
-};
-
-class UCameraCalibrationSettings : public UDeveloperSettings {
-    TSoftObjectPtr<ULensFile> StartupLensFile;
-    FIntPoint DisplacementMapResolution;
-    float CalibrationInputTolerance;
-    float CheckerboardDetectionTimeout;
-    TMap<UClass*, TSoftObjectPtr<UMaterialInterface>> DefaultUndistortionDisplacementMaterials;
-    TMap<UClass*, TSoftObjectPtr<UMaterialInterface>> DefaultDistortionDisplacementMaterials;
-    TMap<UClass*, TSoftObjectPtr<UMaterialInterface>> DefaultDistortionMaterials;
-    bool bEnableCalibrationDatasetImportExport;
-};
-
-class UCameraCalibrationStep : public UObject {
-};
-
-class UCameraCalibrationSubsystem : public UEngineSubsystem {
-    ULensFile* DefaultLensFile;
-    TMap<FName, UClass*> LensModelMap;
-    TMap<FName, UClass*> CameraNodalOffsetAlgosMap;
-    TMap<FName, UClass*> CameraImageCenterAlgosMap;
-    TMap<FName, UClass*> CameraCalibrationStepsMap;
-
-    ULensDistortionModelHandlerBase* FindDistortionModelHandler(FDistortionHandlerPicker& DistortionHandlerPicker, bool bUpdatePicker) const;
-    ULensDistortionModelHandlerBase* FindOrCreateDistortionModelHandler(FDistortionHandlerPicker& DistortionHandlerPicker, const UClass* LensModelClass);
-    UClass* GetCameraCalibrationStep(FName Name) const;
-    TArray<FName> GetCameraCalibrationSteps() const;
-    UClass* GetCameraImageCenterAlgo(FName Name) const;
-    TArray<FName> GetCameraImageCenterAlgos() const;
-    UClass* GetCameraNodalOffsetAlgo(FName Name) const;
-    TArray<FName> GetCameraNodalOffsetAlgos() const;
-    ULensFile* GetDefaultLensFile() const;
-    TArray<ULensDistortionModelHandlerBase*> GetDistortionModelHandlers(UCineCameraComponent* Component);
-    ULensFile* GetLensFile(const FLensFilePicker& Picker) const;
-    UMaterialInterface* GetOverlayMaterial(const FName& OverlayName) const;
-    TArray<FName> GetOverlayMaterialNames() const;
-    UClass* GetRegisteredLensModel(FName ModelName) const;
-    void SetDefaultLensFile(ULensFile* NewDefaultLensFile);
-    void UnregisterDistortionModelHandler(UCineCameraComponent* Component, ULensDistortionModelHandlerBase* Handler);
-};
-
-struct FCameraFeedInfo {
-    FIntPoint Dimensions;
-    float AspectRatio;
-};
-
-class UCameraImageCenterAlgo : public UObject {
-};
-
-class UCameraLensDistortionAlgo : public UObject {
-};
-
-class UCameraNodalOffsetAlgo : public UObject {
-};
-
-struct FDataTablePointInfoBase {
-    float Focus;
-    float Zoom;
-};
-
-struct FDerivedDistortionData {
-    FDistortionData DistortionData;
-    UTextureRenderTarget2D* UndistortionDisplacementMap;
-    UTextureRenderTarget2D* DistortionDisplacementMap;
-};
-
-struct FDistortionCalibrationResult {
-    float EvaluatedFocus;
-    float EvaluatedZoom;
-    double ReprojectionError;
-    FFocalLengthInfo FocalLength;
-    FImageCenterInfo ImageCenter;
-    TArray<FTransform> CameraPoses;
-    FNodalPointOffset NodalOffset;
-    FDistortionInfo Parameters;
-    FSTMapInfo STMap;
-    FString STMapFullPath;
-    FText ErrorMessage;
-};
-
-struct FDistortionData {
-    TArray<FVector2D> DistortedUVs;
-    float OverscanFactor;
-};
-
-struct FDistortionFocusCurve : public FBaseFocusCurve {
-    FRichCurve MapBlendingCurve;
-    float Zoom;
-};
-
-struct FDistortionFocusPoint : public FBaseFocusPoint {
-    float Focus;
-    FRichCurve MapBlendingCurve;
-    TArray<FDistortionZoomPoint> ZoomPoints;
-};
-
-struct FDistortionHandlerPicker {
-    UCineCameraComponent* TargetCameraComponent;
-    FGuid DistortionProducerID;
-    FString HandlerDisplayName;
-};
-
-struct FDistortionInfo {
-    TArray<float> Parameters;
-};
-
-struct FDistortionPointInfo : public FDataTablePointInfoBase {
-    FDistortionInfo DistortionInfo;
-};
-
-struct FDistortionTable : public FBaseLensTable {
-    TArray<FDistortionFocusPoint> FocusPoints;
-    TArray<FDistortionFocusCurve> FocusCurves;
-};
-
-struct FDistortionZoomPoint {
-    float Zoom;
-    FDistortionInfo DistortionInfo;
-};
-
-enum class ECalibratedMapChannels {
-    RG = 0,
-    BA = 1,
-    None = 2,
-    MAX = 3,
-};
-
-enum class ECalibratedMapPixelOrigin {
-    TopLeft = 0,
-    BottomLeft = 1,
-    MAX = 2,
-};
-
-enum class ECalibrationPointVisualization {
-    CalibrationPointVisualizationCube = 0,
-    CalibrationPointVisualizationPyramid = 1,
-    ECalibrationPointVisualization_MAX = 2,
-};
-
-enum class ELensDataCategory {
-    Focus = 0,
-    Iris = 1,
-    Zoom = 2,
-    Distortion = 3,
-    ImageCenter = 4,
-    STMap = 5,
-    NodalOffset = 6,
-    ELensDataCategory_MAX = 7,
-};
-
-enum class ELensDataMode {
-    Parameters = 0,
-    STMap = 1,
-    ELensDataMode_MAX = 2,
-};
-
-enum class ELensDisplayUnit {
-    Millimeters = 0,
-    Pixels = 1,
-    Normalized = 2,
-    ELensDisplayUnit_MAX = 3,
-};
-
-struct FEncodersTable {
-    FRichCurve Focus;
-    FRichCurve Iris;
-};
-
-struct FFocalLengthFocusCurve : public FBaseFocusCurve {
-    FRichCurve Fx;
-    FRichCurve Fy;
-    float Zoom;
-};
-
-struct FFocalLengthFocusPoint : public FBaseFocusPoint {
-    float Focus;
-    FRichCurve Fx;
-    FRichCurve Fy;
-    TArray<FFocalLengthZoomPoint> ZoomPoints;
-};
-
-struct FFocalLengthInfo {
-    FVector2D FxFy;
-};
-
-struct FFocalLengthPointInfo : public FDataTablePointInfoBase {
-    FFocalLengthInfo FocalLengthInfo;
-};
-
-struct FFocalLengthTable : public FBaseLensTable {
-    TArray<FFocalLengthFocusPoint> FocusPoints;
-    TArray<FFocalLengthFocusCurve> FocusCurves;
-};
-
-struct FFocalLengthZoomPoint {
-    float Zoom;
-    FFocalLengthInfo FocalLengthInfo;
-    bool bIsCalibrationPoint;
-};
-
-struct FImageCenterFocusCurve : public FBaseFocusCurve {
-    FRichCurve Cx;
-    FRichCurve Cy;
-    float Zoom;
-};
-
-struct FImageCenterFocusPoint : public FBaseFocusPoint {
-    float Focus;
-    FRichCurve Cx;
-    FRichCurve Cy;
-};
-
-struct FImageCenterInfo {
-    FVector2D PrincipalPoint;
-};
-
-struct FImageCenterPointInfo : public FDataTablePointInfoBase {
-    FImageCenterInfo ImageCenterInfo;
-};
-
-struct FImageCenterTable : public FBaseLensTable {
-    TArray<FImageCenterFocusPoint> FocusPoints;
-    TArray<FImageCenterFocusCurve> FocusCurves;
-};
-
-struct FLensDataCategoryEditorColor {
-    FColor Focus;
-    FColor Iris;
-    FColor Zoom;
-    FColor Distortion;
-    FColor ImageCenter;
-    FColor STMap;
-    FColor NodalOffset;
-};
-
-class ULensDistortionModelHandlerBase : public UObject {
-    UClass* LensModelClass;
-    UMaterialInstanceDynamic* DistortionPostProcessMID;
-    FLensDistortionState CurrentState;
-    FCameraFilmbackSettings CameraFilmback;
-    FString DisplayName;
-    float OverscanFactor;
-    UMaterialInstanceDynamic* UndistortionDisplacementMapMID;
-    UMaterialInstanceDynamic* DistortionDisplacementMapMID;
-    UTextureRenderTarget2D* UndistortionDisplacementMapRT;
-    UTextureRenderTarget2D* DistortionDisplacementMapRT;
-    FGuid DistortionProducerID;
-
-    UTextureRenderTarget2D* GetDistortionDisplacementMap() const;
-    UTextureRenderTarget2D* GetUndistortionDisplacementMap() const;
-    bool IsModelSupported(const UClass*& ModelToSupport) const;
-    void SetDistortionState(const FLensDistortionState& InNewState);
-};
-
-struct FLensDistortionState {
-    FDistortionInfo DistortionInfo;
-    FFocalLengthInfo FocalLengthInfo;
-    FImageCenterInfo ImageCenter;
-};
-
-class ULensFile : public UObject {
-    FLensInfo LensInfo;
-    ELensDataMode DataMode;
-    TMap<FString, FString> UserMetadata;
-    FEncodersTable EncodersTable;
-    FDistortionTable DistortionTable;
-    FFocalLengthTable FocalLengthTable;
-    FImageCenterTable ImageCenterTable;
-    FNodalOffsetTable NodalOffsetTable;
-    FSTMapTable STMapTable;
-    TArray<UTextureRenderTarget2D*> UndistortionDisplacementMapHolders;
-    TArray<UTextureRenderTarget2D*> DistortionDisplacementMapHolders;
-
-    void AddDistortionPoint(float NewFocus, float NewZoom, const FDistortionInfo& NewPoint, const FFocalLengthInfo& NewFocalLength);
-    void AddFocalLengthPoint(float NewFocus, float NewZoom, const FFocalLengthInfo& NewFocalLength);
-    void AddImageCenterPoint(float NewFocus, float NewZoom, const FImageCenterInfo& NewPoint);
-    void AddNodalOffsetPoint(float NewFocus, float NewZoom, const FNodalPointOffset& NewPoint);
-    void AddSTMapPoint(float NewFocus, float NewZoom, const FSTMapInfo& NewPoint);
-    void ChangeFocusPoint(ELensDataCategory InDataCategory, float InExistingFocus, float InNewFocus);
-    void ChangeZoomPoint(ELensDataCategory InDataCategory, float InFocus, float InExistingZoom, float InNewZoom);
-    void ClearAll();
-    void ClearData(ELensDataCategory InDataCategory);
-    bool EvaluateDistortionData(float InFocus, float InZoom, FVector2D InFilmback, ULensDistortionModelHandlerBase* InLensHandler) const;
-    bool EvaluateDistortionParameters(float InFocus, float InZoom, FDistortionInfo& OutEvaluatedValue) const;
-    bool EvaluateFocalLength(float InFocus, float InZoom, FFocalLengthInfo& OutEvaluatedValue) const;
-    bool EvaluateImageCenterParameters(float InFocus, float InZoom, FImageCenterInfo& OutEvaluatedValue) const;
-    bool EvaluateNodalPointOffset(float InFocus, float InZoom, FNodalPointOffset& OutEvaluatedValue) const;
-    float EvaluateNormalizedFocus(float InNormalizedValue) const;
-    float EvaluateNormalizedIris(float InNormalizedValue) const;
-    bool GetDistortionPoint(float InFocus, float InZoom, FDistortionInfo& OutDistortionInfo) const;
-    TArray<FDistortionPointInfo> GetDistortionPoints() const;
-    bool GetFocalLengthPoint(float InFocus, float InZoom, FFocalLengthInfo& OutFocalLengthInfo) const;
-    TArray<FFocalLengthPointInfo> GetFocalLengthPoints() const;
-    bool GetImageCenterPoint(float InFocus, float InZoom, FImageCenterInfo& OutImageCenterInfo) const;
-    TArray<FImageCenterPointInfo> GetImageCenterPoints() const;
-    bool GetNodalOffsetPoint(float InFocus, float InZoom, FNodalPointOffset& OutNodalPointOffset) const;
-    TArray<FNodalOffsetPointInfo> GetNodalOffsetPoints() const;
-    bool GetSTMapPoint(float InFocus, float InZoom, FSTMapInfo& OutSTMapInfo) const;
-    TArray<FSTMapPointInfo> GetSTMapPoints() const;
-    int32_t GetTotalPointNum(ELensDataCategory InDataCategory) const;
-    bool HasFocusEncoderMapping() const;
-    bool HasFocusPoint(ELensDataCategory InDataCategory, float InFocus) const;
-    bool HasIrisEncoderMapping() const;
-    bool HasSamples(ELensDataCategory InDataCategory) const;
-    bool HasZoomPoint(ELensDataCategory InDataCategory, float InFocus, float InZoom);
-    void MergeFocusPoint(ELensDataCategory InDataCategory, float InSrcFocus, float InDestFocus, bool bReplaceExistingZoomPoints);
-    void RemoveFocusPoint(ELensDataCategory InDataCategory, float InFocus);
-    void RemoveZoomPoint(ELensDataCategory InDataCategory, float InFocus, float InZoom);
-};
-
-struct FLensFileEvaluationInputs {
-    float Focus;
-    float Iris;
-    float Zoom;
-    FCameraFilmbackSettings Filmback;
-    bool bIsValid;
-};
-
-struct FLensFilePicker {
-    bool bUseDefaultLensFile;
-    ULensFile* LensFile;
-};
-
-struct FLensInfo {
-    FString LensModelName;
-    FString LensSerialNumber;
-    UClass* LensModel;
-    FVector2D SensorDimensions;
-    FIntPoint ImageDimensions;
-    float SqueezeFactor;
-};
-
-class ULensModel : public UObject {
-};
-
-struct FNodalOffsetFocusCurve : public FBaseFocusCurve {
-    FRichCurve LocationOffset[3];
-    FRichCurve RotationOffset[3];
-    float Zoom;
-};
-
-struct FNodalOffsetFocusPoint : public FBaseFocusPoint {
-    float Focus;
-    FRichCurve LocationOffset[3];
-    FRichCurve RotationOffset[3];
-};
-
-struct FNodalOffsetPointInfo : public FDataTablePointInfoBase {
-    FNodalPointOffset NodalPointOffset;
-};
-
-struct FNodalOffsetTable : public FBaseLensTable {
-    TArray<FNodalOffsetFocusPoint> FocusPoints;
-    TArray<FNodalOffsetFocusCurve> FocusCurves;
-};
-
-struct FNodalPointOffset {
-    FVector LocationOffset;
-    FQuat RotationOffset;
-};
-
-struct FSTMapFocusCurve : public FBaseFocusCurve {
-    FRichCurve MapBlendingCurve;
-    float Zoom;
-};
-
-struct FSTMapFocusPoint : public FBaseFocusPoint {
-    float Focus;
-    FRichCurve MapBlendingCurve;
-    TArray<FSTMapZoomPoint> ZoomPoints;
-};
-
-struct FSTMapInfo {
-    UTexture* DistortionMap;
-    FCalibratedMapFormat MapFormat;
-};
-
-struct FSTMapPointInfo : public FDataTablePointInfoBase {
-    FSTMapInfo STMapInfo;
-};
-
-struct FSTMapTable : public FBaseLensTable {
-    TArray<FSTMapFocusPoint> FocusPoints;
-    TArray<FSTMapFocusCurve> FocusCurves;
-};
-
-struct FSTMapZoomPoint {
-    float Zoom;
-    FSTMapInfo STMapInfo;
-    FDerivedDistortionData DerivedDistortionData;
-    bool bIsCalibrationPoint;
-};
-
-struct FSimulcamInfo {
-    FIntPoint MediaResolution;
-    float MediaPlateAspectRatio;
-    float CGLayerAspectRatio;
-};
-
-struct FSphericalDistortionParameters {
-    float K1;
-    float K2;
-    float K3;
-    float P1;
-    float P2;
-};
-
-class USphericalLensDistortionModelHandler : public ULensDistortionModelHandlerBase {
-};
-
-class USphericalLensModel : public ULensModel {
-};
-
 enum class ChaosDeformableSimSpace {
     World = 0,
     ComponentXf = 1,
@@ -6940,6 +6618,12 @@ enum class EChaosBufferMode {
     Num = 2,
     Invalid = 3,
     EChaosBufferMode_MAX = 4,
+};
+
+enum class EChaosSoftsLocalDampingSpace {
+    CenterOfMass = 0,
+    ReferenceBoneSpace = 1,
+    EChaosSoftsLocalDampingSpace_MAX = 2,
 };
 
 enum class EChaosSoftsSimulationSpace {
@@ -7377,18 +7061,26 @@ class IChaosCacheData : public UInterface {
 
 class AChaosCacheManager : public AActor {
     UChaosCacheCollection* CacheCollection;
+    bool bCreateNewCacheCollectionAssetOnRecord;
     ECacheMode CacheMode;
     EStartMode StartMode;
     float StartTime;
+    bool bStartOnBeginPlay;
     TArray<FObservedComponent> ObservedComponents;
 
+    void ClearObservedComponents(bool bDestroyComponents);
     void EnablePlayback(int32_t Index, bool bEnable);
     void EnablePlaybackByCache(FName InCacheName, bool bEnable);
+    void FindOrAddObservedComponent(UPrimitiveComponent* InComponent, const FName& CacheName, const bool bTransferSimulationFlag);
+    bool IsRecording() const;
+    void RemoveObservedComponent(UPrimitiveComponent* InComponent);
     void ResetAllComponentTransforms();
     void ResetSingleTransform(int32_t InIndex);
     void SetCacheCollection(UChaosCacheCollection* InCacheCollection);
     void SetCurrentTime(float CurrentTime);
     void SetStartTime(float InStartTime);
+    void Start(float InStartTime);
+    void Stop();
     void TriggerAll();
     void TriggerComponent(UPrimitiveComponent* InComponent);
     void TriggerComponentByCache(FName InCacheName);
@@ -7471,6 +7163,7 @@ struct FObservedComponent {
     bool bIsSimulating;
     bool bPlaybackEnabled;
     FDirectoryPath USDCacheDirectory;
+    bool bHasNotifyBreaks;
 };
 
 struct FParticleTransformTrack {
@@ -7663,26 +7356,58 @@ class UChaosClothAssetBase : public USkinnedAsset {
     void SetOverlayMaterialMaxDrawDistance(float InMaxDrawDistance);
 };
 
-class UChaosClothAssetInteractor : public UObject {
+class UChaosClothAssetInteractor : public UClothingInteractor {
 
     TArray<FString> GetAllProperties(int32_t LODIndex) const;
+    TArray<FName> GetAllPropertyNames(int32_t LODIndex) const;
+    float GetFloatPropertyValue(const FName PropertyName, int32_t LODIndex, float DefaultValue) const;
     float GetFloatValue(FString PropertyName, int32_t LODIndex, float DefaultValue) const;
+    float GetHighFloatPropertyValue(const FName PropertyName, int32_t LODIndex, float DefaultValue) const;
     float GetHighFloatValue(FString PropertyName, int32_t LODIndex, float DefaultValue) const;
+    int32_t GetIntPropertyValue(const FName PropertyName, int32_t LODIndex, int32_t DefaultValue) const;
     int32_t GetIntValue(FString PropertyName, int32_t LODIndex, int32_t DefaultValue) const;
+    float GetLowFloatPropertyValue(const FName PropertyName, int32_t LODIndex, float DefaultValue) const;
     float GetLowFloatValue(FString PropertyName, int32_t LODIndex, float DefaultValue) const;
+    FString GetStringPropertyValue(const FName PropertyName, int32_t LODIndex, FString DefaultValue) const;
     FString GetStringValue(FString PropertyName, int32_t LODIndex, FString DefaultValue) const;
+    FVector GetVectorPropertyValue(const FName PropertyName, int32_t LODIndex, FVector DefaultValue) const;
     FVector GetVectorValue(FString PropertyName, int32_t LODIndex, FVector DefaultValue) const;
+    FVector2D GetWeightedFloatPropertyValue(const FName PropertyName, int32_t LODIndex, FVector2D DefaultValue) const;
     FVector2D GetWeightedFloatValue(FString PropertyName, int32_t LODIndex, FVector2D DefaultValue) const;
+    void SetFloatPropertyValue(const FName PropertyName, int32_t LODIndex, float Value);
     void SetFloatValue(FString PropertyName, int32_t LODIndex, float Value);
+    void SetHighFloatPropertyValue(const FName PropertyName, int32_t LODIndex, float Value);
     void SetHighFloatValue(FString PropertyName, int32_t LODIndex, float Value);
+    void SetIntPropertyValue(const FName PropertyName, int32_t LODIndex, int32_t Value);
     void SetIntValue(FString PropertyName, int32_t LODIndex, int32_t Value);
+    void SetLowFloatPropertyValue(const FName PropertyName, int32_t LODIndex, float Value);
     void SetLowFloatValue(FString PropertyName, int32_t LODIndex, float Value);
+    void SetStringPropertyValue(const FName PropertyName, int32_t LODIndex, FString Value);
     void SetStringValue(FString PropertyName, int32_t LODIndex, FString Value);
+    void SetVectorPropertyValue(const FName PropertyName, int32_t LODIndex, FVector Value);
     void SetVectorValue(FString PropertyName, int32_t LODIndex, FVector Value);
+    void SetWeightedFloatPropertyValue(const FName PropertyName, int32_t LODIndex, FVector2D Value);
     void SetWeightedFloatValue(FString PropertyName, int32_t LODIndex, FVector2D Value);
 };
 
 struct FChaosClothAssetLodTransitionDataCache {
+};
+
+class UChaosClothAssetSKMClothingAsset : public UClothingAssetBase {
+    UChaosClothAssetBase* Asset;
+    int32_t ClothSimulationModelIndex;
+
+    TArray<FString> GetClothSimulationModelIds() const;
+};
+
+class UChaosClothAssetSKMClothingInteractor : public UClothingInteractor {
+    UChaosClothAssetSKMClothingAsset* ClothingAsset;
+};
+
+class UChaosClothAssetSKMClothingSimulationFactory : public UClothingSimulationFactory {
+};
+
+class UChaosClothAssetSKMClothingSimulationInteractor : public UClothingSimulationInteractor {
 };
 
 class UChaosClothComponent : public USkinnedMeshComponent {
@@ -7697,6 +7422,7 @@ class UChaosClothComponent : public USkinnedMeshComponent {
     bool bTeleport;
     bool bReset;
     bool bCollideWithEnvironment;
+    TWeakObjectPtr<UChaosClothComponent> LeaderClothComponent;
     float TeleportDistanceThreshold;
     float TeleportRotationThreshold;
     TArray<FChaosClothSimulationProperties> ClothSimulationProperties;
@@ -7717,6 +7443,7 @@ class UChaosClothComponent : public USkinnedMeshComponent {
     void RemoveCollisionSources(const USkinnedMeshComponent* SourceComponent);
     void ResetCollisionSources();
     void ResetConfigProperties();
+    void ResetRestLengthsWithMorphTarget(FString MorphTargetName);
     void ResetTeleportMode();
     void ResumeSimulation();
     void SetAsset(UChaosClothAssetBase* InAsset);
@@ -7766,8 +7493,505 @@ enum class EClothAssetAsyncProperties {
     EClothAssetAsyncProperties_MAX = 4294967296,
 };
 
+struct FChaosCharacterApplyVelocityEffect : public FInstantMovementEffect {
+    FVector VelocityOrImpulseToApply;
+    EChaosMoverVelocityEffectMode Mode;
+};
+
+class IChaosCharacterConstraintMovementModeInterface : public UInterface {
+};
+
+class UChaosCharacterCrouchCheck : public UChaosMovementModeTransition {
+    bool bCancelOnModeChange;
+    TOptional<float> CapsuleHalfHeight;
+    TOptional<float> CapsuleRadius;
+    TOptional<float> CapsuleGroundClearance;
+    TOptional<float> MaxSpeed;
+    TOptional<float> Acceleration;
+    TOptional<FName> TransitionToCrouchedMode;
+    TOptional<FName> TransitionToUncrouchedMode;
+};
+
+class UChaosCharacterFallingCheck : public UChaosMovementModeTransition {
+    FName TransitionToFallingMode;
+    float MaxUnsupportedTimeBeforeFalling;
+};
+
+class UChaosCharacterJumpCheck : public UChaosMovementModeTransition {
+    float JumpUpwardsSpeed;
+    float FractionalGroundReactionImpulse;
+    FName TransitionToMode;
+};
+
+class UChaosCharacterLandingCheck : public UChaosMovementModeTransition {
+    float FloorDistanceTolerance;
+    FName TransitionToGroundMode;
+};
+
+class UChaosCharacterLaunchCheck : public UChaosMovementModeTransition {
+    FName TransitionToMode;
+};
+
+class UChaosCharacterMovementMode : public UChaosMovementMode {
+    float RadialForceLimit;
+    float TwistTorqueLimit;
+    float SwingTorqueLimit;
+    bool bShouldCharacterRemainUpright;
+    TOptional<float> TargetHeightOverride;
+    TOptional<float> QueryRadiusOverride;
+    ECharacterMoverFrictionOverrideMode FrictionOverrideMode;
+};
+
+class IChaosCharacterMovementModeInterface : public UInterface {
+
+    void ClearAccelerationOverride();
+    void ClearMaxSpeedOverride();
+    float GetAcceleration() const;
+    float GetGroundQueryRadius() const;
+    float GetMaxSpeed() const;
+    float GetMaxWalkSlopeCosine() const;
+    float GetTargetHeight() const;
+    void OverrideAcceleration(float Value);
+    void OverrideMaxSpeed(float Value);
+    bool ShouldCharacterRemainUpright() const;
+};
+
+class UChaosCharacterMoverComponent : public UCharacterMoverComponent {
+    FMulticastInlineDelegate OnLanded;
+    FMulticastInlineDelegate OnJumped;
+
+    void CancelMovementSettingsOverrides(FName ModeName);
+    void Launch(const FVector& VelocityOrImpulse, EChaosMoverVelocityEffectMode Mode);
+    void OverrideMovementSettings(const FChaosMovementSettingsOverrides Overrides);
+};
+
+class UChaosCharacterWaterCheck : public UChaosMovementModeTransition {
+    float WaterModeStartImmersionDepth;
+    float WaterModeStopImmersionDepth;
+    FName WaterModeName;
+    FName GroundModeName;
+    FName AirModeName;
+};
+
+class UChaosEllipticalMovementPathPattern : public UChaosPathedMovementPatternBase {
+    float RadiusX;
+    float RadiusY;
+    float OriginAngle;
+    float UsableArcAngle;
+    FRotator EllipsePlaneRotation;
+};
+
+class UChaosFallingMode : public UChaosCharacterMovementMode {
+    bool bCancelVerticalSpeedOnLanding;
+    float AirControlPercentage;
+    float FallingDeceleration;
+    float FallingLateralFriction;
+    float OverTerminalSpeedFallingDeceleration;
+    float TerminalMovementPlaneSpeed;
+    bool bShouldClampTerminalVerticalSpeed;
+    float VerticalFallingDeceleration;
+    float TerminalVerticalSpeed;
+};
+
+class UChaosFlyingMode : public UChaosCharacterMovementMode {
+};
+
+class UChaosGroundMovementUtils : public UBlueprintFunctionLibrary {
+
+    static FVector ComputeLocalGroundVelocity_Internal(const FVector& Position, const FFloorCheckResult& FloorResult);
+};
+
+class IChaosMovementActuationInterface : public UInterface {
+};
+
+struct FChaosMovementBasis : public FMoverDataStructBase {
+    FVector BasisLocation;
+    FQuat BasisRotation;
+};
+
+class UChaosMovementMode : public UBaseMovementMode {
+    EChaosMoverIgnoredCollisionMode IgnoredCollisionMode;
+
+    UChaosMoverSimulation* GetSimulation() const;
+};
+
+class UChaosMovementModeTransition : public UBaseMovementModeTransition {
+
+    UChaosMoverSimulation* GetSimulation() const;
+    UChaosMoverSimulation* GetSimulation_Mutable();
+};
+
+struct FChaosMovementSettingsOverrides : public FMoverDataStructBase {
+    FName ModeName;
+    float MaxSpeedOverride;
+    float AccelerationOverride;
+};
+
+struct FChaosMovementSettingsOverridesRemover : public FMoverDataStructBase {
+    FName ModeName;
+};
+
+class UChaosMoverBackendComponent : public UActorComponent {
+    UNetworkPhysicsComponent* NetworkPhysicsComponent;
+    UNullMovementMode* NullMovementMode;
+    UImmediateMovementModeTransition* ImmediateModeTransition;
+    UChaosMoverSimulation* Simulation;
+
+    void HandleOwningPawnControllerChanged_Server(APawn* OwnerPawn, AController* OldController, AController* NewController);
+    void HandleUpdatedComponentPhysicsStateChanged(UPrimitiveComponent* ChangedComponent, EComponentPhysicsStateChange StateChange);
+};
+
+struct FChaosMoverCharacterSimState : public FMoverDataStructBase {
+    FVector TargetDeltaPosition;
+    float TargetDeltaFacing;
+};
+
+struct FChaosMoverCrouchInputs : public FMoverDataStructBase {
+    bool bWantsToCrouch;
+};
+
+struct FChaosMoverGroundSimState : public FMoverDataStructBase {
+    FVector LocalVelocity;
+};
+
+struct FChaosMoverLaunchInputs : public FMoverDataStructBase {
+    FVector LaunchVelocityOrImpulse;
+    EChaosMoverVelocityEffectMode Mode;
+};
+
+class UChaosMoverSimulation : public UMoverSimulation {
+
+    void CancelModifierFromHandle(FMovementModifierHandle ModifierHandle);
+    UBaseMovementMode* FindMovementModeByName(const FName& Name) const;
+    UBaseMovementMode* FindMovementModeByName_Mutable(const FName& Name);
+    UBaseMovementMode* GetCurrentMovementMode() const;
+    FMoverDataCollection GetDebugSimData();
+    FMoverDataCollection GetLocalSimInput() const;
+    FMoverDataCollection GetLocalSimInput_Mutable();
+    bool HasGameplayTag(FGameplayTag TagToFind, bool bExactMatch) const;
+    void K2_QueueInstantMovementEffect(const int32_t& EffectAsRawData);
+    FMovementModifierHandle K2_QueueMovementModifier(const int32_t& MoveAsRawData);
+};
+
+struct FChaosMoverSimulationDefaultInputs : public FMoverDataStructBase {
+    FVector UpDir;
+    FVector Gravity;
+    bool bIsGeneratingInputsLocally;
+    bool bIsRemotelyControlled;
+    float PhysicsObjectGravity;
+    float PawnCollisionHalfHeight;
+    float PawnCollisionRadius;
+};
+
+class UChaosMoverSubsystem : public UWorldSubsystem {
+};
+
+struct FChaosMoverTimeStepDebugData : public FMoverDataStructBase {
+    bool bIsResimulating;
+    FMoverTimeStep TimeStep;
+};
+
+struct FChaosMutablePathedMovementProperties {
+    bool bWantsToPlay;
+    bool bWantsReversePlayback;
+    bool bWantsLoopingPlayback;
+    bool bWantsOneWayPlayback;
+};
+
+struct FChaosNetInstantMovementEffect {
+    int32_t IssuanceServerFrame;
+    int32_t ExecutionServerFrame;
+    uint8_t UniqueID;
+    bool bShouldRollBack;
+    FInstancedStruct Effect;
+};
+
+struct FChaosNetInstantMovementEffectsQueue : public FMoverDataStructBase {
+    TArray<FChaosNetInstantMovementEffect> Effects;
+};
+
+class UChaosPathedMovementControllerComponent : public UActorComponent {
+    FMulticastInlineDelegate OnPathedMovementStarted;
+    FMulticastInlineDelegate OnPathedMovementStopped;
+    FMulticastInlineDelegate OnPathedMovementBounced;
+    FMulticastInlineDelegate OnPathedMovementReversePlaybackChanged;
+    FMulticastInlineDelegate OnPathedMovementLoopingPlaybackChanged;
+    FMulticastInlineDelegate OnPathedMovementOneWayPlaybackChanged;
+    FChaosMutablePathedMovementProperties InitialProperties;
+    bool bDisplayProgressPreviewMesh;
+    float PreviewMeshOverallPathProgress;
+    UMaterialInterface* PreviewMeshMaterial;
+    UChaosPathedMovementDebugDrawComponent* DebugDrawComp;
+    UMoverComponent* MoverComponent;
+
+    bool IsLoopingPlayback() const;
+    bool IsOneWayPlayback() const;
+    bool IsPlayingPath() const;
+    bool IsReversePlayback() const;
+    void OnPostFinalize(const FMoverSyncState& SyncState, const FMoverAuxStateContext& AuxState);
+    void OnPostSimEventReceived(const FMoverSimulationEventData& EventData);
+    void RequestLoopingPlayback(bool bWantsLoopingPlayback, EChaosPathedMovementExecutionType ExecutionType, bool bIsScheduled);
+    void RequestOneWayPlayback(bool bWantsOneWayPlayback, EChaosPathedMovementExecutionType ExecutionType, bool bIsScheduled);
+    void RequestReversePlayback(bool bWantsReversePlayback, EChaosPathedMovementExecutionType ExecutionType, bool bIsScheduled);
+    void RequestStartPlayingPath(EChaosPathedMovementExecutionType ExecutionType, bool bIsScheduled);
+    void RequestStopPlayingPath(EChaosPathedMovementExecutionType ExecutionType, bool bIsScheduled);
+    bool WantsLoopingPlayback() const;
+    bool WantsOneWayPlayback() const;
+    bool WantsPlayingPath() const;
+    bool WantsReversePlayback() const;
+};
+
+class UChaosPathedMovementDebugDrawComponent : public UDebugDrawComponent {
+    UMeshComponent* ProgressPreviewMeshComp;
+};
+
+class IChaosPathedMovementDebugDrawInterface : public UInterface {
+
+    float GetPreviewMeshOverallPathProgress() const;
+    UMaterialInterface* GetProgressPreviewMeshMaterial() const;
+    bool ShouldDisplayProgressPreviewMesh() const;
+};
+
+struct FChaosPathedMovementInputs : public FMoverDataStructBase {
+    int32_t MovementStartFrame;
+    int32_t LastChangeFrame;
+    FChaosMutablePathedMovementProperties Props;
+};
+
+class UChaosPathedMovementMode : public UChaosMovementMode {
+    bool bUseJointConstraint;
+    FConstraintProfileProperties JointConstraintProperties;
+    float OneWayPlaybackDuration;
+    TArray<UChaosPathedMovementPatternBase*> PathPatterns;
+    EAlphaBlendOption Easing;
+    UCurveFloat* CustomEasingCurve;
+    bool bDebugDrawAggregatePath;
+    bool bAllowPatternDebugDrawing;
+    FColor PathDebugDrawColor;
+
+    UChaosPathedMovementPatternBase* BP_FindPattern(UClass* PatternType) const;
+    void SetOneWayTripDuration_BeginPlayOnly(float NewDuration);
+};
+
+struct FChaosPathedMovementModeDebugData : public FMoverDataStructBase {
+    int32_t PreviousServerFrame;
+    int32_t ServerFrame;
+    FChaosPathedMovementState PreSimMoveState;
+    FChaosPathedMovementState PostSimMoveState;
+    FVector PreviousWorldTranslation;
+    FRotator PreviousWorldRotation;
+    FVector NewWorldTranslation;
+    FRotator NewWorldRotation;
+    bool bPlaybackStartedThisFrame;
+    bool bPlaybackStoppedThisFrame;
+    bool bPlaybackBouncedThisFrame;
+    bool bPlaybackReachedEndThisFrame;
+    bool bPlaybackReverseChangedThisFrame;
+    bool bPlaybackLoopingChangedThisFrame;
+    bool bPlaybackOneWayChangedThisFrame;
+};
+
+class IChaosPathedMovementModeInterface : public UInterface {
+};
+
+class UChaosPathedMovementPatternBase : public UObject {
+    uint8_t TranslationMasks;
+    uint8_t RotationMasks;
+    uint8_t ScaleMasks;
+    bool bStartAfterPreviousPattern;
+    float StartAtPathProgress;
+    float EndAtPathProgress;
+    float LoopOffset;
+    int32_t NumLoopsPerPath;
+    bool IsOneWay;
+    bool bOrientComponentToPath;
+    EAlphaBlendOption Easing;
+    UCurveFloat* CustomEasingCurve;
+    bool bDebugDrawPattern;
+    FColor PatternDebugDrawColor;
+};
+
+class UChaosPathedMovementReachedEndTransition : public UChaosMovementModeTransition {
+    FName TransitionToMode;
+};
+
+struct FChaosPathedMovementState : public FMoverDataStructBase {
+    float LastChangePathProgress;
+    int32_t LastChangeFrame;
+    int32_t LatestMovementStartFrame;
+    bool bIsPathProgressionIncreasing;
+    bool bHasFinished;
+    FChaosMutablePathedMovementProperties PropertiesInEffect;
+};
+
+class UChaosPointMovementPathPattern : public UChaosPathedMovementPatternBase {
+    TArray<FChaosPointMovementPathPoint> PathPoints;
+};
+
+struct FChaosPointMovementPathPoint {
+    EChaosPointMovementLocationBasis Basis;
+    FVector Location;
+    EChaosPointMovementLocationBasis RotationBasis;
+    FRotator Rotation;
+};
+
+struct FChaosScheduledInstantMovementEffect {
+    int32_t IssuanceServerFrame;
+    bool bShouldRollBack;
+    FScheduledInstantMovementEffect ScheduledEffect;
+};
+
+class UChaosSplineMovementPathPattern : public UChaosPathedMovementPatternBase {
+    float LowerBound;
+    float UpperBound;
+    bool bOffsetsModifyDuration;
+    bool bApplySplineScaling;
+    FComponentReference SplineComponentRef;
+    USplineComponent* SplineComp;
+};
+
+struct FChaosSplinePathPatternPointData {
+    float SplinePointKey;
+};
+
+struct FChaosStanceModifier : public FMovementModifierBase {
+    bool bCancelOnModeChange;
+    float ModifiedCapsuleHalfHeight;
+    float ModifiedCapsuleRadius;
+    float ModifiedCapsuleGroundClearance;
+    float DefaultCapsuleHalfHeight;
+    float DefaultCapsuleRadius;
+    float DefaultCapsuleGroundClearance;
+    TOptional<float> MaxSpeedOverride;
+    TOptional<float> AccelerationOverride;
+};
+
+class UChaosSwimmingMode : public UChaosCharacterMovementMode {
+    float SwimmingIdealImmersionDepth;
+    FSwimmingSettings SurfaceSwimmingWaterControlSettings;
+};
+
+class UChaosWalkingMode : public UChaosCharacterMovementMode {
+    float GroundDamping;
+    float FrictionForceLimit;
+    float FractionalRadialForceLimitScaling;
+    float FractionalGroundReaction;
+    float FractionalDownwardVelocityToTarget;
+    bool bMaintainHorizontalGroundVelocity;
+};
+
+enum class EChaosMoverIgnoredCollisionMode {
+    EnableCollisionsWithIgnored = 0,
+    DisableCollisionsWithIgnored = 1,
+    EChaosMoverIgnoredCollisionMode_MAX = 2,
+};
+
+enum class EChaosMoverVelocityEffectMode {
+    Impulse = 0,
+    AdditiveVelocity = 1,
+    OverrideVelocity = 2,
+    EChaosMoverVelocityEffectMode_MAX = 3,
+};
+
+enum class EChaosPathedMovementExecutionType {
+    AuthorityOnly = 0,
+    ClientPredicted_AutonomousOnly = 1,
+    EChaosPathedMovementExecutionType_MAX = 2,
+};
+
+enum class EChaosPatternAxisMaskFlags {
+    None = 0,
+    X = 1,
+    Y = 2,
+    Z = 4,
+    All = 7,
+    EChaosPatternAxisMaskFlags_MAX = 8,
+};
+
+enum class EChaosPointMovementLocationBasis {
+    PreviousPoint = 0,
+    PathOrigin = 1,
+    World = 2,
+    EChaosPointMovementLocationBasis_MAX = 3,
+};
+
+enum class ECharacterMoverFrictionOverrideMode {
+    DoNotOverride = 0,
+    AlwaysOverrideToZero = 1,
+    OverrideToZeroWhenMoving = 2,
+    ECharacterMoverFrictionOverrideMode_MAX = 3,
+};
+
+struct FNetworkChaosMoverInputData : public FNetworkPhysicsData {
+    FMoverInputCmdContext InputCmdContext;
+};
+
+struct FNetworkChaosMoverStateData : public FNetworkPhysicsData {
+    FMoverSyncState SyncState;
+};
+
+struct FPathedMovementBouncedEventData : public FMoverSimulationEventData {
+};
+
+struct FPathedMovementInReverseChangedEventData : public FMoverSimulationEventData {
+};
+
+struct FPathedMovementLoopingChangedEventData : public FMoverSimulationEventData {
+};
+
+struct FPathedMovementOneWayChangedEventData : public FMoverSimulationEventData {
+};
+
+struct FPathedMovementStartedEventData : public FMoverSimulationEventData {
+};
+
+struct FPathedMovementStoppedEventData : public FMoverSimulationEventData {
+};
+
+class USharedChaosCharacterMovementSettings : public UObject {
+    float Deceleration;
+    float Acceleration;
+    float TurningRate;
+    float TurningBoost;
+    float MaxSpeed;
+    bool bUseAccelerationForVelocityMove;
+    float GroundFriction;
+    bool bUseSeparateBrakingFriction;
+    float BrakingFriction;
+    float BrakingFrictionFactor;
+    float MaxStepHeight;
+    FName DefaultFallingMode;
+    float MaxWalkableSlopeAngle;
+};
+
+struct FStanceModifiedEventData : public FMoverSimulationEventData {
+};
+
+struct FStanceModifierModeChangedEventData : public FMoverSimulationEventData {
+};
+
+struct FSwimmingSettings {
+    float MaxSpeedUp;
+    float MaxSpeedDown;
+    float WaterVelocityDepthForMax;
+    float WaterVelocityMinMultiplier;
+    float MaxWaterForce;
+    float WaterForceMultiplier;
+    float WaterForceSecondMultiplier;
+    float BobbingMaxForce;
+    float BobbingIdealDepthTolerance;
+    float BobbingFrictionDown;
+    float BobbingExpDragDown;
+    float BobbingFrictionDownSubmerged;
+    float BobbingExpDragDownSubmerged;
+    float BobbingFrictionUp;
+    float BobbingExpDragUp;
+    float BobbingFrictionMultiplier;
+    float BobbingExpDragMultiplier;
+};
+
 struct FChaosDestructionEvent {
-    FVector position;
+    FVector Position;
     FVector Normal;
     FVector Velocity;
     FVector AngularVelocity;
@@ -8021,7 +8245,17 @@ struct FChaosVDRecordingStatusMessage {
     FGuid InstanceId;
     bool bIsRecording;
     float ElapsedTime;
-    FChaosVDTraceDetails TraceDetails;
+};
+
+struct FChaosVDRelayTraceDataMessage {
+    FGuid InstanceId;
+    TArray<uint8_t> DataBuffer;
+};
+
+struct FChaosVDRelayTraceStatusMessage {
+    FGuid InstanceId;
+    int64_t QueuedDataBytesNum;
+    ERelayThrottlingState ThrottlingState;
 };
 
 struct FChaosVDSessionPing {
@@ -8035,12 +8269,12 @@ struct FChaosVDSessionPong {
     uint8_t BuildTargetType;
 };
 
-struct FChaosVDStartRecordingCommandMessage {
-    EChaosVDRecordingMode RecordingMode;
-    FString Target;
+struct FChaosVDStopRecordingCommandMessage {
 };
 
-struct FChaosVDStopRecordingCommandMessage {
+struct FChaosVDTraceConnectionDetailsMessage {
+    FGuid InstanceId;
+    FChaosVDTraceDetails TraceDetails;
 };
 
 struct FCrumblingEventCallbackWrapper {
@@ -8074,6 +8308,18 @@ enum class EClusterConnectionTypeEnum {
     Chaos_MAX = 7,
 };
 
+enum class ERelayThrottlingState {
+    Inactive = 0,
+    Active = 1,
+    ERelayThrottlingState_MAX = 2,
+};
+
+struct FRelayConnectionInfo {
+    FString Address;
+    uint16_t Port;
+    TArray<uint8_t> CertificateAuthority;
+};
+
 struct FRemovalEventCallbackWrapper {
 };
 
@@ -8083,6 +8329,7 @@ class UChaosVDRuntimeBlueprintLibrary : public UBlueprintFunctionLibrary {
     static void RecordDebugDrawLine(const UObject* WorldContext, const FVector& InStartLocation, const FVector& InEndLocation, FName Tag, FLinearColor Color);
     static void RecordDebugDrawSphere(const UObject* WorldContext, const FVector& InCenter, float Radius, FName Tag, FLinearColor Color);
     static void RecordDebugDrawVector(const UObject* WorldContext, const FVector& InStartLocation, const FVector& InVector, FName Tag, FLinearColor Color);
+    static void SetTraceRelevancyVolume(const UObject* WorldContext, const FBox& RelevancyVolume);
 };
 
 struct FChaosVDAABBTreeDataWrapper : public FChaosVDAccelerationStructureBase {
@@ -8310,10 +8557,8 @@ struct FChaosVDFRigidParticleControlFlags : public FChaosVDWrapperDataBase {
     bool bInertiaConditioningEnabled;
     int32_t GravityGroupIndex;
     bool bMACDEnabled;
+    bool bPartialIslandSleepAllowed;
     bool bGyroscopicTorqueEnabled;
-    uint8_t PositionSolverIterationCount;
-    uint8_t VelocitySolverIterationCount;
-    uint8_t ProjectionSolverIterationCount;
 };
 
 struct FChaosVDGTJointStateDataWrapper : public FChaosVDWrapperDataBase {
@@ -8449,7 +8694,7 @@ struct FChaosVDJointStateDataWrapper : public FChaosVDWrapperDataBase {
 
 struct FChaosVDKinematicTarget : public FChaosVDWrapperDataBase {
     FQuat Rotation;
-    FVector position;
+    FVector Position;
     EChaosVDKinematicTargetMode Mode;
 };
 
@@ -8498,7 +8743,7 @@ struct FChaosVDParticleDataWrapper : public FChaosVDWrapperDataBase {
     int32_t DirtyFlagsBits;
     EChaosVDParticleContext ParticleContext;
     uint32_t GeometryHash;
-    FString DebugName;
+    uint64_t MetadataID;
     int32_t ParticleIndex;
     int32_t SolverId;
     EChaosVDParticleType Type;
@@ -8527,6 +8772,9 @@ struct FChaosVDParticleDynamicMisc : public FChaosVDWrapperDataBase {
     uint32_t MCollisionConstraintFlag;
     FChaosVDFRigidParticleControlFlags MControlFlags;
     bool bDisabled;
+    int8_t PositionSolverIterationCount;
+    int8_t VelocitySolverIterationCount;
+    int8_t ProjectionSolverIterationCount;
 };
 
 struct FChaosVDParticleDynamics : public FChaosVDWrapperDataBase {
@@ -8543,6 +8791,16 @@ struct FChaosVDParticleMassProps : public FChaosVDWrapperDataBase {
     FVector MInvI;
     double MM;
     double MInvM;
+};
+
+struct FChaosVDParticleMetadata {
+    FName OwnerName;
+    FName ComponentName;
+    FName BoneName;
+    int32_t Index;
+    FTopLevelAssetPath MapAssetPath;
+    FTopLevelAssetPath OwnerAssetPath;
+    uint64_t MetadataID;
 };
 
 struct FChaosVDParticlePairMidPhase {
@@ -8630,12 +8888,22 @@ struct FChaosVDShapeCollisionData {
     bool bIsValid;
 };
 
+struct FChaosVDStartRecordingCommandMessage {
+    EChaosVDRecordingMode RecordingMode;
+    EChaosVDTransportMode TransportMode;
+    FString Target;
+    TArray<FString> DataChannelsEnabledOverrideList;
+};
+
 struct FChaosVDTraceDetails {
     FGuid TraceGuid;
     FGuid SessionGuid;
     FString TraceTarget;
-    bool bIsConnected;
+    uint16_t Port;
     EChaosVDRecordingMode Mode;
+    EChaosVDTransportMode TransportMode;
+    TArray<uint8_t> CertAuth;
+    bool bIsValid;
 };
 
 struct FChaosVDVSmooth : public FChaosVDWrapperDataBase {
@@ -8970,6 +9238,15 @@ enum class EChaosVDSleepType {
     MaterialSleep = 0,
     NeverSleep = 1,
     EChaosVDSleepType_MAX = 2,
+};
+
+enum class EChaosVDTransportMode {
+    Invalid = 0,
+    FileSystem = 1,
+    TraceServer = 2,
+    Direct = 3,
+    Relay = 4,
+    EChaosVDTransportMode_MAX = 5,
 };
 
 struct FAnimNode_StageCoachWheelController : public FAnimNode_SkeletalControlBase {
@@ -9448,6 +9725,18 @@ enum class EFunctionType {
     EFunctionType_MAX = 3,
 };
 
+enum class EModuleInputBufferActionType {
+    Override = 0,
+    Combine = 1,
+    EModuleInputBufferActionType_MAX = 2,
+};
+
+enum class EModuleInputQuantizationType {
+    Default_16Bits = 0,
+    Custom_8Bits = 1,
+    EModuleInputQuantizationType_MAX = 2,
+};
+
 enum class EModuleInputValueType {
     MBoolean = 0,
     MAxis1D = 1,
@@ -9472,8 +9761,8 @@ struct FModuleInputContainer {
 struct FModuleInputSetup {
     FName Name;
     EModuleInputValueType Type;
-    UClass* InputModifierClass;
     bool bApplyInputDecay;
+    bool bClearAfterConsumed;
 };
 
 struct FModuleInputValue {
@@ -9481,6 +9770,7 @@ struct FModuleInputValue {
     int32_t ValueInt;
     EModuleInputValueType ValueType;
     bool bApplyInputDecay;
+    bool bClearAfterConsumed;
 };
 
 class UVehicleInputProducerBase : public UObject {
@@ -9512,6 +9802,10 @@ struct FAnimNode_ChooserPlayer : public FAnimNode_BlendStack_Standalone {
 
 struct FAssetChooser : public FObjectChooserBase {
     UObject* Asset;
+};
+
+struct FBoolCVarProperty : public FChooserParameterBoolBase {
+    FString VariableName;
 };
 
 struct FBoolColumn : public FChooserColumnBase {
@@ -9573,8 +9867,8 @@ struct FChooserFloatDistanceRowData {
 };
 
 struct FChooserFloatRangeRowData {
-    float min;
-    float max;
+    float Min;
+    float Max;
     bool bNoMin;
     bool bNoMax;
 };
@@ -9589,6 +9883,7 @@ class UChooserFunctionLibrary : public UBlueprintFunctionLibrary {
     static TArray<UObject*> EvaluateObjectChooserBaseMulti(FChooserEvaluationContext& Context, const FInstancedStruct& ObjectChooser, UClass* ObjectClass, bool bResultIsClass);
     static TArray<TSoftObjectPtr<UObject>> EvaluateObjectChooserBaseMultiSoft(FChooserEvaluationContext& Context, const FInstancedStruct& ObjectChooser, UClass* ObjectClass, bool bResultIsClass);
     static TSoftObjectPtr<UObject> EvaluateObjectChooserBaseSoft(FChooserEvaluationContext& Context, const FInstancedStruct& ObjectChooser, UClass* ObjectClass, bool bResultIsClass);
+    static UObject* GetChooserObjectInput(FChooserEvaluationContext& Context, int32_t Index, UClass* ObjectClass);
     static void GetChooserStructOutput(FChooserEvaluationContext& Context, int32_t Index, int32_t& Value);
     static FChooserEvaluationContext MakeChooserEvaluationContext();
     static FInstancedStruct MakeEvaluateChooser(UChooserTable* Chooser);
@@ -9658,6 +9953,9 @@ class IChooserParameterGameplayTag : public UInterface {
 struct FChooserParameterGameplayTagBase : public FChooserParameterBase {
 };
 
+struct FChooserParameterGameplayTagQueryBase : public FChooserParameterBase {
+};
+
 class UChooserParameterGameplayTag_ContextProperty : public UObject {
     TArray<FName> PropertyBindingChain;
 };
@@ -9681,6 +9979,12 @@ struct FChooserPlayerSettings {
     UBlendProfile* BlendProfile;
     EAlphaBlendOption BlendOption;
     bool bUseInertialBlend;
+    bool bForceBlendTo;
+    float MinDeltaTimeToForceBlendTo;
+    UObject* PlayingAsset;
+    float PlayingAssetAccumulatedTime;
+    bool bIsPlayingAssetMirrored;
+    FVector PlayingAssetBlendParameters;
 };
 
 struct FChooserPropertyBinding {
@@ -9692,17 +9996,20 @@ struct FChooserPropertyBinding {
 struct FChooserRandomizationContext {
 };
 
+class UChooserSignature : public UObject {
+    EObjectChooserResultType ResultType;
+    UClass* OutputObjectType;
+    TArray<FInstancedStruct> ContextData;
+};
+
 struct FChooserStructPropertyBinding : public FChooserPropertyBinding {
 };
 
-class UChooserTable : public UObject {
+class UChooserTable : public UChooserSignature {
     UChooserTable* RootChooser;
     FInstancedStruct FallbackResult;
     TArray<FInstancedStruct> CookedResults;
     TArray<FInstancedStruct> ColumnsStructs;
-    EObjectChooserResultType ResultType;
-    UClass* OutputObjectType;
-    TArray<FInstancedStruct> ContextData;
 
     bool ResultAssetFilter(const FAssetData& AssetData);
 };
@@ -9783,6 +10090,11 @@ enum class EObjectColumnCellValueComparison {
     EObjectColumnCellValueComparison_MAX = 4,
 };
 
+struct FEnumCVarProperty : public FChooserParameterEnumBase {
+    FString VariableName;
+    UEnum* Enum;
+};
+
 struct FEnumColumn : public FEnumColumnBase {
     FInstancedStruct InputValue;
     TArray<FChooserEnumRowData> RowValues;
@@ -9801,6 +10113,10 @@ struct FEvaluateChooser : public FObjectChooserBase {
 };
 
 class UFloatAutoPopulator : public UObject {
+};
+
+struct FFloatCVarProperty : public FChooserParameterFloatBase {
+    FString VariableName;
 };
 
 struct FFloatContextProperty : public FChooserParameterFloatBase {
@@ -9844,6 +10160,10 @@ struct FGameplayTagContextProperty : public FChooserParameterGameplayTagBase {
 struct FGameplayTagQueryColumn : public FChooserColumnBase {
     FInstancedStruct InputValue;
     TArray<FGameplayTagQuery> RowValues;
+};
+
+struct FGameplayTagQueryContextProperty : public FChooserParameterGameplayTagQueryBase {
+    FChooserPropertyBinding Binding;
 };
 
 class IHasContextClass : public UInterface {
@@ -9904,6 +10224,12 @@ struct FOutputFloatColumn : public FChooserColumnBase {
     TArray<double> RowValues;
 };
 
+struct FOutputGameplayTagQueryColumn : public FChooserColumnBase {
+    FInstancedStruct InputValue;
+    TArray<FGameplayTagQuery> RowValues;
+    FGameplayTagQuery FallbackValue;
+};
+
 struct FOutputObjectColumn : public FChooserColumnBase {
     FInstancedStruct InputValue;
     TArray<FChooserOutputObjectRowData> RowValues;
@@ -9918,7 +10244,7 @@ struct FOutputStructColumn : public FChooserColumnBase {
 
 struct FRandomizeColumn : public FChooserColumnBase {
     FInstancedStruct InputValue;
-    float RepeatProbabilityMultiplier;
+    TArray<float> RepeatProbabilityMultipliers;
     float EqualCostThreshold;
     TArray<float> RowValues;
 };
@@ -10014,6 +10340,7 @@ class UCineCameraComponent : public UCameraComponent {
     float CurrentFocalLength;
     float CurrentAperture;
     float CurrentFocusDistance;
+    ECameraExposureMethod ExposureMethod;
     bool bOverride_CustomNearClippingPlane;
     float CustomNearClippingPlane;
     TArray<FNamedFilmbackPreset> FilmbackPresets;
@@ -10071,6 +10398,12 @@ class UCineCameraSettings : public UDeveloperSettings {
     void SetDefaultLensPresetName(const FString InDefaultLensPresetName);
     void SetFilmbackPresets(const TArray<FNamedFilmbackPreset>& InFilmbackPresets);
     void SetLensPresets(const TArray<FNamedLensPreset>& InLensPresets);
+};
+
+enum class ECameraExposureMethod {
+    DoNotOverride = 0,
+    Enabled = 1,
+    MAX = 2,
 };
 
 enum class ECameraFocusMethod {
@@ -10297,13 +10630,18 @@ class UClothingInteractor : public UObject {
 class UClothingSimulationFactory : public UObject {
 };
 
+struct FClothingSimulationInstance {
+    UClothingSimulationInteractor* ClothingSimulationInteractor;
+    UClothingSimulationFactory* ClothingSimulationFactory;
+};
+
 class UClothingSimulationInteractor : public UObject {
     TMap<FName, UClothingInteractor*> ClothingInteractors;
 
     void ClothConfigUpdated();
     void DisableGravityOverride();
     void EnableGravityOverride(const FVector& InVector);
-    UClothingInteractor* GetClothingInteractor(FString ClothingAssetName) const;
+    UClothingInteractor* GetClothingInteractor(const FName ClothingAssetName) const;
     int32_t GetNumCloths() const;
     int32_t GetNumDynamicParticles() const;
     int32_t GetNumIterations() const;
@@ -10314,7 +10652,7 @@ class UClothingSimulationInteractor : public UObject {
     void SetAnimDriveSpringStiffness(float InStiffness);
     void SetMaxNumIterations(int32_t MaxNumIterations);
     void SetNumIterations(int32_t NumIterations);
-    void SetNumSubsteps(int32_t NumSubSteps);
+    void SetNumSubsteps(int32_t NumSubsteps);
 };
 
 enum class EClothingTeleportMode {
@@ -10400,6 +10738,7 @@ class UCommonInputActionDomainTable : public UDataAsset {
     TArray<UCommonInputActionDomain*> ActionDomains;
     ECommonInputMode InputMode;
     EMouseCaptureMode MouseCaptureMode;
+    bool bHideCursorDuringViewportCapture;
 };
 
 class UCommonInputBaseControllerData : public UObject {
@@ -10477,6 +10816,7 @@ class UCommonInputSubsystem : public ULocalPlayerSubsystem {
     ECommonInputType RawInputType;
     ECommonInputType CurrentInputType;
     FName GamepadInputType;
+    bool bInputMethodLockedByThrashing;
     TMap<FName, ECommonInputType> CurrentInputLocks;
     UCommonInputActionDomainTable* ActionDomainTable;
     bool bIsGamepadSimulatedClick;
@@ -10774,6 +11114,11 @@ class UCommonButtonBase : public UCommonUserWidget {
     FMulticastInlineDelegate OnButtonBaseLockDoubleClicked;
     FMulticastInlineDelegate OnButtonBaseSelected;
     FMulticastInlineDelegate OnButtonBaseUnselected;
+    FMulticastInlineDelegate OnButtonBaseDragDetected;
+    FMulticastInlineDelegate OnButtonBaseDragEnter;
+    FMulticastInlineDelegate OnButtonBaseDragLeave;
+    FMulticastInlineDelegate OnButtonBaseDragOver;
+    FMulticastInlineDelegate OnButtonBaseDrop;
     bool bIsPersistentBinding;
     ECommonInputMode InputModeOverride;
     UMaterialInstanceDynamic* SingleMaterialStyleMID;
@@ -10840,6 +11185,7 @@ class UCommonButtonBase : public UCommonUserWidget {
     void OnTriggeredInputActionChanged(const FDataTableRowHandle& NewTriggeredAction);
     void OnTriggeringEnhancedInputActionChanged(const UInputAction* InInputAction);
     void OnTriggeringInputActionChanged(const FDataTableRowHandle& NewTriggeredAction);
+    void SetAllowDragDrop(bool bInAllowDragDrop);
     void SetClickMethod(uint8_t InClickMethod);
     void SetClickedSoundOverride(USoundBase* Sound);
     void SetHideInputAction(bool bInHideInputAction);
@@ -11048,6 +11394,7 @@ class UCommonLazyImage : public UImage {
 };
 
 class UCommonLazyWidget : public UWidget {
+    TSoftClassPtr<UUserWidget> WidgetClass;
     FSlateBrush LoadingThrobberBrush;
     FSlateBrush LoadingBackgroundBrush;
     UUserWidget* Content;
@@ -11055,7 +11402,10 @@ class UCommonLazyWidget : public UWidget {
 
     UUserWidget* GetContent() const;
     bool IsLoading() const;
+    void LoadLazyContent();
+    void OnWidgetCreated__DelegateSignature(UUserWidget* Widget);
     void SetLazyContent(const TSoftClassPtr<UUserWidget> SoftWidget);
+    void SetLazyContentWithCallback(const TSoftClassPtr<UUserWidget> SoftWidget, const FDelegate& OnCreatedCallback);
 };
 
 class UCommonListView : public UListView {
@@ -11390,17 +11740,20 @@ class UCommonVisualAttachment : public USizeBox {
 class UCommonWidgetCarousel : public UPanelWidget {
     int32_t ActiveWidgetIndex;
     float MoveSpeed;
+    bool bCacheChildren;
     FMulticastInlineDelegate OnCurrentPageIndexChanged;
 
     void BeginAutoScrolling(float ScrollInterval);
     void EndAutoScrolling();
     int32_t GetActiveWidgetIndex() const;
+    bool GetCacheChildren() const;
     float GetMoveSpeed() const;
     UWidget* GetWidgetAtIndex(int32_t Index) const;
     void NextPage();
     void PreviousPage();
     void SetActiveWidget(UWidget* Widget);
     void SetActiveWidgetIndex(int32_t Index);
+    void SetCacheChildren(bool InCacheChildren);
     void SetMoveSpeed(float InMoveSpeed);
 };
 
@@ -11763,10 +12116,25 @@ class UCompositeCoreSubsystem : public UTickableWorldSubsystem {
 enum class ECompositeCoreMergeOp {
     None = 0,
     Over = 1,
-    Add = 2,
-    Multiply = 3,
-    Divide = 4,
-    ECompositeCoreMergeOp_MAX = 5,
+    Under = 2,
+    Add = 3,
+    Subtract = 4,
+    Multiply = 5,
+    Divide = 6,
+    Min = 7,
+    Max = 8,
+    In = 9,
+    Mask = 10,
+    Screen = 11,
+    Overlay = 12,
+    Darken = 13,
+    Lighten = 14,
+    ColorDodge = 15,
+    ColorBurn = 16,
+    HardLight = 17,
+    SoftLight = 18,
+    Difference = 19,
+    Exclusion = 20,
 };
 
 class UHoldoutCompositeComponent : public USceneComponent {
@@ -11780,7 +12148,21 @@ struct FArrayShaderValue {
     TArray<uint8_t> ArrayOfValues;
 };
 
+class UBufferDataProvider : public UComputeDataProvider {
+};
+
 class UComputeDataInterface : public UObject {
+};
+
+class UComputeDataInterfaceBuffer : public UComputeDataInterface {
+    FShaderValueTypeHandle ValueType;
+    int32_t ElementCount;
+    bool bAllowReadWrite;
+    bool bClearBeforeUse;
+};
+
+class UComputeDataInterfaceDispatch : public UComputeDataInterface {
+    FUintVector ThreadCount;
 };
 
 class UComputeDataProvider : public UObject {
@@ -11813,6 +12195,9 @@ struct FComputeGraphEdge {
     FString BindingFunctionNamespace;
 };
 
+class UComputeGraphFromText : public UComputeGraph {
+};
+
 struct FComputeGraphInstance {
     TArray<UComputeDataProvider*> DataProviders;
 };
@@ -11829,10 +12214,6 @@ struct FComputeKernelDefinition {
 
 struct FComputeKernelDefinitionSet {
     TArray<FComputeKernelDefinition> Defines;
-};
-
-class UComputeKernelFromText : public UComputeKernelSource {
-    FFilePath SourceFile;
 };
 
 struct FComputeKernelPermutationBool {
@@ -11859,18 +12240,22 @@ class UComputeKernelSource : public UObject {
     TArray<FShaderFunctionDefinition> ExternalOutputs;
 };
 
+class UComputeKernelSourceWithText : public UComputeKernelSource {
+    FString SourceText;
+};
+
 class UComputeSource : public UObject {
     TArray<UComputeSource*> AdditionalSources;
 };
 
-class UComputeSourceFromText : public UComputeSource {
-    FFilePath SourceFile;
+class UDispatchDataProvider : public UComputeDataProvider {
 };
 
 enum class EComputeKernelFlags {
     IsDefaultKernel = 1,
     IsolatedMemoryWrites = 2,
-    EComputeKernelFlags_MAX = 3,
+    TriggerRenderCapture = 4,
+    EComputeKernelFlags_MAX = 5,
 };
 
 enum class EShaderFundamentalDimensionType {
@@ -11983,6 +12368,7 @@ class UConstraintSubsystem : public UEngineSubsystem {
     FMulticastSparseDelegate OnConstraintAddedToSystem_BP;
     FMulticastSparseDelegate OnConstraintRemovedFromSystem_BP;
     TArray<FConstraintsInWorld> ConstraintsInWorld;
+    TMap<UClass*, UTickableConstraint*> ConstraintsConfig;
 
     void OnConstraintAddedToSystem__DelegateSignature(UConstraintSubsystem* Mananger, UTickableConstraint* Constraint);
     void OnConstraintRemovedFromSystem__DelegateSignature(UConstraintSubsystem* Mananger, UTickableConstraint* Constraint, bool bDoNotCompensate);
@@ -12063,6 +12449,7 @@ class UTickableTransformConstraint : public UTickableConstraint {
     float Weight;
     bool bDynamicOffset;
     ETransformConstraintType Type;
+    bool bUseCurrentOffset;
 };
 
 class UTickableTranslationConstraint : public UTickableTransformConstraint {
@@ -12442,6 +12829,16 @@ struct FControlRigAnimNodeEventName {
 };
 
 class UControlRigBlueprintGeneratedClass : public URigVMBlueprintGeneratedClass {
+    FSoftObjectPath PreviewSkeletalMesh;
+    bool bExposesAnimatableControls;
+    bool bAllowMultipleInstances;
+    EControlRigType ControlRigType;
+    FName ItemTypeDisplayName;
+    FRigModuleSettings RigModuleSettings;
+    TArray<FModuleReferenceData> ModuleReferenceData;
+    FString CustomThumbnail;
+    bool bSupportsInversion;
+    bool bSupportsControls;
 };
 
 class UControlRigComponent : public UPrimitiveComponent {
@@ -12615,13 +13012,14 @@ struct FControlRigOverrideValue {
 class UControlRigPoseAsset : public UObject {
     FControlRigControlPose Pose;
 
-    bool DoesMirrorMatch(UControlRig* ControlRig, const FName& ControlName) const;
+    bool DoesMirrorMatch(UControlRig* ControlRig, const FName& ControlName);
     TArray<FName> GetControlNames() const;
     void GetCurrentPose(UControlRig* InControlRig, FControlRigControlPose& OutPose);
     void PastePose(UControlRig* InControlRig, bool bDoKey, bool bDoMirror, bool bDoAdditive);
     void ReplaceControlName(const FName& CurrentName, const FName& NewName);
     void SavePose(UControlRig* InControlRig, bool bUseAll);
     void SelectControls(UControlRig* InControlRig, bool bDoMirror, bool bClearSelection);
+    void SetUpMirrorMatchTable(UControlRig* InControlRig);
 };
 
 class UControlRigPoseMirrorSettings : public UObject {
@@ -12629,6 +13027,7 @@ class UControlRigPoseMirrorSettings : public UObject {
     FString LeftSide;
     uint8_t MirrorAxis;
     uint8_t AxisToFlip;
+    double MirrorMatchTolerance;
 };
 
 class UControlRigPoseProjectSettings : public UObject {
@@ -12902,6 +13301,13 @@ enum class EControlRigSetKey {
     EControlRigSetKey_MAX = 3,
 };
 
+enum class EControlRigType {
+    IndependentRig = 0,
+    RigModule = 1,
+    ModularRig = 2,
+    MAX = 3,
+};
+
 enum class EControlRigVectorKind {
     Direction = 0,
     Location = 1,
@@ -12921,16 +13327,17 @@ enum class EModularRigNotification {
     ModuleRenamed = 1,
     ModuleRemoved = 2,
     ModuleReparented = 3,
-    ConnectionChanged = 4,
-    ModuleConfigValueChanged = 5,
-    ModuleShortNameChanged = 6,
-    InteractionBracketOpened = 7,
-    InteractionBracketClosed = 8,
-    InteractionBracketCanceled = 9,
-    ModuleClassChanged = 10,
-    ModuleSelected = 11,
-    ModuleDeselected = 12,
-    Max = 13,
+    ModuleReordered = 4,
+    ConnectionChanged = 5,
+    ModuleConfigValueChanged = 6,
+    ModuleShortNameChanged = 7,
+    InteractionBracketOpened = 8,
+    InteractionBracketClosed = 9,
+    InteractionBracketCanceled = 10,
+    ModuleClassChanged = 11,
+    ModuleSelected = 12,
+    ModuleDeselected = 13,
+    Max = 14,
 };
 
 enum class EModularRigResolveState {
@@ -12944,6 +13351,13 @@ enum class EMovieSceneControlRigSpaceType {
     World = 1,
     ControlRig = 2,
     EMovieSceneControlRigSpaceType_MAX = 3,
+};
+
+enum class EMultiRigTreeDisplayMode {
+    All = 0,
+    SelectedRigs = 1,
+    SelectedModules = 2,
+    EMultiRigTreeDisplayMode_MAX = 3,
 };
 
 enum class ERigBoneType {
@@ -13028,10 +13442,11 @@ enum class ERigElementType {
     Reference = 32,
     Connector = 64,
     Socket = 128,
+    All = 239,
     First = 1,
     Last = 128,
-    All = 239,
     ToResetAfterConstructionEvent = 141,
+    TransformTypes = 167,
     ERigElementType_MAX = 240,
 };
 
@@ -13229,6 +13644,7 @@ class UModularRigController : public UObject {
     bool ImportModuleSettingsFromString(FString InContent, TArray<FName> InOptionalModuleNames, bool bSetupUndo);
     FName MirrorModule(const FName& InModuleName, const FRigVMMirrorSettings& InSettings, bool bSetupUndo);
     FName RenameModule(const FName& InModuleName, const FName& InNewName, bool bSetupUndo);
+    bool ReorderModule(const FName& InModuleName, int32_t InModuleIndex, bool bSetupUndo);
     bool ReparentModule(const FName& InModuleName, const FName& InNewParentModuleName, bool bSetupUndo);
     bool ResetConfigValueInModule(const FName& InModuleName, FString InPath, bool bClearOverride, bool bSetupUndo);
     bool SelectModule(const FName& InModuleName, const bool InSelected);
@@ -13276,6 +13692,11 @@ struct FModularRigSingleConnection {
     FRigElementKey Connector;
     FRigElementKey Target;
     TArray<FRigElementKey> Targets;
+};
+
+struct FModuleReferenceData {
+    FString ModulePath;
+    FSoftClassPath ReferencedModule;
 };
 
 struct FMovieSceneControlRigInstanceData : public FMovieSceneSequenceInstanceData {
@@ -13332,6 +13753,8 @@ struct FMovieSceneControlRigSpaceChannel : public FMovieSceneChannel {
     TArray<FFrameNumber> KeyTimes;
     TArray<FMovieSceneControlRigSpaceBaseKey> KeyValues;
     FMovieSceneKeyHandleMap KeyHandles;
+    FMovieSceneControlRigSpaceBaseKey DefaultValue;
+    bool bHasDefaultValue;
 };
 
 struct FRegionScaleFactors {
@@ -13353,6 +13776,7 @@ struct FRigBaseElement {
     int32_t Index;
     int32_t SubIndex;
     int32_t CreatedAtInstructionIndex;
+    int32_t SpawnIndex;
     bool bSelected;
 };
 
@@ -13415,6 +13839,7 @@ struct FRigConnectorSettings {
     EConnectorType Type;
     bool bOptional;
     bool bIsArray;
+    bool bPostConstruction;
     TArray<FRigConnectionRuleStash> Rules;
 };
 
@@ -13594,9 +14019,6 @@ struct FRigDispatch_GetMetadata : public FRigDispatch_MetadataBase {
 struct FRigDispatch_GetModuleMetadata : public FRigDispatch_GetMetadata {
 };
 
-struct FRigDispatch_GetTopLevelComponentContent : public FRigDispatch_ComponentBase {
-};
-
 struct FRigDispatch_GetUserData : public FRigDispatchFactory {
 };
 
@@ -13615,13 +14037,7 @@ struct FRigDispatch_SetMetadata : public FRigDispatch_MetadataBase {
 struct FRigDispatch_SetModuleMetadata : public FRigDispatch_SetMetadata {
 };
 
-struct FRigDispatch_SetTopLevelComponentContent : public FRigDispatch_ComponentBase {
-};
-
 struct FRigDispatch_SpawnComponent : public FRigDispatch_ComponentBase {
-};
-
-struct FRigDispatch_SpawnTopLevelComponent : public FRigDispatch_ComponentBase {
 };
 
 struct FRigElement {
@@ -13680,6 +14096,7 @@ struct FRigFloatMetadata : public FRigBaseMetadata {
 class URigHierarchy : public UObject {
     FMulticastInlineDelegate ModifiedEventDynamic;
     uint32_t TopologyVersion;
+    uint32_t ParentWeightVersion;
     uint32_t MetadataVersion;
     uint16_t MetadataTagVersion;
     bool bEnableDirtyPropagation;
@@ -13783,11 +14200,6 @@ class URigHierarchy : public UObject {
     TArray<FRigElementKey> GetSocketKeys(bool bTraverse) const;
     TArray<FRigSocketState> GetSocketStates() const;
     TArray<FName> GetTags(FRigElementKey InItem) const;
-    FString GetTopLevelComponentContent(int32_t InTopLevelComponentIndex) const;
-    FRigComponentKey GetTopLevelComponentKey(int32_t InTopLevelComponentIndex) const;
-    TArray<FRigComponentKey> GetTopLevelComponentKeys() const;
-    FName GetTopLevelComponentName(int32_t InTopLevelComponentIndex) const;
-    UScriptStruct* GetTopLevelComponentType(int32_t InTopLevelComponentIndex) const;
     TArray<FTransform> GetTransformArrayMetadata(FRigElementKey InItem, FName InMetadataName) const;
     static FTransform GetTransformFromControlValue(FRigControlValue InValue);
     FTransform GetTransformMetadata(FRigElementKey InItem, FName InMetadataName, FTransform DefaultValue) const;
@@ -13817,7 +14229,6 @@ class URigHierarchy : public UObject {
     static FRigControlValue MakeControlValueFromVector2D(FVector2D InValue);
     int32_t Num() const;
     int32_t NumComponents(FRigElementKey InElement) const;
-    int32_t NumTopLevelComponents() const;
     bool RemoveAllMetadata(FRigElementKey InItem);
     bool RemoveMetadata(FRigElementKey InItem, FName InMetadataName);
     void Reset();
@@ -13904,7 +14315,6 @@ class URigHierarchyController : public UObject {
     FRigElementKey AddNull(FName InName, FRigElementKey InParent, FTransform InTransform, bool bTransformInGlobal, bool bSetupUndo, bool bPrintPythonCommand);
     bool AddParent(FRigElementKey InChild, FRigElementKey InParent, float InWeight, bool bMaintainGlobalTransform, FName InDisplayLabel, bool bSetupUndo);
     FRigElementKey AddSocket(FName InName, FRigElementKey InParent, FTransform InTransform, bool bTransformInGlobal, const FLinearColor& InColor, FString InDescription, bool bSetupUndo, bool bPrintPythonCommand);
-    FRigComponentKey AddTopLevelComponent(UScriptStruct* InComponentStruct, FName InName, FString InContent, bool bSetupUndo, bool bPrintPythonCommand);
     bool ClearSelection(bool bSetupUndo);
     bool DeselectComponent(FRigComponentKey InKey);
     bool DeselectElement(FRigElementKey InKey);
@@ -14042,6 +14452,11 @@ struct FRigModuleExecutionElement {
     FName ModuleName;
     FName EventName;
     bool bExecuted;
+    double DurationInMicroSeconds;
+};
+
+struct FRigModuleExecutionQueue {
+    TArray<FRigModuleExecutionElement> Elements;
 };
 
 struct FRigModuleIdentifier {
@@ -14051,6 +14466,7 @@ struct FRigModuleIdentifier {
 
 struct FRigModuleInstance {
     FName Name;
+    UClass* RigClass;
     UControlRig* RigPtr;
     FString ParentPath;
     FName ParentModuleName;
@@ -14584,8 +15000,8 @@ struct FRigUnit_ChainInfo_SegmentInfo {
 
 struct FRigUnit_Clamp_Float : public FRigUnit {
     float Value;
-    float min;
-    float max;
+    float Min;
+    float Max;
     float Result;
 };
 
@@ -15808,6 +16224,7 @@ struct FRigUnit_HierarchyAddControl_ProxySettings {
 
 struct FRigUnit_HierarchyAddControl_Settings {
     FName DisplayName;
+    bool bSelectable;
 };
 
 struct FRigUnit_HierarchyAddControl_ShapeSettings {
@@ -16106,6 +16523,28 @@ struct FRigUnit_ItemTypeNotEquals : public FRigUnit_ItemBase {
     FRigElementKey A;
     FRigElementKey B;
     bool Result;
+};
+
+struct FRigUnit_LineTraceByObjectTypes : public FRigUnit {
+    FVector Start;
+    FVector End;
+    TArray<uint8_t> ObjectTypes;
+    bool bIgnoreSelf;
+    bool bHit;
+    FVector HitLocation;
+    FVector HitNormal;
+    FRigUnit_SphereTrace_WorkData WorkData;
+};
+
+struct FRigUnit_LineTraceByTraceChannel : public FRigUnit {
+    FVector Start;
+    FVector End;
+    uint8_t TraceChannel;
+    bool bIgnoreSelf;
+    bool bHit;
+    FVector HitLocation;
+    FVector HitNormal;
+    FRigUnit_SphereTrace_WorkData WorkData;
 };
 
 struct FRigUnit_MapRange_Float : public FRigUnit {
@@ -16993,6 +17432,7 @@ struct FRigUnit_SphereTraceByObjectTypes : public FRigUnit {
     FVector End;
     TArray<uint8_t> ObjectTypes;
     float Radius;
+    bool bIgnoreSelf;
     bool bHit;
     FVector HitLocation;
     FVector HitNormal;
@@ -17004,6 +17444,7 @@ struct FRigUnit_SphereTraceByTraceChannel : public FRigUnit {
     FVector End;
     uint8_t TraceChannel;
     float Radius;
+    bool bIgnoreSelf;
     bool bHit;
     FVector HitLocation;
     FVector HitNormal;
@@ -17468,442 +17909,6 @@ class UTransformableControlHandle : public UTransformableHandle {
     FName ControlName;
 };
 
-enum class ERigPhysicsCombineMode {
-    Avg = 0,
-    Min = 1,
-    Multiply = 2,
-    Max = 3,
-};
-
-enum class ERigPhysicsKinematicTargetSpace {
-    World = 0,
-    Component = 1,
-    OffsetInBoneSpace = 2,
-    OffsetInWorldSpace = 3,
-    OffsetInComponentSpace = 4,
-    IgnoreTarget = 5,
-    ERigPhysicsKinematicTargetSpace_MAX = 6,
-};
-
-enum class ERigPhysicsSimulationSpace {
-    World = 0,
-    Component = 1,
-    SpaceBone = 2,
-    ERigPhysicsSimulationSpace_MAX = 3,
-};
-
-struct FRigBodyRecord {
-};
-
-struct FRigControlRecord {
-};
-
-struct FRigJointRecord {
-};
-
-struct FRigPhysicsBodyComponent : public FRigBaseComponent {
-    FRigPhysicsBodySolverSettings BodySolverSettings;
-    FRigPhysicsDynamics Dynamics;
-    FRigPhysicsCollision Collision;
-    FPhysicsControlModifierData BodyData;
-    FTransform KinematicTarget;
-    ERigPhysicsKinematicTargetSpace KinematicTargetSpace;
-    TArray<FRigComponentKey> NoCollisionBodies;
-};
-
-struct FRigPhysicsBodySolverSettings {
-    FRigComponentKey PhysicsSolverComponentKey;
-    bool bUseAutomaticSolver;
-    FRigElementKey SourceBone;
-    FRigElementKey TargetBone;
-};
-
-struct FRigPhysicsCollision {
-    TArray<FRigPhysicsCollisionBox> Boxes;
-    TArray<FRigPhysicsCollisionSphere> Spheres;
-    TArray<FRigPhysicsCollisionCapsule> Capsules;
-    FRigPhysicsMaterial Material;
-};
-
-struct FRigPhysicsCollisionBox : public FRigPhysicsCollisionShape {
-    FTransform TM;
-    FVector Extents;
-};
-
-struct FRigPhysicsCollisionCapsule : public FRigPhysicsCollisionShape {
-    FTransform TM;
-    float Radius;
-    float Length;
-};
-
-struct FRigPhysicsCollisionShape {
-    float RestOffset;
-    FName Name;
-    bool bContributeToMass;
-};
-
-struct FRigPhysicsCollisionSphere : public FRigPhysicsCollisionShape {
-    FTransform TM;
-    float Radius;
-};
-
-struct FRigPhysicsControlComponent : public FRigBaseComponent {
-    FRigComponentKey ParentBodyComponentKey;
-    bool bUseParentBodyAsDefault;
-    FRigComponentKey ChildBodyComponentKey;
-    FPhysicsControlData ControlData;
-    FPhysicsControlMultiplier ControlMultiplier;
-    FPhysicsControlTarget ControlTarget;
-};
-
-struct FRigPhysicsDriveData {
-    FLinearDriveConstraint LinearDriveConstraint;
-    FAngularDriveConstraint AngularDriveConstraint;
-    float SkeletalAnimationVelocityMultiplier;
-};
-
-struct FRigPhysicsDynamics {
-    float Density;
-    float MassOverride;
-    bool bOverrideCentreOfMass;
-    FVector CentreOfMassOverride;
-    bool bOverrideMomentsOfInertia;
-    FVector MomentsOfInertiaOverride;
-    float LinearDamping;
-    float AngularDamping;
-};
-
-struct FRigPhysicsJointComponent : public FRigBaseComponent {
-    FRigComponentKey ParentBodyComponentKey;
-    FRigComponentKey ChildBodyComponentKey;
-    FRigPhysicsJointData JointData;
-    FRigPhysicsDriveData DriveData;
-};
-
-struct FRigPhysicsJointData {
-    bool bAutoCalculateParentOffset;
-    FTransform ExtraParentOffset;
-    bool bAutoCalculateChildOffset;
-    FTransform ExtraChildOffset;
-    FLinearConstraint LinearConstraint;
-    FConeConstraint ConeConstraint;
-    FTwistConstraint TwistConstraint;
-    bool bDisableCollision;
-    float LinearProjectionAmount;
-    float AngularProjectionAmount;
-    float ParentInverseMassScale;
-};
-
-struct FRigPhysicsMaterial {
-    float Friction;
-    float Restitution;
-    ERigPhysicsCombineMode FrictionCombineMode;
-    ERigPhysicsCombineMode RestitutionCombineMode;
-};
-
-struct FRigPhysicsSimulation : public FRigPhysicsSimulationBase {
-};
-
-struct FRigPhysicsSimulationSpaceSettings {
-    float SpaceMovementAmount;
-    float VelocityScaleZ;
-    bool bClampLinearVelocity;
-    float MaxLinearVelocity;
-    bool bClampAngularVelocity;
-    float MaxAngularVelocity;
-    bool bClampLinearAcceleration;
-    float MaxLinearAcceleration;
-    bool bClampAngularAcceleration;
-    float MaxAngularAcceleration;
-    float LinearAccelerationThresholdForTeleport;
-    float AngularAccelerationThresholdForTeleport;
-    float PositionChangeThresholdForTeleport;
-    float OrientationChangeThresholdForTeleport;
-    float LinearDragMultiplier;
-    float AngularDragMultiplier;
-    FVector ExternalLinearDrag;
-    FVector ExternalLinearVelocity;
-    FVector ExternalAngularVelocity;
-};
-
-struct FRigPhysicsSolverComponent : public FRigBaseComponent {
-    FRigPhysicsSolverSettings SolverSettings;
-    FRigPhysicsSimulationSpaceSettings SimulationSpaceSettings;
-};
-
-struct FRigPhysicsSolverSettings {
-    bool bAutomaticallyAddPhysicsComponents;
-    ERigPhysicsSimulationSpace SimulationSpace;
-    ERigPhysicsSimulationSpace CollisionSpace;
-    FRigElementKey SpaceBone;
-    FRigPhysicsCollision Collision;
-    FVector Gravity;
-    int32_t PositionIterations;
-    int32_t VelocityIterations;
-    int32_t ProjectionIterations;
-    int32_t MaxNumRollingAverageStepTimes;
-    float CollisionBoundsExpansion;
-    float BoundsVelocityMultiplier;
-    float MaxVelocityBoundsExpansion;
-    float MaxDepenetrationVelocity;
-    float FixedTimeStep;
-    int32_t MaxTimeSteps;
-    float MaxDeltaTime;
-    bool bUseLinearJointSolver;
-    bool bSolveJointPositionsLast;
-    bool bUseManifolds;
-    float PositionThresholdForReset;
-    float KinematicSpeedThresholdForReset;
-    float KinematicAccelerationThresholdForReset;
-};
-
-struct FRigPhysicsVisualizationSettings {
-    bool bEnableVisualization;
-    float LineThickness;
-    int32_t ShapeSize;
-    int32_t ShapeDetail;
-    bool bShowActiveContacts;
-    bool bShowInactiveContacts;
-};
-
-struct FRigUnit_AddPhysicsBody : public FRigUnit_PhysicsBaseMutable {
-    FRigElementKey Owner;
-    FRigComponentKey PhysicsBodyComponentKey;
-    FRigPhysicsBodySolverSettings Solver;
-    FRigPhysicsDynamics Dynamics;
-    FRigPhysicsCollision Collision;
-    FPhysicsControlModifierData BodyData;
-};
-
-struct FRigUnit_AddPhysicsComponents : public FRigUnit_PhysicsBaseMutable {
-    FRigElementKey Owner;
-    bool bAddJoint;
-    bool bAddSimSpaceControl;
-    bool bAddParentSpaceControl;
-    FRigComponentKey PhysicsBodyComponentKey;
-    FRigComponentKey PhysicsJointComponentKey;
-    FRigComponentKey SimSpaceControlComponentKey;
-    FRigComponentKey ParentSpaceControlComponentKey;
-    FRigPhysicsBodySolverSettings Solver;
-    FRigPhysicsDynamics Dynamics;
-    FRigPhysicsCollision Collision;
-    FPhysicsControlModifierData BodyData;
-    FRigPhysicsJointData JointData;
-    FRigPhysicsDriveData DriveData;
-    FPhysicsControlData SimSpaceControlData;
-    FPhysicsControlData ParentSpaceControlData;
-};
-
-struct FRigUnit_AddPhysicsControl : public FRigUnit_PhysicsBaseMutable {
-    FRigElementKey Owner;
-    FRigComponentKey ControlComponentKey;
-    FRigComponentKey ParentBodyComponentKey;
-    FRigComponentKey ChildBodyComponentKey;
-    FPhysicsControlData ControlData;
-    FPhysicsControlMultiplier ControlMultiplier;
-    FPhysicsControlTarget ControlTarget;
-};
-
-struct FRigUnit_AddPhysicsJoint : public FRigUnit_PhysicsBaseMutable {
-    FRigElementKey Owner;
-    FRigComponentKey PhysicsJointComponentKey;
-    FRigComponentKey ParentBodyComponentKey;
-    FRigComponentKey ChildBodyComponentKey;
-    FRigPhysicsJointData JointData;
-    FRigPhysicsDriveData DriveData;
-};
-
-struct FRigUnit_AddPhysicsSolver : public FRigUnit_PhysicsBaseMutable {
-    FRigElementKey Owner;
-    FRigComponentKey PhysicsSolverComponentKey;
-    FRigPhysicsSolverSettings SolverSettings;
-    FRigPhysicsSimulationSpaceSettings SimulationSpaceSettings;
-};
-
-struct FRigUnit_GetPhysicsSolverSpaceData : public FRigUnit_PhysicsBase {
-    FRigComponentKey PhysicsSolverComponentKey;
-    FVector LinearVelocity;
-    FVector AngularVelocity;
-    FVector LinearAcceleration;
-    FVector AngularAcceleration;
-    FVector Gravity;
-};
-
-struct FRigUnit_HierarchyAutoCalculateCollision : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey;
-    float MinAspectRatio;
-    float MinSize;
-};
-
-struct FRigUnit_HierarchyDisableCollisionBetween : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey1;
-    FRigComponentKey PhysicsBodyComponentKey2;
-};
-
-struct FRigUnit_HierarchyInstantiateFromPhysicsAsset : public FRigUnit_PhysicsBaseMutable {
-    FRigPhysicsBodySolverSettings Solver;
-    UPhysicsAsset* PhysicsAsset;
-    FName ConstraintProfileName;
-    TArray<FRigElementKey> BonesToUse;
-    bool bEnableJoints;
-    bool bEnableDrives;
-    bool bAddSimSpaceControl;
-    bool bAddParentSpaceControl;
-    FPhysicsControlData SimSpaceControlData;
-    FPhysicsControlData ParentSpaceControlData;
-    TArray<FRigComponentKey> PhysicsBodyComponentKeys;
-    TArray<FRigComponentKey> PhysicsJointComponentKeys;
-    TArray<FRigComponentKey> SimSpaceControlComponentKeys;
-    TArray<FRigComponentKey> ParentSpaceControlComponentKeys;
-};
-
-struct FRigUnit_HierarchySetCollision : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey;
-    FRigPhysicsCollision Collision;
-};
-
-struct FRigUnit_HierarchySetControlData : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsControlComponentKey;
-    FPhysicsControlData ControlData;
-};
-
-struct FRigUnit_HierarchySetControlMultiplier : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsControlComponentKey;
-    FPhysicsControlMultiplier ControlMultiplier;
-};
-
-struct FRigUnit_HierarchySetControlTarget : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsControlComponentKey;
-    FPhysicsControlTarget ControlTarget;
-};
-
-struct FRigUnit_HierarchySetDynamics : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey;
-    FRigPhysicsDynamics Dynamics;
-};
-
-struct FRigUnit_HierarchySetJointData : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsJointComponentKey;
-    FRigPhysicsJointData JointData;
-};
-
-struct FRigUnit_HierarchySetJointDriveData : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsJointComponentKey;
-    FRigPhysicsDriveData DriveData;
-};
-
-struct FRigUnit_HierarchySetPhysicsBodyCollisionType : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey;
-    uint8_t CollisionType;
-};
-
-struct FRigUnit_HierarchySetPhysicsBodyDamping : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey;
-    float LinearDamping;
-    float AngularDamping;
-};
-
-struct FRigUnit_HierarchySetPhysicsBodyGravityMultiplier : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey;
-    float GravityMultiplier;
-};
-
-struct FRigUnit_HierarchySetPhysicsBodyKinematicTarget : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey;
-    ERigPhysicsKinematicTargetSpace KinematicTargetSpace;
-    FTransform KinematicTarget;
-};
-
-struct FRigUnit_HierarchySetPhysicsBodyMovementType : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey;
-    EPhysicsMovementType MovementType;
-};
-
-struct FRigUnit_HierarchySetPhysicsBodyPhysicsBlendWeight : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey;
-    float PhysicsBlendWeight;
-};
-
-struct FRigUnit_HierarchySetPhysicsBodySourceBone : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey;
-    FRigElementKey SourceBone;
-};
-
-struct FRigUnit_HierarchySetPhysicsBodySparseData : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey;
-    FPhysicsControlModifierSparseData Data;
-};
-
-struct FRigUnit_HierarchySetPhysicsBodyTargetBone : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey;
-    FRigElementKey TargetBone;
-};
-
-struct FRigUnit_HierarchySetPhysicsBodyUpdateKinematicFromSimulation : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey;
-    bool bUpdateKinematicFromSimulation;
-};
-
-struct FRigUnit_HierarchySetPhysicsBodyUseSkeletalAnimation : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsBodyComponentKey;
-    bool bUseSkeletalAnimation;
-};
-
-struct FRigUnit_InstantiatePhysics : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsSolverComponentKey;
-};
-
-struct FRigUnit_MakeArticulationDriveData : public FRigUnit_PhysicsBase {
-    bool bEnableAngularDrive;
-    uint8_t AngularDriveMode;
-    float AngularStrength;
-    float AngularDampingRatio;
-    float AngularExtraDamping;
-    float SkeletalAnimationVelocityMultiplier;
-    FRigPhysicsDriveData DriveData;
-};
-
-struct FRigUnit_MakeArticulationJointData : public FRigUnit_PhysicsBase {
-    FVector AngularLimit;
-    FVector SoftStrength;
-    FVector SoftDampingRatio;
-    FRigPhysicsJointData JointData;
-};
-
-struct FRigUnit_MakeDriveData : public FRigUnit_PhysicsBase {
-    bool bEnableLinearDrive;
-    float LinearStrength;
-    float LinearDampingRatio;
-    float LinearExtraDamping;
-    bool bEnableAngularDrive;
-    uint8_t AngularDriveMode;
-    float AngularStrength;
-    float AngularDampingRatio;
-    float AngularExtraDamping;
-    float SkeletalAnimationVelocityMultiplier;
-    FRigPhysicsDriveData DriveData;
-};
-
-struct FRigUnit_PhysicsBase : public FRigUnit {
-};
-
-struct FRigUnit_PhysicsBaseMutable : public FRigUnitMutable {
-};
-
-struct FRigUnit_StepPhysicsSolver : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsSolverComponentKey;
-    float DeltaTimeOverride;
-    float SimulationSpaceDeltaTimeOverride;
-    float alpha;
-    FRigPhysicsVisualizationSettings VisualizationSettings;
-};
-
-struct FRigUnit_TrackInputPose : public FRigUnit_PhysicsBaseMutable {
-    FRigComponentKey PhysicsSolverComponentKey;
-    int32_t NumberOfFrames;
-    bool bForceNumberOfFrames;
-};
-
 struct FControlRigSpline {
 };
 
@@ -17918,7 +17923,7 @@ enum class ESplineType {
 
 struct FRigUnit_ClosestParameterFromControlRigSpline : public FRigUnit_ControlRigSplineBase {
     FControlRigSpline Spline;
-    FVector position;
+    FVector Position;
     float U;
 };
 
@@ -18018,7 +18023,7 @@ struct FRigUnit_ParameterAtPercentage : public FRigUnit_ControlRigSplineBase {
 struct FRigUnit_PositionFromControlRigSpline : public FRigUnit_ControlRigSplineBase {
     FControlRigSpline Spline;
     float U;
-    FVector position;
+    FVector Position;
 };
 
 struct FRigUnit_SetSplinePoints : public FRigUnitMutable {
@@ -18104,6 +18109,7 @@ struct FARFilter {
 };
 
 class UArrayProperty : public UProperty {
+    UProperty* Inner;
 };
 
 struct FAssetBundleData {
@@ -18141,32 +18147,32 @@ class UBoolProperty : public UProperty {
 };
 
 struct FBox {
-    FVector min;
-    FVector max;
+    FVector Min;
+    FVector Max;
     bool IsValid;
 };
 
 struct FBox2D {
-    FVector2D min;
-    FVector2D max;
+    FVector2D Min;
+    FVector2D Max;
     bool bIsValid;
 };
 
 struct FBox2f {
-    FVector2f min;
-    FVector2f max;
+    FVector2f Min;
+    FVector2f Max;
     bool bIsValid;
 };
 
 struct FBox3d {
-    FVector3d min;
-    FVector3d max;
+    FVector3d Min;
+    FVector3d Max;
     bool IsValid;
 };
 
 struct FBox3f {
-    FVector3f min;
-    FVector3f max;
+    FVector3f Min;
+    FVector3f Max;
     bool IsValid;
 };
 
@@ -18189,9 +18195,13 @@ struct FBoxSphereBounds3f {
 };
 
 class UByteProperty : public UNumericProperty {
+    UEnum* Enum;
 };
 
 class UClass : public UStruct {
+    UClass* ClassWithin;
+    TArray<UField*> NetFields;
+    UObject* ClassDefaultObject;
 };
 
 class UClassCookedMetaData : public UObject {
@@ -18200,6 +18210,7 @@ class UClassCookedMetaData : public UObject {
 };
 
 class UClassProperty : public UObjectProperty {
+    UClass* MetaClass;
 };
 
 struct FColor {
@@ -18220,6 +18231,7 @@ class UDelegateFunction : public UFunction {
 };
 
 class UDelegateProperty : public UProperty {
+    UFunction* SignatureFunction;
 };
 
 struct FDirectoryPath {
@@ -18327,7 +18339,7 @@ enum class EDataValidationUsecase {
 };
 
 enum class EFallbackEnum {
-    EFallbackEnum_MAX = 1,
+    EFallbackEnum_MAX = 0,
 };
 
 enum class EInputDeviceAnalogStickMask {
@@ -18741,7 +18753,8 @@ enum class EVerseFalse {
 enum class EVerseFunctionFlags {
     None = 0,
     UHTNative = 1,
-    EVerseFunctionFlags_MAX = 2,
+    UHTTaskUpdate = 2,
+    EVerseFunctionFlags_MAX = 4,
 };
 
 enum class EVersePackageScope {
@@ -18776,12 +18789,15 @@ class UEnumCookedMetaData : public UObject {
 };
 
 class UEnumProperty : public UProperty {
+    UNumericProperty* UnderlyingProp;
+    UEnum* Enum;
 };
 
 struct FFallbackStruct {
 };
 
 class UField : public UObject {
+    UField* Next;
 };
 
 struct FFieldCookedMetaDataKey {
@@ -18802,8 +18818,8 @@ struct FFilePath {
 };
 
 struct FFloatInterval {
-    float min;
-    float max;
+    float Min;
+    float Max;
 };
 
 class UFloatProperty : public UNumericProperty {
@@ -18849,6 +18865,9 @@ struct FFreezablePerPlatformInt {
 class UFunction : public UStruct {
 };
 
+class UGCBarrier : public UObject {
+};
+
 class UGCObjectReferencer : public UObject {
 };
 
@@ -18870,6 +18889,9 @@ struct FInstancedPropertyBag {
 struct FInstancedStruct {
 };
 
+struct FInstancedStructBaseStructQueryParams {
+};
+
 struct FInstancedStructContainer {
 };
 
@@ -18877,8 +18899,8 @@ class UInt16Property : public UNumericProperty {
 };
 
 struct FInt32Interval {
-    int32_t min;
-    int32_t max;
+    int32_t Min;
+    int32_t Max;
 };
 
 struct FInt32Point {
@@ -18897,8 +18919,8 @@ struct FInt32RangeBound {
 };
 
 struct FInt32Rect {
-    FInt32Point min;
-    FInt32Point max;
+    FInt32Point Min;
+    FInt32Point Max;
 };
 
 struct FInt32Vector {
@@ -18928,8 +18950,8 @@ class UInt64Property : public UNumericProperty {
 };
 
 struct FInt64Rect {
-    FInt64Point min;
-    FInt64Point max;
+    FInt64Point Min;
+    FInt64Point Max;
 };
 
 struct FInt64Vector {
@@ -18962,8 +18984,8 @@ class UIntProperty : public UNumericProperty {
 };
 
 struct FIntRect {
-    FIntPoint min;
-    FIntPoint max;
+    FIntPoint Min;
+    FIntPoint Max;
 };
 
 struct FIntVector {
@@ -18988,6 +19010,7 @@ class UInterface : public UObject {
 };
 
 class UInterfaceProperty : public UProperty {
+    UClass* InterfaceClass;
 };
 
 struct FInterpCurveFloat {
@@ -19094,6 +19117,8 @@ class ULinkerPlaceholderFunction : public UFunction {
 };
 
 class UMapProperty : public UProperty {
+    UProperty* KeyProp;
+    UProperty* ValueProp;
 };
 
 struct FMatrix {
@@ -19121,6 +19146,7 @@ class UMetaData : public UObject {
 };
 
 class UMulticastDelegateProperty : public UProperty {
+    UFunction* SignatureFunction;
 };
 
 class UMulticastDelegatePropertyWrapper : public UPropertyWrapper {
@@ -19161,9 +19187,11 @@ class UObjectProperty : public UObjectPropertyBase {
 };
 
 class UObjectPropertyBase : public UProperty {
+    UClass* PropertyClass;
 };
 
 class UObjectReachabilityStressData : public UObject {
+    TArray<UObjectReachabilityStressData*> Children;
 };
 
 class UObjectRedirector : public UObject {
@@ -19182,18 +19210,22 @@ struct FOrientedBox {
 struct FOverriddenPropertyNode {
     FOverriddenPropertyNodeID NodeID;
     EOverriddenPropertyOperation Operation;
-    TMap<FOverriddenPropertyNodeID, FOverriddenPropertyNodeID> SubPropertyNodeKeys;
 };
 
 struct FOverriddenPropertyNodeID {
-    FName Path;
-    UObject* Object;
+    FOverriddenPropertyPath Path;
+    TWeakObjectPtr<UObject> Object;
+};
+
+struct FOverriddenPropertyPath {
+    TArray<FName> Path;
+    uint32_t CachedHash;
 };
 
 struct FOverriddenPropertySet {
     UObject* Owner;
     bool bWasAdded;
-    TSet<FOverriddenPropertyNode> OverriddenPropertyNodes;
+    FOverriddenPropertyNode RootNode;
 };
 
 class UPackage : public UObject {
@@ -19429,6 +19461,7 @@ class UScriptStruct : public UStruct {
 };
 
 class USetProperty : public UProperty {
+    UProperty* ElementProp;
 };
 
 struct FSharedStruct {
@@ -19438,6 +19471,7 @@ struct FSoftClassPath : public FSoftObjectPath {
 };
 
 class USoftClassProperty : public USoftObjectProperty {
+    UClass* MetaClass;
 };
 
 struct FSoftObjectPath {
@@ -19473,6 +19507,9 @@ class UStrProperty : public UProperty {
 };
 
 class UStruct : public UField {
+    UStruct* SuperStruct;
+    UField* Children;
+    TArray<UObject*> ScriptAndPropertyObjectReferences;
 };
 
 class UStructCookedMetaData : public UObject {
@@ -19485,6 +19522,7 @@ struct FStructCookedMetaDataStore {
 };
 
 class UStructProperty : public UProperty {
+    UScriptStruct* Struct;
 };
 
 struct FTemplateString {
@@ -19567,8 +19605,8 @@ struct FUint32Point {
 };
 
 struct FUint32Rect {
-    FUint32Point min;
-    FUint32Point max;
+    FUint32Point Min;
+    FUint32Point Max;
 };
 
 struct FUint32Vector {
@@ -19595,8 +19633,8 @@ struct FUint64Point {
 };
 
 struct FUint64Rect {
-    FUint64Point min;
-    FUint64Point max;
+    FUint64Point Min;
+    FUint64Point Max;
 };
 
 struct FUint64Vector {
@@ -19623,8 +19661,8 @@ struct FUintPoint {
 };
 
 struct FUintRect {
-    FUintPoint min;
-    FUintPoint max;
+    FUintPoint Min;
+    FUintPoint Max;
 };
 
 struct FUintVector {
@@ -19717,6 +19755,10 @@ class UVerseClass : public UClass {
     TArray<FFieldPath> PropertiesWrittenByInitCDO;
     TMap<FName, FName> FunctionMangledNames;
     TArray<FName> PredictsFunctionNames;
+    TMap<char*, FName> PredictsVarNames;
+    TMap<FName, FName> PredictsCoercedFunctions;
+    TMap<FFieldPath, FVerseIntConstraints> IntPropertyConstraints;
+    TMap<FFieldPath, FVerseDoubleConstraints> DoublePropertyConstraints;
 };
 
 struct FVerseClassVarAccessor {
@@ -19730,6 +19772,11 @@ struct FVerseClassVarAccessors {
     TMap<int32_t, FVerseClassVarAccessor> Setters;
 };
 
+struct FVerseDoubleConstraints {
+    double ClampMin;
+    double ClampMax;
+};
+
 class UVerseEnum : public UEnum {
     EVerseEnumFlags VerseEnumFlags;
     char* QualifiedName;
@@ -19738,9 +19785,19 @@ class UVerseEnum : public UEnum {
 class UVerseFunction : public UFunction {
 };
 
+struct FVerseIntConstraints {
+    TOptional<int64_t> ClampMin;
+    TOptional<int64_t> ClampMax;
+};
+
 struct FVersePersistentVar {
     FString Path;
     FFieldPath Property;
+};
+
+struct FVerseRational {
+    int64_t Numerator;
+    int64_t Denominator;
 };
 
 struct FVerseSessionVar {
@@ -19756,6 +19813,8 @@ class UVerseStruct : public UScriptStruct {
     UFunction* FactoryFunction;
     UFunction* OverrideFactoryFunction;
     EVerseEffectSet ConstructorEffects;
+    TMap<FFieldPath, FVerseIntConstraints> IntPropertyConstraints;
+    TMap<FFieldPath, FVerseDoubleConstraints> DoublePropertyConstraints;
 };
 
 class UWeakObjectProperty : public UObjectPropertyBase {
@@ -20089,6 +20148,18 @@ struct FConvertBoolTypesDataflowNode : public FDataflowNode {
     FDataflowBoolTypes Out;
 };
 
+struct FConvertIndexArrayToSelectionTypesDataflowNode : public FDataflowNode {
+    FManagedArrayCollection Collection;
+    TArray<int32_t> In;
+    FDataflowSelectionTypes Out;
+};
+
+struct FConvertIndexToSelectionTypesDataflowNode : public FDataflowNode {
+    FManagedArrayCollection Collection;
+    int32_t In;
+    FDataflowSelectionTypes Out;
+};
+
 struct FConvertNumericArrayTypesDataflowNode : public FDataflowNode {
     FDataflowNumericArrayTypes In;
     FDataflowNumericArrayTypes Out;
@@ -20109,6 +20180,11 @@ struct FConvertSelectionTypesDataflowNode : public FDataflowNode {
     FDataflowSelectionTypes In;
     bool bAllElementsMustBeSelected;
     FDataflowSelectionTypes Out;
+};
+
+struct FConvertSelectionTypesToIndexArrayDataflowNode : public FDataflowNode {
+    FDataflowSelectionTypes In;
+    TArray<int32_t> Out;
 };
 
 struct FConvertStringArrayTypesDataflowNode : public FDataflowNode {
@@ -20187,6 +20263,9 @@ struct FDataflowBranchNode : public FDataflowNode {
 struct FDataflowConnection {
 };
 
+struct FDataflowCurveSelection : public FDataflowSelection {
+};
+
 struct FDataflowFaceSelection : public FDataflowSelection {
 };
 
@@ -20259,8 +20338,8 @@ struct FDataflowMathCeilNode : public FDataflowMathOneInputOperatorNode {
 };
 
 struct FDataflowMathClampNode : public FDataflowMathOneInputOperatorNode {
-    FDataflowNumericTypes min;
-    FDataflowNumericTypes max;
+    FDataflowNumericTypes Min;
+    FDataflowNumericTypes Max;
 };
 
 struct FDataflowMathConstantNode : public FDataflowNode {
@@ -20372,9 +20451,9 @@ struct FDataflowMathTwoInputsOperatorNode : public FDataflowNode {
 };
 
 struct FDataflowNode {
-    bool bActive;
     bool bOverrideColor;
     FLinearColor OverrideColor;
+    bool bActive;
     FInstancedPropertyBag FrozenProperties;
     bool bIsFrozen;
 };
@@ -20490,6 +20569,13 @@ struct FDataflowVectorDistanceNode : public FDataflowNode {
     FDataflowNumericTypes Distance;
 };
 
+struct FDataflowVectorDivideNode : public FDataflowNode {
+    FDataflowVectorTypes A;
+    FDataflowVectorTypes B;
+    FDataflowVectorTypes Fallback;
+    FDataflowVectorTypes V;
+};
+
 struct FDataflowVectorDotProductNode : public FDataflowNode {
     FDataflowVectorTypes A;
     FDataflowVectorTypes B;
@@ -20520,6 +20606,12 @@ struct FDataflowVectorMakeVec4Node : public FDataflowNode {
     FDataflowNumericTypes Z;
     FDataflowNumericTypes W;
     FDataflowVectorTypes Vector4d;
+};
+
+struct FDataflowVectorMultiplyNode : public FDataflowNode {
+    FDataflowVectorTypes A;
+    FDataflowVectorTypes B;
+    FDataflowVectorTypes V;
 };
 
 struct FDataflowVectorNormalize : public FDataflowNode {
@@ -20602,7 +20694,8 @@ enum class EDataflowSelectionType {
     Vertices = 1,
     Faces = 2,
     Geometry = 3,
-    EDataflowSelectionType_MAX = 4,
+    Curves = 4,
+    EDataflowSelectionType_MAX = 5,
 };
 
 struct FNodeColors {
@@ -20652,10 +20745,14 @@ class UDataflowBlueprintLibrary : public UBlueprintFunctionLibrary {
 
 struct FDataflowCallSubGraphNode : public FDataflowNode {
     FGuid SubGraphGuid;
+    FName SubGraphName;
     FDataflowDynamicConnections DynamicInputs;
     FInstancedPropertyBag InputsPropertyBag;
     FDataflowDynamicConnections DynamicOutputs;
     FInstancedPropertyBag OutputsPropertyBag;
+};
+
+struct FDataflowColorRamp {
 };
 
 class IDataflowContentOwner : public UInterface {
@@ -20725,6 +20822,7 @@ struct FDataflowPreviewCacheParams {
     FVector2f TimeRange;
     bool bRestartSimulation;
     FVector2f RestartTimeRange;
+    bool bEnableAsyncCaching;
     bool bAsyncCaching;
 };
 
@@ -20822,13 +20920,21 @@ struct FBreakAttributeKeyDataflowNode : public FDataflowNode {
     FString GroupOut;
 };
 
-struct FDataflowCollectionAddScalarVertexPropertyNode : public FDataflowNode {
+struct FDataflowCollectionAddScalarVertexPropertyNode : public FDataflowVertexAttributeEditableNode {
     FManagedArrayCollection Collection;
     FString Name;
     FCollectionAttributeKey AttributeKey;
     TArray<float> VertexWeights;
     FScalarVertexPropertyGroup TargetGroup;
     EDataflowWeightMapOverrideType OverrideType;
+};
+
+struct FDataflowCollectionEditSkeletonBonesNode : public FDataflowPrimitiveNode {
+    FManagedArrayCollection Collection;
+    FScalarVertexPropertyGroup VertexGroup;
+    USkeleton* Skeleton;
+    USkeleton* ToolSkeleton;
+    TArray<USkeletalMesh*> SkeletalMeshes;
 };
 
 struct FDataflowCollectionEditSkinWeightsNode : public FDataflowPrimitiveNode {
@@ -20838,10 +20944,20 @@ struct FDataflowCollectionEditSkinWeightsNode : public FDataflowPrimitiveNode {
     FScalarVertexPropertyGroup VertexGroup;
     FCollectionAttributeKey BoneIndicesKey;
     FCollectionAttributeKey BoneWeightsKey;
-    USkeleton* ObjectSkeleton;
+    USkeletalMesh* SkeletalMesh;
     bool bCompressSkinWeights;
     TArray<FDataflowSkinWeightData> SkinWeights;
+    FDataflowVertexSkinWeightData VertexSkinWeights;
+    int32_t SkinWeightsRefSkeletonHash;
     TArray<USkeletalMesh*> SkeletalMeshes;
+    TArray<UDynamicMesh*> DynamicMeshes;
+};
+
+struct FDataflowCollectionSetSkinningSkeletalMesh : public FDataflowNode {
+    FManagedArrayCollection Collection;
+    USkeletalMesh* SkeletalMesh;
+    int32_t LODIndex;
+    FDataflowGeometrySelection GeometrySelection;
 };
 
 struct FDataflowFunctionProperty {
@@ -20853,6 +20969,12 @@ struct FDataflowPrimitiveNode : public FDataflowNode {
 struct FDataflowSkinWeightData {
     TArray<float> BoneWeights;
     TArray<int32_t> BoneIndices;
+};
+
+struct FDataflowVertexAttributeEditableNode : public FDataflowNode {
+};
+
+struct FDataflowVertexSkinWeightData {
 };
 
 enum class EDataflowWeightMapOverrideType {
@@ -20881,6 +21003,13 @@ struct FGetSkeletalMeshDataflowNode : public FDataflowNode {
 struct FGetSkeletonDataflowNode : public FDataflowNode {
     USkeleton* Skeleton;
     FName PropertyName;
+};
+
+struct FGetStaticMeshBoundingBoxDataflowNode : public FDataflowNode {
+    UStaticMesh* StaticMesh;
+    FBox BoundingBox;
+    FVector Center;
+    FVector Dimensions;
 };
 
 struct FGetStaticMeshDataflowNode : public FDataflowNode {
@@ -20914,6 +21043,11 @@ struct FSkeletalMeshReferenceTransformDataflowNode : public FDataflowNode {
     USkeletalMesh* SkeletalMeshIn;
     int32_t BoneIndexIn;
     FTransform TransformOut;
+};
+
+struct FSkeletonAssetTerminalNode : public FDataflowTerminalNode {
+    USkeleton* SourceSkeleton;
+    USkeleton* SkeletonAsset;
 };
 
 struct FAdvancePhysicsSolversDataflowNode : public FDataflowSimulationNode {
@@ -21497,7 +21631,6 @@ class ADaySequenceActor : public AInfo {
     FDaySequenceTime DayLength;
     FDaySequenceTime TimePerCycle;
     FDaySequenceTime InitialTimeOfDay;
-    EDaySequenceStaticTimeMode StaticTimeMode;
     UDaySequenceCameraModifierManager* CameraModifierManager;
     TMap<UClass*, UDaySequenceConditionTag*> TrackConditionMap;
 
@@ -21737,7 +21870,8 @@ enum class EDayNightCycleMode {
     StartAtSpecifiedTime = 2,
     RandomFixedTime = 3,
     RandomStartTime = 4,
-    EDayNightCycleMode_MAX = 5,
+    LocalFixedTime = 5,
+    EDayNightCycleMode_MAX = 6,
 };
 
 enum class EDaySequenceBindingReferenceSpecialization {
@@ -21766,12 +21900,6 @@ enum class EDaySequenceModifierUserBlendPolicy {
     Maximum = 2,
     Override = 3,
     EDaySequenceModifierUserBlendPolicy_MAX = 4,
-};
-
-enum class EDaySequenceStaticTimeMode {
-    RootTimeWarp = 0,
-    LocalTimeWarp = 1,
-    EDaySequenceStaticTimeMode_MAX = 2,
 };
 
 struct FProceduralDaySequence {
@@ -21965,6 +22093,7 @@ class AActor : public UObject {
     APawn* Instigator;
     TArray<AActor*> Children;
     USceneComponent* RootComponent;
+    UHLODLayer* HLODLayer;
     TArray<FName> Layers;
     FGuid UWEActorID;
     TWeakObjectPtr<UChildActorComponent> ParentComponent;
@@ -22085,6 +22214,7 @@ class AActor : public UObject {
     bool K2_SetActorTransform(const FTransform& NewTransform, bool bSweep, FHitResult& SweepHitResult, bool bTeleport);
     bool K2_TeleportTo(FVector DestLocation, FRotator DestRotation);
     void MakeNoise(float Loudness, APawn* NoiseInstigator, FVector NoiseLocation, float MaxRange, FName Tag);
+    void OnComponentRegisteredWithWorld__DelegateSignature(AActor* Actor, UActorComponent* Component);
     void OnRep_AttachmentReplication();
     void OnRep_Instigator();
     void OnRep_Owner();
@@ -22260,6 +22390,9 @@ class UActorElementObjectInterface : public UObject {
 class UActorElementSelectionInterface : public UObject {
 };
 
+class UActorElementTedsTypedElementBridgeInterface : public UObject {
+};
+
 class UActorElementWorldInterface : public UObject {
 };
 
@@ -22279,6 +22412,11 @@ struct FActorInstanceHandle {
 };
 
 class IActorInstanceManagerInterface : public UInterface {
+};
+
+struct FActorInstanceMappingsRef {
+    uint32_t A;
+    uint32_t B;
 };
 
 struct FActorLocatorFragment {
@@ -22360,6 +22498,10 @@ struct FAngularDriveConstraint {
 class UAnimBank : public UAnimationAsset {
 };
 
+class UAnimBankData : public UTransformProviderData {
+    TArray<FAnimBankItem> AnimBankItems;
+};
+
 struct FAnimBankItem {
     UAnimBank* BankAsset;
     int32_t SequenceIndex;
@@ -22369,7 +22511,7 @@ struct FAnimBankSequence {
     UAnimSequence* sequence;
     bool bLooping;
     bool bAutoStart;
-    float position;
+    float Position;
     float PlayRate;
     float BoundsScale;
 };
@@ -22628,6 +22770,7 @@ class UAnimInstance : public UObject {
     float GetInstanceTransitionCrossfadeDuration(int32_t MachineIndex, int32_t TransitionIndex);
     float GetInstanceTransitionTimeElapsed(int32_t MachineIndex, int32_t TransitionIndex);
     float GetInstanceTransitionTimeElapsedFraction(int32_t MachineIndex, int32_t TransitionIndex);
+    int32_t GetLODLevel() const;
     UAnimInstance* GetLinkedAnimGraphInstanceByTag(FName InTag) const;
     void GetLinkedAnimGraphInstancesByTag(FName InTag, TArray<UAnimInstance*>& OutLinkedInstances) const;
     UAnimInstance* GetLinkedAnimLayerInstanceByClass(UClass* InClass, bool bCheckForChildClass) const;
@@ -22779,7 +22922,7 @@ struct FAnimMontageInstance {
     TArray<int32_t> NextSections;
     TArray<int32_t> PrevSections;
     TArray<FAnimNotifyEvent> ActiveStateBranchingPoints;
-    float position;
+    float Position;
     float PlayRate;
     FAlphaBlend Blend;
     int32_t DisableRootMotionCount;
@@ -23046,6 +23189,7 @@ class UAnimNotifyMirrorInspectionLibrary : public UBlueprintFunctionLibrary {
 struct FAnimNotifyQueue {
     TArray<FAnimNotifyEventReference> AnimNotifies;
     TMap<FName, FAnimNotifyArray> UnfilteredMontageAnimNotifies;
+    TWeakObjectPtr<UWorld> World;
 };
 
 class UAnimNotifyState : public UObject {
@@ -23369,6 +23513,10 @@ struct FAnimationAttributeIdentifier {
     FSoftObjectPath ScriptStructPath;
 };
 
+struct FAnimationAttributeIdentifierArray {
+    TArray<FAnimationAttributeIdentifier> AttributeIdentifiers;
+};
+
 class UAnimationAttributeIdentifierExtensions : public UBlueprintFunctionLibrary {
 
     static bool IsValid(FAnimationAttributeIdentifier& Identifier);
@@ -23557,16 +23705,18 @@ struct FAnimationTrackPayload : public FEmptyPayload {
 };
 
 struct FAnimationTransitionBetweenStates : public FAnimationStateBase {
+    UCurveFloat* CustomCurve;
+    UBlendProfile* BlendProfile;
     int32_t PreviousState;
     int32_t NextState;
     float CrossfadeDuration;
+    float MinTimeBeforeReentry;
     int32_t StartNotify;
     int32_t EndNotify;
     int32_t InterruptNotify;
     EAlphaBlendOption BlendMode;
-    UCurveFloat* CustomCurve;
-    UBlendProfile* BlendProfile;
     uint8_t LogicType;
+    bool bAllowInertializationForSelfTransitions;
 };
 
 struct FAnimationTransitionRule {
@@ -24172,17 +24322,17 @@ struct FBPVariableMetaDataEntry {
 };
 
 struct FBakedAnimationState {
-    FName StateName;
+    TArray<int32_t> PlayerNodeIndices;
+    TArray<int32_t> LayerNodeIndices;
     TArray<FBakedStateExitTransition> Transitions;
+    FName StateName;
     int32_t StateRootNodeIndex;
     int32_t StartNotify;
     int32_t EndNotify;
     int32_t FullyBlendedNotify;
-    bool bIsAConduit;
     int32_t EntryRuleNodeIndex;
-    TArray<int32_t> PlayerNodeIndices;
-    TArray<int32_t> LayerNodeIndices;
     bool bAlwaysResetOnEntry;
+    bool bIsAConduit;
 };
 
 struct FBakedAnimationStateMachine {
@@ -24258,7 +24408,7 @@ struct FBasedMovementInfo {
 
 struct FBasedPosition {
     AActor* base;
-    FVector position;
+    FVector Position;
     FVector CachedBaseLocation;
     FRotator CachedBaseRotation;
     FVector CachedTransPosition;
@@ -24275,7 +24425,7 @@ struct FBatchedLine {
 };
 
 struct FBatchedPoint {
-    FVector position;
+    FVector Position;
     FLinearColor Color;
     float PointSize;
     float RemainingLifeTime;
@@ -24338,8 +24488,8 @@ struct FBlendFilter {
 
 struct FBlendParameter {
     FString DisplayName;
-    float min;
-    float max;
+    float Min;
+    float Max;
     int32_t GridNum;
     bool bSnapToGrid;
     bool bWrapInput;
@@ -24369,6 +24519,8 @@ struct FBlendSample {
     UAnimSequence* Animation;
     FVector SampleValue;
     float RateScale;
+    bool bUseSingleFrameForBlending;
+    uint32_t FrameIndexToSample;
 };
 
 struct FBlendSampleData {
@@ -24704,6 +24856,31 @@ class UBlueprintSetLibrary : public UBlueprintFunctionLibrary {
     static void Set_Union(const TSet<int32_t>& A, const TSet<int32_t>& B, TSet<int32_t>& Result);
 };
 
+class UBlueprintSpringMathLibrary : public UBlueprintFunctionLibrary {
+
+    static float ConvertHalfLifeToSmoothingTime(float HalfLife);
+    static float ConvertSmoothingTimeToHalfLife(float SmoothingTime);
+    static float ConvertSmoothingTimeToStrength(float SmoothingTime);
+    static float ConvertStrengthToSmoothingTime(float Strength);
+    static void CriticalSpringDampAngle(float& InOutAngle, float& InOutAngularVelocity, const float& TargetAngle, float DeltaTime, float SmoothingTime);
+    static void CriticalSpringDampFloat(float& InOutX, float& InOutV, const float& TargetX, float DeltaTime, float SmoothingTime);
+    static void CriticalSpringDampQuat(FQuat& InOutRotation, FVector& InOutAngularVelocity, const FQuat& TargetRotation, float DeltaTime, float SmoothingTime);
+    static void CriticalSpringDampRotator(FRotator& InOutRotation, FVector& InOutAngularVelocity, const FRotator& TargetRotation, float DeltaTime, float SmoothingTime);
+    static void CriticalSpringDampVector(FVector& InOutX, FVector& InOutV, const FVector& TargetX, float DeltaTime, float SmoothingTime);
+    static void CriticalSpringDampVector2D(FVector2D& InOutX, FVector2D& InOutV, const FVector2D& TargetX, float DeltaTime, float SmoothingTime);
+    static float DampAngle(float Angle, float TargetAngle, float DeltaTime, float SmoothingTime);
+    static float DampFloat(float Value, float Target, float DeltaTime, float SmoothingTime);
+    static FQuat DampQuat(const FQuat& Rotation, const FQuat& TargetRotation, float DeltaTime, float SmoothingTime);
+    static FRotator DampRotator(const FRotator& Rotation, const FRotator& TargetRotation, float DeltaTime, float SmoothingTime);
+    static FVector DampVector(const FVector& Value, const FVector& Target, float DeltaTime, float SmoothingTime);
+    static FVector2D DampVector2D(const FVector2D& Value, const FVector2D& Target, float DeltaTime, float SmoothingTime);
+    static void SpringCharacterUpdate(FVector& InOutPosition, FVector& InOutVelocity, FVector& InOutAcceleration, const FVector& TargetVelocity, float DeltaTime, float SmoothingTime);
+    static void VelocitySpringCharacterUpdate(FVector& InOutPosition, FVector& InOutVelocity, FVector& InOutVelocityIntermediate, FVector& InOutAcceleration, const FVector& TargetVelocity, float DeltaTime, float SmoothingTime, float MaxAcceleration);
+    static void VelocitySpringDampFloat(float& InOutX, float& InOutV, float& InOutVi, float TargetX, float MaxSpeed, float DeltaTime, float SmoothingTime);
+    static void VelocitySpringDampVector(FVector& InOutX, FVector& InOutV, FVector& InOutVi, const FVector& TargetX, float MaxSpeed, float DeltaTime, float SmoothingTime);
+    static void VelocitySpringDampVector2D(FVector2D& InOutX, FVector2D& InOutV, FVector2D& InOutVi, const FVector2D& TargetX, float MaxSpeed, float DeltaTime, float SmoothingTime);
+};
+
 class UBlueprintTypeConversions : public UObject {
 
     static TArray<int32_t> ConvertArrayType(const TArray<int32_t>& inArray);
@@ -24739,6 +24916,7 @@ struct FBodyInstance : public FBodyInstanceCore {
     uint8_t DOFMode;
     bool bUseCCD;
     bool bUseMACD;
+    bool bAllowPartialIslandSleep;
     bool bIgnoreAnalyticCollisions;
     bool bNotifyRigidBodyCollision;
     bool bSmoothEdgeCollisions;
@@ -24753,6 +24931,7 @@ struct FBodyInstance : public FBodyInstanceCore {
     bool bOverrideMaxAngularVelocity;
     bool bOverrideMaxDepenetrationVelocity;
     bool bOverrideWalkableSlopeOnInstance;
+    bool bOverrideIterationCounts;
     bool bInterpolateWhenSubStepping;
     bool bInertiaConditioning;
     bool bOneWayInteraction;
@@ -24966,6 +25145,11 @@ class UBrushComponent : public UPrimitiveComponent {
 };
 
 class ABrushShape : public ABrush {
+};
+
+struct FBspSurf {
+    UMaterialInterface* Material;
+    ABrush* Actor;
 };
 
 struct FBuildPromotionImportWorkflowSettings {
@@ -25498,6 +25682,7 @@ class ACharacter : public APawn {
     bool IsJumpProvidingForce() const;
     bool IsPlayingNetworkedRootMotionMontage() const;
     bool IsPlayingRootMotion() const;
+    void Jump();
     void K2_OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust);
     void K2_OnMovementModeChanged(uint8_t PrevMovementMode, uint8_t NewMovementMode, uint8_t PrevCustomMode, uint8_t NewCustomMode);
     void K2_OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust);
@@ -25523,7 +25708,6 @@ class ACharacter : public APawn {
     void StopAnimMontage(UAnimMontage* AnimMontage);
     void StopJumping();
     void UnCrouch(bool bClientSimulation);
-    void jump();
 };
 
 struct FCharacterMoveResponsePackedBits : public FCharacterNetworkSerializationPackedBits {
@@ -25544,6 +25728,8 @@ class UCharacterMovementComponent : public UPawnMovementComponent {
     uint8_t CustomMovementMode;
     ENetworkSmoothingMode NetworkSmoothingMode;
     float GroundFriction;
+    FQuat OldBaseQuat;
+    FVector OldBaseLocation;
     float MaxWalkSpeed;
     float MaxWalkSpeedCrouched;
     float MaxSwimSpeed;
@@ -25668,6 +25854,7 @@ class UCharacterMovementComponent : public UPawnMovementComponent {
     bool bRequestedMoveWithMaxSpeed;
     bool bWasAvoidanceUpdated;
     bool bProjectNavMeshWalking;
+    bool bSlideAlongNavMeshEdge;
     bool bProjectNavMeshOnBothWorldChannels;
     float AvoidanceConsiderationRadius;
     FVector RequestedVelocity;
@@ -25996,7 +26183,7 @@ class UClusterUnionReplicatedProxyComponent : public UActorComponent {
     UPrimitiveComponent* GetChildClusteredComponent() const;
     UClusterUnionComponent* GetParentClusterUnionComponent() const;
     TArray<int32_t> GetParticleBoneIds() const;
-    bool IsPendingDeletion();
+    bool IsPendingDeletion() const;
     void MarkPendingDeletion();
     void OnRep_ChildClusteredComponent();
     void OnRep_ParentClusterUnion();
@@ -26189,6 +26376,11 @@ class UComponentElementSelectionInterface : public UObject {
 };
 
 class UComponentElementWorldInterface : public UObject {
+};
+
+struct FComponentInstanceMapping {
+    uint32_t A;
+    uint32_t B;
 };
 
 struct FComponentKey {
@@ -26469,6 +26661,7 @@ class AController : public AActor {
 };
 
 struct FConvolutionBloomSettings {
+    float Intensity;
     UTexture2D* Texture;
     float ScatterDispersion;
     float Size;
@@ -26559,11 +26752,9 @@ class UCurveLinearColor : public UCurveBase {
 
 class UCurveLinearColorAtlas : public UTexture2D {
     uint32_t TextureSize;
-    bool bSquareResolution;
-    uint32_t TextureHeight;
     TArray<UCurveLinearColor*> GradientCurves;
 
-    bool GetCurvePosition(UCurveLinearColor* InCurve, float& position);
+    bool GetCurvePosition(UCurveLinearColor* InCurve, float& Position);
 };
 
 struct FCurveMetaData {
@@ -27281,8 +27472,8 @@ class UDistributionFloatParticleParameter : public UDistributionFloatParameterBa
 };
 
 class UDistributionFloatUniform : public UDistributionFloat {
-    float min;
-    float max;
+    float Min;
+    float Max;
 };
 
 class UDistributionFloatUniformCurve : public UDistributionFloat {
@@ -27338,8 +27529,8 @@ class UDistributionVectorParticleParameter : public UDistributionVectorParameter
 };
 
 class UDistributionVectorUniform : public UDistributionVector {
-    FVector max;
-    FVector min;
+    FVector Max;
+    FVector Min;
     bool bLockAxes;
     uint8_t LockedAxes;
     uint8_t MirrorFlags[3];
@@ -27633,7 +27824,8 @@ enum class EAntiAliasingMethod {
     AAM_TemporalAA = 2,
     AAM_MSAA = 3,
     AAM_TSR = 4,
-    AAM_MAX = 5,
+    AAM_SMAA = 5,
+    AAM_MAX = 6,
 };
 
 enum class EApplicationState {
@@ -27817,6 +28009,13 @@ enum class EBeamTaperMethod {
     PEBTM_Full = 1,
     PEBTM_Partial = 2,
     PEBTM_MAX = 3,
+};
+
+enum class EBlendInputRelevance {
+    General = 0,
+    Top = 1,
+    Bottom = 2,
+    EBlendInputRelevance_MAX = 3,
 };
 
 enum class EBlendMode {
@@ -28500,6 +28699,12 @@ enum class EDrawDebugItemType {
     EDrawDebugItemType_MAX = 10,
 };
 
+enum class EDrawDebugSceneDepthPriorityGroup {
+    World = 0,
+    Foreground = 1,
+    EDrawDebugSceneDepthPriorityGroup_MAX = 2,
+};
+
 enum class EDrawDebugTrace {
     None = 0,
     ForOneFrame = 1,
@@ -28615,6 +28820,12 @@ enum class EEvaluatorMode {
     EM_Freeze = 1,
     EM_DelayedFreeze = 2,
     EM_MAX = 3,
+};
+
+enum class EExportHLODMeshOrigin {
+    Actor = 0,
+    World = 1,
+    EExportHLODMeshOrigin_MAX = 2,
 };
 
 enum class EFFTPeakInterpolationMethod {
@@ -28803,7 +29014,8 @@ enum class EHLODLayerType {
     MeshSimplify = 2,
     MeshApproximate = 3,
     Custom = 4,
-    EHLODLayerType_MAX = 5,
+    CustomHLODActor = 5,
+    EHLODLayerType_MAX = 6,
 };
 
 enum class EHLODLevelExclusion {
@@ -28990,6 +29202,13 @@ enum class ELandscapeCullingPrecision {
     ELandscapeCullingPrecision_MAX = 3,
 };
 
+enum class ELastAuthority {
+    Unset = 0,
+    Spline = 1,
+    SplineCurves = 2,
+    ELastAuthority_MAX = 3,
+};
+
 enum class ELegendPosition {
     Outside = 0,
     Inside = 1,
@@ -29148,6 +29367,25 @@ enum class EMIDCreationFlags {
     EMIDCreationFlags_MAX = 2,
 };
 
+enum class EMaterialAggregateAttributeType {
+    Bool1 = 0,
+    Bool2 = 1,
+    Bool3 = 2,
+    Bool4 = 3,
+    UInt1 = 4,
+    UInt2 = 5,
+    UInt3 = 6,
+    UInt4 = 7,
+    Float1 = 8,
+    Float2 = 9,
+    Float3 = 10,
+    Float4 = 11,
+    ShadingModel = 12,
+    MaterialAttributes = 13,
+    Aggregate = 14,
+    EMaterialAggregateAttributeType_MAX = 15,
+};
+
 enum class EMaterialAttributeBlend {
     Blend = 0,
     UseA = 1,
@@ -29159,6 +29397,28 @@ enum class EMaterialAttributeBlendFunction {
     Horizontal = 0,
     Vertical = 1,
     EMaterialAttributeBlendFunction_MAX = 2,
+};
+
+enum class EMaterialCacheAttribute {
+    BaseColor = 0,
+    Normal = 1,
+    Roughness = 2,
+    Specular = 3,
+    Metallic = 4,
+    Opacity = 5,
+    WorldPosition = 6,
+    WorldHeight = 7,
+    Mask = 8,
+    Float = 9,
+    EMaterialCacheAttribute_MAX = 10,
+};
+
+enum class EMaterialCacheAttributeIdentity {
+    None = 0,
+    BaseColorRoughness = 1,
+    NormalSpecularOpacity = 2,
+    MetallicWorldPositionOffset = 3,
+    EMaterialCacheAttributeIdentity_MAX = 4,
 };
 
 enum class EMaterialDecalResponse {
@@ -29214,6 +29474,13 @@ enum class EMaterialExposedViewProperty {
     MEVP_MAX = 20,
 };
 
+enum class EMaterialExpressionBlendMode {
+    Blend = 0,
+    UseA = 1,
+    UseB = 2,
+    EMaterialExpressionBlendMode_MAX = 3,
+};
+
 enum class EMaterialExpressionBoundsType {
     MEILB_InstanceLocal = 0,
     MEILB_ObjectLocal = 1,
@@ -29229,69 +29496,95 @@ enum class EMaterialExpressionConvertType {
     EMaterialExpressionConvertType_MAX = 4,
 };
 
+enum class EMaterialExpressionMakeAggregateKind {
+    MaterialAttributes = 0,
+    UserDefined = 1,
+    EMaterialExpressionMakeAggregateKind_MAX = 2,
+};
+
 enum class EMaterialExpressionOperatorKind {
     BitwiseNot = 0,
     Negate = 1,
     Not = 2,
     Abs = 3,
     ACos = 4,
-    ACosh = 5,
-    ASin = 6,
-    ASinh = 7,
-    ATan = 8,
-    ATanh = 9,
-    Ceil = 10,
-    Cos = 11,
-    Cosh = 12,
-    Exponential = 13,
-    Exponential2 = 14,
-    Floor = 15,
-    Frac = 16,
-    IsFinite = 17,
-    IsInf = 18,
-    IsNan = 19,
-    Length = 20,
-    Logarithm = 21,
-    Logarithm10 = 22,
-    Logarithm2 = 23,
-    Round = 24,
-    Saturate = 25,
-    Sign = 26,
-    Sin = 27,
-    Sinh = 28,
-    Sqrt = 29,
-    Tan = 30,
-    Tanh = 31,
-    Truncate = 32,
-    Equals = 33,
-    GreaterThan = 34,
-    GreaterThanOrEquals = 35,
-    LessThan = 36,
-    LessThanOrEquals = 37,
-    NotEquals = 38,
-    And = 39,
-    Or = 40,
-    Add = 41,
-    Subtract = 42,
-    Multiply = 43,
-    Divide = 44,
-    Modulo = 45,
-    BitwiseAnd = 46,
-    BitwiseOr = 47,
-    BitShiftLeft = 48,
-    BitShiftRight = 49,
-    Cross = 50,
-    Distance = 51,
-    Dot = 52,
-    Fmod = 53,
-    Max = 54,
-    Min = 55,
-    Pow = 56,
-    Step = 57,
-    Clamp = 58,
-    Lerp = 59,
-    Select = 60,
-    Smoothstep = 61,
+    ACosFast = 5,
+    ACosh = 6,
+    ASin = 7,
+    ASinFast = 8,
+    ASinh = 9,
+    ATan = 10,
+    ATanFast = 11,
+    ATanh = 12,
+    Ceil = 13,
+    Cos = 14,
+    Cosh = 15,
+    Exponential = 16,
+    Exponential2 = 17,
+    Floor = 18,
+    Frac = 19,
+    IsFinite = 20,
+    IsInf = 21,
+    IsNan = 22,
+    Length = 23,
+    Logarithm = 24,
+    Logarithm10 = 25,
+    Logarithm2 = 26,
+    LWCTile = 27,
+    Reciprocal = 28,
+    Round = 29,
+    Rsqrt = 30,
+    Saturate = 31,
+    Sign = 32,
+    Sin = 33,
+    Sinh = 34,
+    Sqrt = 35,
+    Tan = 36,
+    Tanh = 37,
+    Transpose = 38,
+    Truncate = 39,
+    Equals = 40,
+    GreaterThan = 41,
+    GreaterThanOrEquals = 42,
+    LessThan = 43,
+    LessThanOrEquals = 44,
+    NotEquals = 45,
+    And = 46,
+    Or = 47,
+    Add = 48,
+    Subtract = 49,
+    Multiply = 50,
+    MatrixMultiply = 51,
+    Divide = 52,
+    Modulo = 53,
+    BitwiseAnd = 54,
+    BitwiseOr = 55,
+    BitShiftLeft = 56,
+    BitShiftRight = 57,
+    ATan2 = 58,
+    ATan2Fast = 59,
+    Cross = 60,
+    Distance = 61,
+    Dot = 62,
+    Fmod = 63,
+    Max = 64,
+    Min = 65,
+    Pow = 66,
+    Step = 67,
+    Clamp = 68,
+    Lerp = 69,
+    Select = 70,
+    Smoothstep = 71,
+};
+
+enum class EMaterialFeatureLevel {
+    ES2_REMOVED = 0,
+    ES3_1 = 1,
+    SM4_REMOVED = 2,
+    SM5 = 3,
+    SM6 = 4,
+    Num = 5,
+    EMaterialFeatureLevel_MAX = 6,
 };
 
 enum class EMaterialFloatPrecisionMode {
@@ -29340,9 +29633,10 @@ enum class EMaterialParameterType {
     RuntimeVirtualTexture = 6,
     SparseVolumeTexture = 7,
     StaticSwitch = 8,
-    NumRuntime = 9,
-    StaticComponentMask = 9,
-    Num = 10,
+    ParameterCollection = 9,
+    NumRuntime = 10,
+    StaticComponentMask = 10,
+    Num = 11,
     None = 255,
     EMaterialParameterType_MAX = 256,
 };
@@ -29418,6 +29712,13 @@ enum class EMaterialSamplerType {
     SAMPLERTYPE_VirtualLinearColor = 15,
     SAMPLERTYPE_VirtualLinearGrayscale = 16,
     SAMPLERTYPE_MAX = 17,
+};
+
+enum class EMaterialScalarParameterControlType {
+    Numeric = 0,
+    Enumeration = 1,
+    EnumerationIndex = 2,
+    EMaterialScalarParameterControlType_MAX = 3,
 };
 
 enum class EMaterialSceneAttributeInputMode {
@@ -29516,9 +29817,9 @@ enum class EMaterialUsage {
     MATUSAGE_LidarPointCloud = 16,
     MATUSAGE_VirtualHeightfieldMesh = 17,
     MATUSAGE_Nanite = 18,
-    MATUSAGE_VolumetricCloud = 19,
-    MATUSAGE_HeterogeneousVolumes = 20,
-    MATUSAGE_MaterialCache = 21,
+    MATUSAGE_Voxels = 19,
+    MATUSAGE_VolumetricCloud = 20,
+    MATUSAGE_HeterogeneousVolumes = 21,
     MATUSAGE_StaticMesh = 22,
     MATUSAGE_MAX = 23,
 };
@@ -29561,7 +29862,10 @@ enum class EMaterialValueTypeBridge {
     UInt = 503316480,
     LWCType = 3932160,
     Numeric = 20709391,
-    EMaterialValueTypeBridge_MAX = 4294967296,
+    Float3x3 = 4294967296,
+    Float4x4 = 8589934592,
+    LWCMatrix = 17179869184,
+    EMaterialValueTypeBridge_MAX = 34359738368,
 };
 
 enum class EMaterialVectorCoordTransform {
@@ -29752,7 +30056,9 @@ enum class EMobileAntiAliasingMethod {
     FXAA = 1,
     TemporalAA = 2,
     MSAA = 3,
-    EMobileAntiAliasingMethod_MAX = 4,
+    TSR = 4,
+    SMAA = 5,
+    EMobileAntiAliasingMethod_MAX = 6,
 };
 
 enum class EMobileFloatPrecisionMode {
@@ -29873,6 +30179,12 @@ enum class EMovementMode {
     MOVE_MAX = 7,
 };
 
+enum class ENaniteAssemblyNodeTransformSpace {
+    Local = 0,
+    BoneRelative = 1,
+    ENaniteAssemblyNodeTransformSpace_MAX = 2,
+};
+
 enum class ENaniteFallbackTarget {
     Auto = 0,
     PercentTriangles = 1,
@@ -29884,6 +30196,13 @@ enum class ENaniteGenerateFallback {
     PlatformDefault = 0,
     Enabled = 1,
     ENaniteGenerateFallback_MAX = 2,
+};
+
+enum class ENaniteShapePreservation {
+    None = 0,
+    PreserveArea = 1,
+    Voxelize = 2,
+    ENaniteShapePreservation_MAX = 3,
 };
 
 enum class ENaturalSoundFalloffMode {
@@ -29992,7 +30311,9 @@ enum class ENetworkMetricEnableMode {
     EnableForAllReplication = 0,
     EnableForIrisOnly = 1,
     EnableForNonIrisOnly = 2,
-    ENetworkMetricEnableMode_MAX = 3,
+    ServerOnly = 3,
+    ClientOnly = 4,
+    ENetworkMetricEnableMode_MAX = 5,
 };
 
 enum class ENetworkSmoothingMode {
@@ -30742,7 +31063,8 @@ enum class ERefractionMode {
     RM_PixelNormalOffset = 1,
     RM_2DOffset = 2,
     RM_None = 3,
-    RM_MAX = 4,
+    RM_IndexOfRefractionFromF0 = 4,
+    RM_MAX = 5,
 };
 
 enum class ERelativeTransformSpace {
@@ -30914,6 +31236,12 @@ enum class ERoundingMode {
     ERoundingMode_MAX = 7,
 };
 
+enum class ERuntimeFontSource {
+    Asset = 0,
+    CoreStyleDefault = 1,
+    ERuntimeFontSource_MAX = 2,
+};
+
 enum class ERuntimePartitionCellBoundsMethod {
     UseContent = 0,
     UseCellBounds = 1,
@@ -30970,17 +31298,6 @@ enum class ERuntimeVirtualTextureUseStreamingMipsInEditorMode {
     PIEOnly = 1,
     Always = 2,
     ERuntimeVirtualTextureUseStreamingMipsInEditorMode_MAX = 3,
-};
-
-enum class ESRB {
-    Everyone = 0,
-    Everyone10Plus = 1,
-    Teen = 2,
-    Mature = 3,
-    AdultsOnly = 4,
-    RatingPending = 5,
-    RatingPending17Plus = 6,
-    ESRB_MAX = 7,
 };
 
 enum class ESamplerSourceMode {
@@ -31177,7 +31494,6 @@ enum class ESkeletalMeshAsyncProperties {
     MaxNumStreamedLODs = 131072,
     MaxNumOptionalLODs = 262144,
     ImportedModel = 524288,
-    LODInfo = 1048576,
     SkinWeightProfiles = 2097152,
     CachedComposedRefPoseMatrices = 4194304,
     SamplingInfo = 8388608,
@@ -31538,10 +31854,48 @@ enum class ESubmixSendStage {
     ESubmixSendStage_MAX = 2,
 };
 
+enum class ESubstrateBsdfFeature {
+    None = 0,
+    SSS = 1,
+    MFPPluggedIn = 2,
+    EdgeColor = 4,
+    Fuzz = 8,
+    SecondRoughnessOrSimpleClearCoat = 16,
+    Anisotropy = 32,
+    Glint = 64,
+    SpecularProfile = 128,
+    Eye = 256,
+    EyeIrisNormalPluggedIn = 512,
+    EyeIrisTangentPluggedIn = 1024,
+    Hair = 2048,
+    SingleMask = 31,
+    ComplexMask = 2464,
+    ComplexSpecialMask = 64,
+    ESubstrateBsdfFeature_MAX = 2465,
+};
+
+enum class ESubstrateClosureConfig {
+    UseMinProjectAndPlatforClosuresPerPixel = 0,
+    ForceProjectClosuresPerPixel = 1,
+    ESubstrateClosureConfig_MAX = 2,
+};
+
+enum class ESubstrateStorageFormat {
+    BlendableGBuffer = 0,
+    AdaptiveBuffer = 1,
+    ESubstrateStorageFormat_MAX = 2,
+};
+
 enum class ESubsurfaceImplementationTechniqueHint {
     SIH_AFIS = 0,
     SIH_Separable = 1,
     SIH_MAX = 2,
+};
+
+enum class ESubtitleDurationType {
+    UseSoundDuration = 0,
+    UseDurationProperty = 1,
+    ESubtitleDurationType_MAX = 2,
 };
 
 enum class ESubtitleTiming {
@@ -31900,6 +32254,14 @@ enum class ETextureSourceFormat {
     TSF_MAX = 12,
 };
 
+enum class ETextureStreamingMethod {
+    TSM_Invalid = 0,
+    TSM_NotStreamed = 1,
+    TSM_Streamed = 2,
+    TSM_VirtualStreamed = 3,
+    TSM_MAX = 4,
+};
+
 enum class ETextureUniversalTiling {
     Disabled = 0,
     Enabled_256KB = 1,
@@ -32166,6 +32528,20 @@ enum class EUpdateRateShiftBucket {
     EUpdateRateShiftBucket_MAX = 7,
 };
 
+enum class EUseSubmixOnPreviewMode {
+    UseEditorPreference = 0,
+    UseSubmixesOnPreview = 1,
+    PlayPreviewsWithoutSubmixes = 2,
+    EUseSubmixOnPreviewMode_MAX = 3,
+};
+
+enum class EVTPageTableMode {
+    PageTableMode32bits = 0,
+    PageTableMode16bits = 1,
+    PageTableMode16bitsSplitPools = 2,
+    EVTPageTableMode_MAX = 3,
+};
+
 enum class EVectorCurveChannel {
     X = 0,
     Y = 1,
@@ -32262,7 +32638,12 @@ enum class EViewModeIndex {
     VMI_LWCComplexity = 36,
     VMI_Lit_Wireframe = 37,
     VMI_VisualizeActorColoration = 38,
-    VMI_Max = 39,
+    VMI_ShadowCasters = 39,
+    VMI_Clay = 40,
+    VMI_Zebra = 41,
+    VMI_FrontBackFace = 42,
+    VMI_RandomColor = 43,
+    VMI_Max = 44,
     VMI_Unknown = 255,
 };
 
@@ -32641,6 +33022,8 @@ class UEngine : public UObject {
     FSoftObjectPath LargeFontName;
     UFont* SubtitleFont;
     FSoftObjectPath SubtitleFontName;
+    UFont* MonospaceFont;
+    FSoftObjectPath MonospaceFontName;
     TArray<UFont*> AdditionalFonts;
     TArray<FString> AdditionalFontNames;
     UClass* ConsoleClass;
@@ -32811,6 +33194,10 @@ class UEngine : public UObject {
     FSoftObjectPath WeightMapArrayPlaceholderTextureName;
     UTexture2D* LightMapDensityTexture;
     FSoftObjectPath LightMapDensityTextureName;
+    UTexture2D* SMAAAreaTexture;
+    FSoftObjectPath SMAAAreaTextureName;
+    UTexture2D* SMAASearchTexture;
+    FSoftObjectPath SMAASearchTextureName;
     UGameViewportClient* GameViewport;
     TArray<FString> DeferredCommands;
     float NearClipPlane;
@@ -32920,6 +33307,8 @@ class UEngineMessage : public ULocalMessage {
 
 class UEngineReplicationBridge : public UObjectReplicationBridge {
     UIrisObjectReferencePackageMap* ObjectReferencePackageMap;
+    FName ActorFactoryName;
+    FName SubObjectFactoryName;
 };
 
 struct FEngineShowFlagsSetting {
@@ -33070,6 +33459,9 @@ struct FExponentialHeightFogHandle : public FStateStreamHandle {
 };
 
 struct FExponentialHeightFogStaticState {
+};
+
+struct FExportHLODAssetsParams {
 };
 
 class UExporter : public UObject {
@@ -33265,6 +33657,7 @@ class UFloatingPawnMovement : public UPawnMovementComponent {
 
 class UFont : public UObject {
     EFontCacheType FontCacheType;
+    ERuntimeFontSource RuntimeFontSource;
     TArray<FFontCharacter> Characters;
     TArray<UTexture2D*> Textures;
     int32_t IsRemapped;
@@ -33727,7 +34120,6 @@ class AGameStateBase : public AInfo {
     UClass* SpectatorClass;
     TArray<APlayerState*> PlayerArray;
     bool bReplicatedHasBegunPlay;
-    float ReplicatedWorldTimeSeconds;
     double ReplicatedWorldTimeSecondsDouble;
     float ServerWorldTimeSecondsDelta;
     float ServerWorldTimeSecondsUpdateFrequency;
@@ -33740,7 +34132,6 @@ class AGameStateBase : public AInfo {
     bool HasMatchStarted() const;
     void OnRep_GameModeClass();
     void OnRep_ReplicatedHasBegunPlay();
-    void OnRep_ReplicatedWorldTimeSeconds();
     void OnRep_ReplicatedWorldTimeSecondsDouble();
     void OnRep_SpectatorClass();
 };
@@ -34131,16 +34522,17 @@ struct FHLODInstancingKey {
     UMaterialInterface* Material;
 };
 
+struct FHLODInstancingPackedMappingData {
+    TArray<UHLODInstancedStaticMeshComponent*> ISMCs;
+    TArray<FComponentInstanceMapping> ComponentsMapping;
+    TMap<uint32_t, FActorInstanceMappingsRef> PerActorMappingData;
+};
+
 class UHLODLayer : public UObject {
-    EHLODLayerType LayerType;
-    UClass* HLODBuilderClass;
-    UHLODBuilderSettings* HLODBuilderSettings;
-    bool bIsSpatiallyLoaded;
-    int32_t CellSize;
-    double LoadingRange;
-    UHLODLayer* ParentLayer;
-    UClass* HLODActorClass;
-    UClass* HLODModifierClass;
+};
+
+struct FHLODLayerTypeUnsupportedActorClasses {
+    TArray<UClass*> ActorClasses;
 };
 
 struct FHLODModifierScalarParameter {
@@ -34184,7 +34576,7 @@ class AHUD : public AActor {
     AActor* ShowDebugTargetActor;
 
     void AddDebugText(FString DebugText, AActor* SrcActor, float Duration, FVector Offset, FVector DesiredOffset, FColor TextColor, bool bSkipOverwriteCheck, bool bAbsoluteLocation, bool bKeepAttachedToActor, UFont* InFont, float FontScale, bool bDrawShadow);
-    void AddHitBox(FVector2D position, FVector2D Size, FName InName, bool bConsumesInput, int32_t Priority);
+    void AddHitBox(FVector2D Position, FVector2D Size, FName InName, bool bConsumesInput, int32_t Priority);
     void Deproject(float ScreenX, float ScreenY, FVector& WorldPosition, FVector& WorldDirection) const;
     void DrawLine(float StartScreenX, float StartScreenY, float EndScreenX, float EndScreenY, FLinearColor LineColor, float LineThickness);
     void DrawMaterial(UMaterialInterface* Material, float ScreenX, float ScreenY, float ScreenW, float ScreenH, float MaterialU, float MaterialV, float MaterialUWidth, float MaterialVHeight, float Scale, bool bScalePosition, float Rotation, FVector2D RotPivot);
@@ -34399,14 +34791,19 @@ struct FISMComponentDescriptorBase {
     int32_t CustomDepthStencilValue;
     bool bCastShadow;
     bool bEmissiveLightSource;
-    bool bCastDynamicShadow;
-    bool bCastStaticShadow;
-    bool bCastContactShadow;
-    bool bCastShadowAsTwoSided;
-    bool bCastHiddenShadow;
     bool bAffectDynamicIndirectLighting;
     bool bAffectDynamicIndirectLightingWhileHidden;
     bool bAffectDistanceFieldLighting;
+    bool bCastDynamicShadow;
+    bool bCastStaticShadow;
+    bool bCastVolumetricTranslucentShadow;
+    bool bCastContactShadow;
+    bool bSelfShadowOnly;
+    bool bCastFarShadow;
+    bool bCastInsetShadow;
+    bool bCastCinematicShadow;
+    bool bCastHiddenShadow;
+    bool bCastShadowAsTwoSided;
     bool bForceReceivesDecals;
     bool bReceivesDecals;
     bool bOverrideLightMapRes;
@@ -34433,6 +34830,7 @@ struct FISMComponentDescriptorBase {
     bool bFillCollisionUnderneathForNavmesh;
     bool bRasterizeAsFilledConvexVolume;
     int32_t WorldPositionOffsetDisableDistance;
+    int32_t NanitePixelProgrammableDistance;
     EShadowCacheInvalidationBehavior ShadowCacheInvalidationBehavior;
     uint8_t DetailMode;
     uint8_t ShadowDetailMode;
@@ -34711,8 +35109,8 @@ class UInputPlatformSettings : public UPlatformSettings {
 };
 
 struct FInputRange {
-    float min;
-    float max;
+    float Min;
+    float Max;
 };
 
 struct FInputScaleBias {
@@ -34763,13 +35161,13 @@ class UInputSettings : public UObject {
     bool bEnableLegacyInputScales;
     bool bEnableMotionControls;
     bool bFilterInputByPlatformUser;
-    bool bEnableInputDeviceSubsystem;
     bool bShouldFlushPressedKeysOnViewportFocusLost;
     bool bEnableDynamicComponentInputBinding;
     bool bAlwaysShowTouchInterface;
     bool bShowConsoleOnFourFingerTap;
     bool bEnableGestureRecognizer;
     bool bUseAutocorrect;
+    bool bEnabledLegacyMappingDeprecationWarnings;
     TArray<FString> ExcludedAutocorrectOS;
     TArray<FString> ExcludedAutocorrectCultures;
     TArray<FString> ExcludedAutocorrectDeviceModels;
@@ -34779,6 +35177,7 @@ class UInputSettings : public UObject {
     float DoubleClickTime;
     TArray<FInputActionKeyMapping> ActionMappings;
     TArray<FInputAxisKeyMapping> AxisMappings;
+    TSet<FName> DeprecatedActionAndAxisNames;
     TArray<FInputActionSpeechMapping> SpeechMappings;
     TSoftClassPtr<UPlayerInput> DefaultPlayerInputClass;
     TSoftClassPtr<UInputComponent> DefaultInputComponentClass;
@@ -34820,6 +35219,7 @@ class AInstancedPlacementPartitionActor : public AISMPartitionActor {
 };
 
 class UInstancedSkinnedMeshComponent : public USkinnedMeshComponent {
+    UTransformProviderData* TransformProvider;
     TArray<FSkinnedMeshInstanceData> InstanceData;
     int32_t NumCustomDataFloats;
     TArray<float> InstanceCustomData;
@@ -34828,21 +35228,21 @@ class UInstancedSkinnedMeshComponent : public USkinnedMeshComponent {
     int32_t InstanceStartCullDistance;
     int32_t InstanceEndCullDistance;
     bool bInheritPerInstanceData;
-    TArray<FAnimBankItem> AnimBankItems;
     FBox PrimitiveBoundsOverride;
     bool bIsInstanceDataGPUOnly;
     int32_t NumInstancesGPUOnly;
 
-    int32_t AddAnimBankItem(const FAnimBankItem& BankItem);
-    FPrimitiveInstanceId AddInstance(const FTransform& InstanceTransform, int32_t BankIndex, bool bWorldSpace);
-    TArray<FPrimitiveInstanceId> AddInstances(const TArray<FTransform>& Transforms, const TArray<int32_t>& BankIndices, bool bShouldReturnIds, bool bWorldSpace);
+    FPrimitiveInstanceId AddInstance(const FTransform& InstanceTransform, int32_t AnimationIndex, bool bWorldSpace);
+    TArray<FPrimitiveInstanceId> AddInstances(const TArray<FTransform>& Transforms, const TArray<int32_t>& AnimationIndices, bool bShouldReturnIds, bool bWorldSpace);
     void ClearInstances();
     bool GetInstanceTransform(FPrimitiveInstanceId InstanceId, FTransform& OutInstanceTransform, bool bWorldSpace) const;
+    UTransformProviderData* GetTransformProvider() const;
     void OptimizeInstanceData(bool bShouldRetainIdMap);
     bool RemoveInstance(FPrimitiveInstanceId InstanceId);
     void RemoveInstances(const TArray<FPrimitiveInstanceId>& InstancesToRemove);
     bool SetCustomDataValue(FPrimitiveInstanceId InstanceId, int32_t CustomDataIndex, float CustomDataValue);
     void SetNumCustomDataFloats(int32_t InNumCustomDataFloats);
+    void SetTransformProvider(UTransformProviderData* InTransformProvider);
 };
 
 struct FInstancedSkinnedMeshComponentInstanceData : public FSceneComponentInstanceData {
@@ -35134,15 +35534,15 @@ class AKillZVolume : public APhysicsVolume {
 
 class UKismetArrayLibrary : public UBlueprintFunctionLibrary {
 
-    static int32_t Array_Add(const TArray<int32_t>& TargetArray, const int32_t& NewItem);
-    static int32_t Array_AddUnique(const TArray<int32_t>& TargetArray, const int32_t& NewItem);
-    static void Array_Append(const TArray<int32_t>& TargetArray, const TArray<int32_t>& SourceArray);
-    static void Array_Clear(const TArray<int32_t>& TargetArray);
+    static int32_t Array_Add(TArray<int32_t>& TargetArray, const int32_t& NewItem);
+    static int32_t Array_AddUnique(TArray<int32_t>& TargetArray, const int32_t& NewItem);
+    static void Array_Append(TArray<int32_t>& TargetArray, const TArray<int32_t>& SourceArray);
+    static void Array_Clear(TArray<int32_t>& TargetArray);
     static bool Array_Contains(const TArray<int32_t>& TargetArray, const int32_t& ItemToFind);
     static int32_t Array_Find(const TArray<int32_t>& TargetArray, const int32_t& ItemToFind);
     static void Array_Get(const TArray<int32_t>& TargetArray, int32_t Index, int32_t& Item);
     static bool Array_Identical(const TArray<int32_t>& ArrayA, const TArray<int32_t>& ArrayB);
-    static void Array_Insert(const TArray<int32_t>& TargetArray, const int32_t& NewItem, int32_t Index);
+    static void Array_Insert(TArray<int32_t>& TargetArray, const int32_t& NewItem, int32_t Index);
     static bool Array_IsEmpty(const TArray<int32_t>& TargetArray);
     static bool Array_IsNotEmpty(const TArray<int32_t>& TargetArray);
     static bool Array_IsValidIndex(const TArray<int32_t>& TargetArray, int32_t IndexToTest);
@@ -35150,14 +35550,14 @@ class UKismetArrayLibrary : public UBlueprintFunctionLibrary {
     static int32_t Array_Length(const TArray<int32_t>& TargetArray);
     static void Array_Random(const TArray<int32_t>& TargetArray, int32_t& OutItem, int32_t& OutIndex);
     static void Array_RandomFromStream(const TArray<int32_t>& TargetArray, FRandomStream& RandomStream, int32_t& OutItem, int32_t& OutIndex);
-    static void Array_Remove(const TArray<int32_t>& TargetArray, int32_t IndexToRemove);
-    static bool Array_RemoveItem(const TArray<int32_t>& TargetArray, const int32_t& Item);
-    static void Array_Resize(const TArray<int32_t>& TargetArray, int32_t Size);
-    static void Array_Reverse(const TArray<int32_t>& TargetArray);
-    static void Array_Set(const TArray<int32_t>& TargetArray, int32_t Index, const int32_t& Item, bool bSizeToFit);
-    static void Array_Shuffle(const TArray<int32_t>& TargetArray);
-    static void Array_ShuffleFromStream(const TArray<int32_t>& TargetArray, FRandomStream& RandomStream);
-    static void Array_Swap(const TArray<int32_t>& TargetArray, int32_t FirstIndex, int32_t SecondIndex);
+    static void Array_Remove(TArray<int32_t>& TargetArray, int32_t IndexToRemove);
+    static bool Array_RemoveItem(TArray<int32_t>& TargetArray, const int32_t& Item);
+    static void Array_Resize(TArray<int32_t>& TargetArray, int32_t Size);
+    static void Array_Reverse(TArray<int32_t>& TargetArray);
+    static void Array_Set(TArray<int32_t>& TargetArray, int32_t Index, const int32_t& Item, bool bSizeToFit);
+    static void Array_Shuffle(TArray<int32_t>& TargetArray);
+    static void Array_ShuffleFromStream(TArray<int32_t>& TargetArray, FRandomStream& RandomStream);
+    static void Array_Swap(TArray<int32_t>& TargetArray, int32_t FirstIndex, int32_t SecondIndex);
     static void FilterArray(const TArray<AActor*>& TargetArray, UClass* FilterClass, TArray<AActor*>& FilteredArray);
     static void SetArrayPropertyByName(UObject* Object, FName PropertyName, const TArray<int32_t>& Value);
     static void SortByteArray(TArray<uint8_t>& TargetArray, bool bStableSort, EArraySortOrder SortOrder);
@@ -35327,8 +35727,8 @@ class UKismetMathLibrary : public UBlueprintFunctionLibrary {
     static double ClampAngle(double AngleDegrees, double MinAngleDegrees, double MaxAngleDegrees);
     static FVector2D ClampAxes2D(FVector2D A, double MinAxisVal, double MaxAxisVal);
     static float ClampAxis(float Angle);
-    static int64_t ClampInt64(int64_t Value, int64_t min, int64_t max);
-    static FVector ClampVectorSize(FVector A, double min, double max);
+    static int64_t ClampInt64(int64_t Value, int64_t Min, int64_t Max);
+    static FVector ClampVectorSize(FVector A, double Min, double Max);
     static bool ClassIsChildOf(UClass* TestClass, UClass* ParentClass);
     static FRotator ComposeRotators(FRotator A, FRotator B);
     static FTransform ComposeTransforms(const FTransform& A, const FTransform& B);
@@ -35443,7 +35843,7 @@ class UKismetMathLibrary : public UBlueprintFunctionLibrary {
     static bool Equal_IntPointIntPoint(FIntPoint A, FIntPoint B);
     static int32_t FCeil(double A);
     static int64_t FCeil64(double A);
-    static double FClamp(double Value, double min, double max);
+    static double FClamp(double Value, double Min, double Max);
     static int32_t FFloor(double A);
     static int64_t FFloor64(double A);
     static double FInterpEaseInOut(double A, double B, double alpha, double Exponent);
@@ -35457,7 +35857,7 @@ class UKismetMathLibrary : public UBlueprintFunctionLibrary {
     static int64_t FTrunc64(double A);
     static FIntVector FTruncVector(const FVector& InVector);
     static FIntVector2 FTruncVector2D(const FVector2D& InVector2D);
-    static double FWrap(double Value, double min, double max);
+    static double FWrap(double Value, double Min, double Max);
     static FVector FindClosestPointOnLine(FVector Point, FVector LineOrigin, FVector LineDirection);
     static FVector FindClosestPointOnSegment(FVector Point, FVector SegmentStart, FVector SegmentEnd);
     static FRotator FindLookAtRotation(const FVector& Start, const FVector& Target);
@@ -35537,9 +35937,9 @@ class UKismetMathLibrary : public UBlueprintFunctionLibrary {
     static FLinearColor HSVToRGBLinear(FLinearColor HSV);
     static void HSVToRGB_Vector(FLinearColor HSV, FLinearColor& RGB);
     static double Hypotenuse(double Width, double Height);
-    static bool InRange_FloatFloat(double Value, double min, double max, bool InclusiveMin, bool InclusiveMax);
-    static bool InRange_Int64Int64(int64_t Value, int64_t min, int64_t max, bool InclusiveMin, bool InclusiveMax);
-    static bool InRange_IntInt(int32_t Value, int32_t min, int32_t max, bool InclusiveMin, bool InclusiveMax);
+    static bool InRange_FloatFloat(double Value, double Min, double Max, bool InclusiveMin, bool InclusiveMax);
+    static bool InRange_Int64Int64(int64_t Value, int64_t Min, int64_t Max, bool InclusiveMin, bool InclusiveMax);
+    static bool InRange_IntInt(int32_t Value, int32_t Min, int32_t Max, bool InclusiveMin, bool InclusiveMax);
     static FIntPoint IntPoint_Down();
     static FIntPoint IntPoint_Left();
     static FIntPoint IntPoint_One();
@@ -35603,13 +36003,14 @@ class UKismetMathLibrary : public UBlueprintFunctionLibrary {
     static FLinearColor LinearColor_White();
     static FLinearColor LinearColor_Yellow();
     static double Loge(double A);
-    static FBox MakeBox(FVector min, FVector max);
-    static FBox2D MakeBox2D(FVector2D min, FVector2D max);
+    static FBox MakeBox(FVector Min, FVector Max);
+    static FBox2D MakeBox2D(FVector2D Min, FVector2D Max);
     static FBoxSphereBounds MakeBoxSphereBounds(FVector Origin, FVector BoxExtent, float SphereRadius);
     static FBox MakeBoxWithOrigin(const FVector& Origin, const FVector& Extent);
     static FLinearColor MakeColor(float R, float G, float B, float A);
     static FDateTime MakeDateTime(int32_t Year, int32_t Month, int32_t Day, int32_t Hour, int32_t Minute, int32_t Second, int32_t Millisecond);
     static FFrameRate MakeFrameRate(int32_t Numerator, int32_t Denominator);
+    static FOrientedBox MakeOrientedBox(FVector Origin, FRotator Orientation, FVector Extent);
     static FPlane MakePlaneFromPointAndNormal(FVector Point, FVector Normal);
     static float MakePulsatingValue(float InCurrentTime, float InPulsesPerSecond, float InPhase);
     static FQualifiedFrameTime MakeQualifiedFrameTime(FFrameNumber Frame, FFrameRate FrameRate, float SubFrame);
@@ -35678,11 +36079,13 @@ class UKismetMathLibrary : public UBlueprintFunctionLibrary {
     static FVector4 Matrix_TransformPosition(const FMatrix& M, FVector V);
     static FVector4 Matrix_TransformVector(const FMatrix& M, FVector V);
     static FVector4 Matrix_TransformVector4(const FMatrix& M, FVector4 V);
+    static int32_t Max(int32_t A, int32_t B);
     static int64_t MaxInt64(int64_t A, int64_t B);
     static void MaxOfByteArray(const TArray<uint8_t>& ByteArray, int32_t& IndexOfMaxValue, uint8_t& MaxValue);
     static void MaxOfFloatArray(const TArray<float>& FloatArray, int32_t& IndexOfMaxValue, float& MaxValue);
     static void MaxOfIntArray(const TArray<int32_t>& IntArray, int32_t& IndexOfMaxValue, int32_t& MaxValue);
     static void MedianOfIntArray(TArray<int32_t> IntArray, float& MedianValue);
+    static int32_t Min(int32_t A, int32_t B);
     static void MinAreaRectangle(UObject* WorldContextObject, const TArray<FVector>& InPoints, const FVector& SampleSurfaceNormal, FVector& OutRectCenter, FRotator& OutRectRotation, float& OutRectLengthX, float& OutRectLengthY, bool bDebugDraw);
     static int64_t MinInt64(int64_t A, int64_t B);
     static void MinOfByteArray(const TArray<uint8_t>& ByteArray, int32_t& IndexOfMinValue, uint8_t& MinValue);
@@ -35771,6 +36174,7 @@ class UKismetMathLibrary : public UBlueprintFunctionLibrary {
     static FVector Quat_GetAxisY(const FQuat& Q);
     static FVector Quat_GetAxisZ(const FQuat& Q);
     static FVector Quat_GetRotationAxis(const FQuat& Q);
+    static FQuat Quat_GetShortestArcWith(const FQuat& A, const FQuat& B);
     static FQuat Quat_Identity();
     static FQuat Quat_Inversed(const FQuat& Q);
     static bool Quat_IsFinite(const FQuat& Q);
@@ -35779,6 +36183,7 @@ class UKismetMathLibrary : public UBlueprintFunctionLibrary {
     static bool Quat_IsNormalized(const FQuat& Q);
     static FQuat Quat_Log(const FQuat& Q);
     static FQuat Quat_MakeFromEuler(const FVector& Euler);
+    static FQuat Quat_MakeFromRotationVector(const FVector& V);
     static void Quat_Normalize(FQuat& Q, float Tolerance);
     static FQuat Quat_Normalized(const FQuat& Q, float Tolerance);
     static FVector Quat_RotateVector(const FQuat& Q, const FVector& V);
@@ -35788,6 +36193,7 @@ class UKismetMathLibrary : public UBlueprintFunctionLibrary {
     static float Quat_Size(const FQuat& Q);
     static float Quat_SizeSquared(const FQuat& Q);
     static FQuat Quat_Slerp(const FQuat& A, const FQuat& B, double alpha);
+    static FVector Quat_ToRotationVector(const FQuat& Q);
     static FVector Quat_UnrotateVector(const FQuat& Q, const FVector& V);
     static FVector Quat_VectorForward(const FQuat& Q);
     static FVector Quat_VectorRight(const FQuat& Q);
@@ -35807,14 +36213,14 @@ class UKismetMathLibrary : public UBlueprintFunctionLibrary {
     static bool RandomBoolWithWeightFromStream(const FRandomStream& RandomStream, float Weight);
     static double RandomFloat();
     static float RandomFloatFromStream(const FRandomStream& Stream);
-    static double RandomFloatInRange(double min, double max);
-    static float RandomFloatInRangeFromStream(const FRandomStream& Stream, float min, float max);
-    static int32_t RandomInteger(int32_t max);
-    static int64_t RandomInteger64(int64_t max);
-    static int64_t RandomInteger64InRange(int64_t min, int64_t max);
-    static int32_t RandomIntegerFromStream(const FRandomStream& Stream, int32_t max);
-    static int32_t RandomIntegerInRange(int32_t min, int32_t max);
-    static int32_t RandomIntegerInRangeFromStream(const FRandomStream& Stream, int32_t min, int32_t max);
+    static double RandomFloatInRange(double Min, double Max);
+    static float RandomFloatInRangeFromStream(const FRandomStream& Stream, float Min, float Max);
+    static int32_t RandomInteger(int32_t Max);
+    static int64_t RandomInteger64(int64_t Max);
+    static int64_t RandomInteger64InRange(int64_t Min, int64_t Max);
+    static int32_t RandomIntegerFromStream(const FRandomStream& Stream, int32_t Max);
+    static int32_t RandomIntegerInRange(int32_t Min, int32_t Max);
+    static int32_t RandomIntegerInRangeFromStream(const FRandomStream& Stream, int32_t Min, int32_t Max);
     static FVector RandomPointInBoundingBox(const FVector Center, const FVector HalfSize);
     static FVector RandomPointInBoundingBoxFromStream(const FRandomStream& Stream, const FVector Center, const FVector HalfSize);
     static FVector RandomPointInBoundingBoxFromStream_Box(const FRandomStream& Stream, const FBox Box);
@@ -35940,9 +36346,9 @@ class UKismetMathLibrary : public UBlueprintFunctionLibrary {
     static FVector Vector_Backward();
     static FVector Vector_BoundedToBox(FVector InVect, FVector InBoxMin, FVector InBoxMax);
     static FVector Vector_BoundedToCube(FVector InVect, float InRadius);
-    static FVector Vector_ClampSize2D(FVector A, double min, double max);
-    static FVector Vector_ClampSizeMax(FVector A, double max);
-    static FVector Vector_ClampSizeMax2D(FVector A, double max);
+    static FVector Vector_ClampSize2D(FVector A, double Min, double Max);
+    static FVector Vector_ClampSizeMax(FVector A, double Max);
+    static FVector Vector_ClampSizeMax2D(FVector A, double Max);
     static FVector Vector_ComponentMax(FVector A, FVector B);
     static FVector Vector_ComponentMin(FVector A, FVector B);
     static double Vector_CosineAngle2D(FVector A, FVector B);
@@ -35986,19 +36392,17 @@ class UKismetMathLibrary : public UBlueprintFunctionLibrary {
     static FRotator WeightedMovingAverage_FRotator(FRotator CurrentSample, FRotator PreviousSample, float Weight);
     static FVector WeightedMovingAverage_FVector(FVector CurrentSample, FVector PreviousSample, float Weight);
     static float WeightedMovingAverage_Float(float CurrentSample, float PreviousSample, float Weight);
-    static int32_t Wrap(int32_t Value, int32_t min, int32_t max);
+    static int32_t Wrap(int32_t Value, int32_t Min, int32_t Max);
     static int64_t Xor_Int64Int64(int64_t A, int64_t B);
     static int32_t Xor_IntInt(int32_t A, int32_t B);
     static double abs(double A);
     static double acos(double A);
     static double asin(double A);
     static double atan(double A);
-    static int32_t clamp(int32_t Value, int32_t min, int32_t max);
+    static int32_t clamp(int32_t Value, int32_t Min, int32_t Max);
     static double cos(double A);
     static double exp(double A);
     static double log(double A, double base);
-    static int32_t max(int32_t A, int32_t B);
-    static int32_t min(int32_t A, int32_t B);
     static int32_t round(double A);
     static double sin(double A);
     static double sqrt(double A);
@@ -36147,7 +36551,7 @@ class UKismetStringTableLibrary : public UBlueprintFunctionLibrary {
     static TArray<FString> GetKeysFromStringTable(const FName TableId);
     static TArray<FName> GetMetaDataIdsFromStringTableEntry(const FName TableId, FString Key);
     static TArray<FName> GetRegisteredStringTables();
-    static FString GetTableEntryMetaData(const FName TableId, FString Key, const FName MetaDataId);
+    static FString GetTableEntryMetaData(const FName TableId, FString Key, const FName MetadataID);
     static FString GetTableEntrySourceString(const FName TableId, FString Key);
     static FString GetTableNamespace(const FName TableId);
     static bool IsRegisteredTableEntry(const FName TableId, FString Key);
@@ -36207,25 +36611,26 @@ class UKismetSystemLibrary : public UBlueprintFunctionLibrary {
     static FString ConvertToRelativePath(FString Filename);
     static void CreateCopyForUndoBuffer(UObject* ObjectToModify);
     static void Delay(const UObject* WorldContextObject, float Duration, FLatentActionInfo LatentInfo);
+    static void DelayUntilNextFrame(const UObject* WorldContextObject, FLatentActionInfo LatentInfo);
     static void DelayUntilNextTick(const UObject* WorldContextObject, FLatentActionInfo LatentInfo);
     static bool DoesClassImplementInterface(const UClass* TestClass, UClass* Interface);
     static bool DoesImplementInterface(const UObject* TestObject, UClass* Interface);
-    static void DrawDebugArrow(const UObject* WorldContextObject, const FVector LineStart, const FVector LineEnd, float ArrowSize, FLinearColor LineColor, float Duration, float Thickness);
-    static void DrawDebugBox(const UObject* WorldContextObject, const FVector Center, FVector Extent, FLinearColor LineColor, const FRotator Rotation, float Duration, float Thickness);
+    static void DrawDebugArrow(const UObject* WorldContextObject, const FVector LineStart, const FVector LineEnd, float ArrowSize, FLinearColor LineColor, float Duration, float Thickness, EDrawDebugSceneDepthPriorityGroup DepthPriority);
+    static void DrawDebugBox(const UObject* WorldContextObject, const FVector Center, FVector Extent, FLinearColor LineColor, const FRotator Rotation, float Duration, float Thickness, EDrawDebugSceneDepthPriorityGroup DepthPriority);
     static void DrawDebugCamera(const ACameraActor* CameraActor, FLinearColor CameraColor, float Duration);
-    static void DrawDebugCapsule(const UObject* WorldContextObject, const FVector Center, float HalfHeight, float Radius, const FRotator Rotation, FLinearColor LineColor, float Duration, float Thickness);
-    static void DrawDebugCircle(const UObject* WorldContextObject, FVector Center, float Radius, int32_t NumSegments, FLinearColor LineColor, float Duration, float Thickness, FVector YAxis, FVector ZAxis, bool bDrawAxis);
+    static void DrawDebugCapsule(const UObject* WorldContextObject, const FVector Center, float HalfHeight, float Radius, const FRotator Rotation, FLinearColor LineColor, float Duration, float Thickness, EDrawDebugSceneDepthPriorityGroup DepthPriority);
+    static void DrawDebugCircle(const UObject* WorldContextObject, FVector Center, float Radius, int32_t NumSegments, FLinearColor LineColor, float Duration, float Thickness, FVector YAxis, FVector ZAxis, bool bDrawAxis, EDrawDebugSceneDepthPriorityGroup DepthPriority);
     static void DrawDebugCone(const UObject* WorldContextObject, const FVector Origin, const FVector Direction, float Length, float AngleWidth, float AngleHeight, int32_t NumSides, FLinearColor LineColor, float Duration, float Thickness);
-    static void DrawDebugConeInDegrees(const UObject* WorldContextObject, const FVector Origin, const FVector Direction, float Length, float AngleWidth, float AngleHeight, int32_t NumSides, FLinearColor LineColor, float Duration, float Thickness);
-    static void DrawDebugCoordinateSystem(const UObject* WorldContextObject, const FVector AxisLoc, const FRotator AxisRot, float Scale, float Duration, float Thickness);
-    static void DrawDebugCylinder(const UObject* WorldContextObject, const FVector Start, const FVector End, float Radius, int32_t Segments, FLinearColor LineColor, float Duration, float Thickness);
+    static void DrawDebugConeInDegrees(const UObject* WorldContextObject, const FVector Origin, const FVector Direction, float Length, float AngleWidth, float AngleHeight, int32_t NumSides, FLinearColor LineColor, float Duration, float Thickness, EDrawDebugSceneDepthPriorityGroup DepthPriority);
+    static void DrawDebugCoordinateSystem(const UObject* WorldContextObject, const FVector AxisLoc, const FRotator AxisRot, float Scale, float Duration, float Thickness, EDrawDebugSceneDepthPriorityGroup DepthPriority);
+    static void DrawDebugCylinder(const UObject* WorldContextObject, const FVector Start, const FVector End, float Radius, int32_t Segments, FLinearColor LineColor, float Duration, float Thickness, EDrawDebugSceneDepthPriorityGroup DepthPriority);
     static void DrawDebugFloatHistoryLocation(const UObject* WorldContextObject, const FDebugFloatHistory& FloatHistory, FVector DrawLocation, FVector2D DrawSize, FLinearColor DrawColor, float Duration);
     static void DrawDebugFloatHistoryTransform(const UObject* WorldContextObject, const FDebugFloatHistory& FloatHistory, const FTransform& DrawTransform, FVector2D DrawSize, FLinearColor DrawColor, float Duration);
     static void DrawDebugFrustum(const UObject* WorldContextObject, const FTransform& FrustumTransform, FLinearColor FrustumColor, float Duration, float Thickness);
-    static void DrawDebugLine(const UObject* WorldContextObject, const FVector LineStart, const FVector LineEnd, FLinearColor LineColor, float Duration, float Thickness);
-    static void DrawDebugPlane(const UObject* WorldContextObject, const FPlane& PlaneCoordinates, const FVector Location, float Size, FLinearColor PlaneColor, float Duration);
-    static void DrawDebugPoint(const UObject* WorldContextObject, const FVector position, float Size, FLinearColor PointColor, float Duration);
-    static void DrawDebugSphere(const UObject* WorldContextObject, const FVector Center, float Radius, int32_t Segments, FLinearColor LineColor, float Duration, float Thickness);
+    static void DrawDebugLine(const UObject* WorldContextObject, const FVector LineStart, const FVector LineEnd, FLinearColor LineColor, float Duration, float Thickness, EDrawDebugSceneDepthPriorityGroup DepthPriority);
+    static void DrawDebugPlane(const UObject* WorldContextObject, const FPlane& PlaneCoordinates, const FVector Location, float Size, FLinearColor PlaneColor, float Duration, EDrawDebugSceneDepthPriorityGroup DepthPriority);
+    static void DrawDebugPoint(const UObject* WorldContextObject, const FVector Position, float Size, FLinearColor PointColor, float Duration, EDrawDebugSceneDepthPriorityGroup DepthPriority);
+    static void DrawDebugSphere(const UObject* WorldContextObject, const FVector Center, float Radius, int32_t Segments, FLinearColor LineColor, float Duration, float Thickness, EDrawDebugSceneDepthPriorityGroup DepthPriority);
     static void DrawDebugString(const UObject* WorldContextObject, const FVector TextLocation, FString Text, AActor* TestBaseActor, FLinearColor TextColor, float Duration);
     static int32_t EndTransaction();
     static bool EqualEqual_PrimaryAssetId(FPrimaryAssetId A, FPrimaryAssetId B);
@@ -36359,6 +36764,7 @@ class UKismetSystemLibrary : public UBlueprintFunctionLibrary {
     static void LoadAsset(const UObject* WorldContextObject, TSoftObjectPtr<UObject> Asset, FDelegate OnLoaded, FLatentActionInfo LatentInfo);
     static void LoadAssetClass(const UObject* WorldContextObject, TSoftClassPtr<UObject> AssetClass, FDelegate OnLoaded, FLatentActionInfo LatentInfo);
     static UObject* LoadAsset_Blocking(TSoftObjectPtr<UObject> Asset);
+    static void LoadAssets(const UObject* WorldContextObject, TArray<TSoftObjectPtr<UObject>> Assets, FDelegate OnLoaded, FLatentActionInfo LatentInfo);
     static UClass* LoadClassAsset_Blocking(TSoftClassPtr<UObject> AssetClass);
     static void LoadInterstitialAd(int32_t AdIdIndex);
     static void LogString(FString InString, bool bPrintToLog);
@@ -36382,6 +36788,7 @@ class UKismetSystemLibrary : public UBlueprintFunctionLibrary {
     static bool NotEqual_SoftObjectReference(const TSoftObjectPtr<UObject>& A, const TSoftObjectPtr<UObject>& B);
     void OnAssetClassLoaded__DelegateSignature(UClass* Loaded);
     void OnAssetLoaded__DelegateSignature(UObject* Loaded);
+    void OnAssetsLoaded__DelegateSignature(const TArray<UObject*>& Loaded);
     static void ParseCommandLine(FString InCmdLine, TArray<FString>& OutTokens, TArray<FString>& OutSwitches, TMap<FString, FString>& OutParams);
     static bool ParseParam(FString InString, FString InParam);
     static bool ParseParamValue(FString InString, FString InParam, FString& OutValue);
@@ -36563,6 +36970,7 @@ struct FLayerActorStats {
 };
 
 struct FLensBloomSettings {
+    float Intensity;
     FGaussianSumBloomSettings GaussianSum;
     FConvolutionBloomSettings Convolution;
     uint8_t Method;
@@ -36823,6 +37231,7 @@ class ULightComponent : public ULightComponentBase {
     float MaxDrawDistance;
     float MaxDistanceFadeRange;
     float DistanceFadeExponent;
+    bool bIgnoreMaxDrawDistanceScale;
     bool bUseTemperature;
     int32_t ShadowMapChannel;
     int32_t PreviewShadowMapChannel;
@@ -36843,6 +37252,8 @@ class ULightComponent : public ULightComponentBase {
     bool bForceCachedShadowsForMovablePrimitives;
     bool bAllowMegaLights;
     uint8_t MegaLightsShadowMethod;
+    bool bOverrideRayEndBias;
+    float RayEndBias;
     FLightingChannels LightingChannels;
     FViewLightingChannels ViewLightingChannels;
     UMaterialInterface* LightFunctionMaterial;
@@ -36890,6 +37301,8 @@ class ULightComponent : public ULightComponentBase {
     void SetLightFunctionMaterialCloseRange(UMaterialInterface* NewLightFunctionMaterial);
     void SetLightFunctionScale(FVector NewLightFunctionScale);
     void SetLightingChannels(bool bChannel0, bool bChannel1, bool bChannel2);
+    void SetMaxDistanceFadeRange(float NewValue);
+    void SetMaxDrawDistance(float NewValue);
     void SetShadowBias(float NewValue);
     void SetShadowSlopeBias(float NewValue);
     void SetSpecularScale(float NewValue);
@@ -37318,7 +37731,6 @@ class UMaterial : public UMaterialInterface {
     bool bUsedWithNiagaraRibbons;
     bool bUsedWithNiagaraMeshParticles;
     bool bUsedWithGeometryCache;
-    bool bUsedWithMaterialCache;
     bool bUsedWithStaticLighting;
     bool bUsedWithMorphTargets;
     bool bUsedWithSplineMeshes;
@@ -37332,6 +37744,7 @@ class UMaterial : public UMaterialInterface {
     bool bUsedWithLidarPointCloud;
     bool bUsedWithVirtualHeightfieldMesh;
     bool bUsedWithNanite;
+    bool bUsedWithVoxels;
     bool bUsedWithVolumetricCloud;
     bool bUsedWithHeterogeneousVolumes;
     bool bUsedWithStaticMesh;
@@ -37404,6 +37817,17 @@ class UMaterial : public UMaterialInterface {
     FGuid StateId;
 };
 
+class UMaterialAggregate : public UDataAsset {
+    TArray<FMaterialAggregateAttribute> Attributes;
+};
+
+struct FMaterialAggregateAttribute {
+    FName Name;
+    EMaterialAggregateAttributeType Type;
+    UMaterialAggregate* Aggregate;
+    FVector4f DefaultValue;
+};
+
 struct FMaterialAttributesInput : public FExpressionInput {
     int64_t PropertyConnectedMask;
 };
@@ -37415,8 +37839,34 @@ class UMaterialBillboardComponent : public UPrimitiveComponent {
     void SetElements(const TArray<FMaterialSpriteElement>& NewElements);
 };
 
+struct FMaterialCacheLayer {
+    uint8_t RenderFormat;
+    uint8_t CompressedFormat;
+    uint8_t ComponentCount;
+    bool bIsSRGB;
+    EMaterialCacheAttributeIdentity Identity;
+    TArray<EMaterialCacheAttribute> Attributes;
+};
+
+class UMaterialCacheStackProvider : public UObject {
+};
+
+class UMaterialCacheVirtualTexture : public UTexture {
+    TWeakObjectPtr<UPrimitiveComponent> OwningComponent;
+    TWeakObjectPtr<UMaterialCacheStackProvider> MaterialStackProvider;
+    UMaterialCacheVirtualTextureTag* Tag;
+    FIntPoint TileCount;
+};
+
+class UMaterialCacheVirtualTextureTag : public UObject {
+    TArray<EMaterialCacheAttribute> Attributes;
+    FIntPoint TileCountMultiplier;
+    TArray<FMaterialCacheLayer> RuntimeLayers;
+    FGuid Guid;
+};
+
 struct FMaterialCachedExpressionData {
-    FMaterialCachedParameterEntry RuntimeEntries[9];
+    FMaterialCachedParameterEntry RuntimeEntries[10];
     TArray<int32_t> ScalarPrimitiveDataIndexValues;
     TArray<int32_t> VectorPrimitiveDataIndexValues;
     TArray<float> ScalarValues;
@@ -37426,6 +37876,7 @@ struct FMaterialCachedExpressionData {
     TArray<FVector4d> DoubleVectorValues;
     TArray<TSoftObjectPtr<UTexture>> TextureValues;
     TArray<TSoftObjectPtr<UTextureCollection>> TextureCollectionValues;
+    TArray<TSoftObjectPtr<UMaterialParameterCollection>> ParameterCollectionValues;
     TArray<TSoftObjectPtr<UFont>> FontValues;
     TArray<int32_t> FontPageValues;
     TArray<TSoftObjectPtr<URuntimeVirtualTexture>> RuntimeVirtualTextureValues;
@@ -37437,12 +37888,17 @@ struct FMaterialCachedExpressionData {
     uint32_t FunctionInfosStateCRC;
     TArray<FMaterialParameterCollectionInfo> ParameterCollectionInfos;
     TArray<ULandscapeGrassType*> GrassTypes;
+    TArray<UMaterialCacheVirtualTextureTag*> MaterialCacheTags;
     FMaterialLayersFunctionsRuntimeData MaterialLayers;
     TArray<FName> DynamicParameterNames;
     TArray<bool> QualityLevelsUsed;
+    uint64_t MaterialCacheUVCoordinatesUsedMask;
     bool bHasMaterialLayers;
     bool bHasRuntimeVirtualTextureOutput;
     bool bHasFirstPersonOutput;
+    bool bUsesTemporalResponsiveness;
+    bool bUsesMotionVectorWorldOffset;
+    bool bSamplesMaterialCache;
     bool bHasMaterialCacheOutput;
     bool bMaterialCacheHasNonUVDerivedExpression;
     bool bHasSceneColor;
@@ -37458,10 +37914,12 @@ struct FMaterialCachedExpressionData {
 
 struct FMaterialCachedExpressionEditorOnlyData {
     FMaterialCachedParameterEntry EditorOnlyEntries;
-    FMaterialCachedParameterEditorEntry EditorEntries[10];
+    FMaterialCachedParameterEditorEntry EditorEntries[11];
     TArray<bool> StaticSwitchValues;
     TArray<FStaticComponentMaskValue> StaticComponentMaskValues;
     TArray<FVector2D> ScalarMinMaxValues;
+    TArray<TSoftObjectPtr<UObject>> ScalarEnumerationValues;
+    TArray<int32_t> ScalarEnumerationIndexValues;
     TArray<TSoftObjectPtr<UCurveLinearColor>> ScalarCurveValues;
     TArray<TSoftObjectPtr<UCurveLinearColorAtlas>> ScalarCurveAtlasValues;
     TArray<FParameterChannelNames> VectorChannelNameValues;
@@ -37532,6 +37990,9 @@ struct FMaterialEditorPromotionSettings {
     FFilePath DefaultNormalTexture;
 };
 
+class IMaterialEnumerationProvider : public UInterface {
+};
+
 class UMaterialExpression : public UObject {
     int32_t MaterialExpressionEditorX;
     int32_t MaterialExpressionEditorY;
@@ -37573,6 +38034,19 @@ class UMaterialExpressionAdd : public UMaterialExpression {
     FExpressionInput B;
     float ConstA;
     float ConstB;
+};
+
+class UMaterialExpressionAggregate : public UMaterialExpression {
+    EMaterialExpressionMakeAggregateKind Kind;
+    UMaterialAggregate* UserAggregate;
+    TArray<FName> AttributeNames;
+    FExpressionInput PrototypeInput;
+    TArray<FMaterialExpressionAggregateEntry> Entries;
+};
+
+struct FMaterialExpressionAggregateEntry {
+    int32_t AttributeIndex;
+    FExpressionInput Input;
 };
 
 class UMaterialExpressionAntialiasedTextureMask : public UMaterialExpressionTextureSampleParameter2D {
@@ -37619,7 +38093,7 @@ class UMaterialExpressionArctangentFast : public UMaterialExpression {
     FExpressionInput Input;
 };
 
-class UMaterialExpressionAtmosphericFogColor : public UMaterialExpression {
+class UMaterialExpressionAtmosphericFogColor : public UMaterialExpressionExternalCodeBase {
     FExpressionInput WorldPosition;
     EPositionOrigin WorldPositionOriginType;
 };
@@ -37643,6 +38117,14 @@ class UMaterialExpressionBlackBody : public UMaterialExpression {
     FExpressionInput Temp;
 };
 
+class UMaterialExpressionBlend : public UMaterialExpression {
+    FExpressionInput A;
+    FExpressionInput B;
+    FExpressionInput alpha;
+    EMaterialExpressionBlendMode PixelAttributesBlendMode;
+    EMaterialExpressionBlendMode VertexAttributesBlendMode;
+};
+
 class UMaterialExpressionBlendMaterialAttributes : public UMaterialExpression {
     FMaterialAttributesInput A;
     FMaterialAttributesInput B;
@@ -37651,7 +38133,7 @@ class UMaterialExpressionBlendMaterialAttributes : public UMaterialExpression {
     uint8_t VertexAttributeBlendType;
 };
 
-class UMaterialExpressionBounds : public UMaterialExpression {
+class UMaterialExpressionBounds : public UMaterialExpressionExternalCodeBase {
     uint8_t Type;
 };
 
@@ -37685,8 +38167,8 @@ class UMaterialExpressionChannelMaskParameter : public UMaterialExpressionVector
 
 class UMaterialExpressionClamp : public UMaterialExpression {
     FExpressionInput Input;
-    FExpressionInput min;
-    FExpressionInput max;
+    FExpressionInput Min;
+    FExpressionInput Max;
     uint8_t ClampMode;
     float MinDefault;
     float MaxDefault;
@@ -37709,6 +38191,9 @@ struct FMaterialExpressionCollection {
 class UMaterialExpressionCollectionParameter : public UMaterialExpression {
     UMaterialParameterCollection* Collection;
     FName ParameterName;
+    FGuid ExpressionGUID;
+    FName Group;
+    int32_t SortPriority;
     FGuid ParameterId;
 };
 
@@ -37746,7 +38231,7 @@ class UMaterialExpressionComponentMask : public UMaterialExpression {
 };
 
 class UMaterialExpressionComposite : public UMaterialExpression {
-    FString SubgraphName;
+    FString SubGraphName;
     UMaterialExpressionPinBase* InputExpressions;
     UMaterialExpressionPinBase* OutputExpressions;
 };
@@ -37904,7 +38389,7 @@ class UMaterialExpressionDistanceCullFade : public UMaterialExpression {
 };
 
 class UMaterialExpressionDistanceFieldApproxAO : public UMaterialExpression {
-    FExpressionInput position;
+    FExpressionInput Position;
     EPositionOrigin WorldPositionOriginType;
     FExpressionInput Normal;
     FExpressionInput BaseDistance;
@@ -37916,7 +38401,7 @@ class UMaterialExpressionDistanceFieldApproxAO : public UMaterialExpression {
 };
 
 class UMaterialExpressionDistanceFieldGradient : public UMaterialExpression {
-    FExpressionInput position;
+    FExpressionInput Position;
     EPositionOrigin WorldPositionOriginType;
 };
 
@@ -37926,7 +38411,7 @@ class UMaterialExpressionDistanceFieldsRenderingSwitch : public UMaterialExpress
 };
 
 class UMaterialExpressionDistanceToNearestSurface : public UMaterialExpression {
-    FExpressionInput position;
+    FExpressionInput Position;
     EPositionOrigin WorldPositionOriginType;
 };
 
@@ -38032,6 +38517,7 @@ class UMaterialExpressionFunctionInput : public UMaterialExpression {
     FVector4f PreviewValue;
     bool bUsePreviewValueAsDefault;
     int32_t SortPriority;
+    uint8_t BlendInputRelevance;
     bool bCompilingFunctionPreview;
 };
 
@@ -38105,6 +38591,12 @@ class UMaterialExpressionIsFirstPerson : public UMaterialExpressionExternalCodeB
 class UMaterialExpressionIsOrthographic : public UMaterialExpressionExternalCodeBase {
 };
 
+class UMaterialExpressionLayerStack : public UMaterialExpressionMaterialAttributeLayers {
+    TArray<FMaterialLayerInput> LayerInputs;
+    TSet<UMaterialFunctionInterface*> AvailableLayers;
+    TSet<UMaterialFunctionInterface*> AvailableBlends;
+};
+
 class UMaterialExpressionLegacyBlendMaterialAttributes : public UMaterialExpressionBlendMaterialAttributes {
     FExpressionInput VertexAttribute_UseA;
     FExpressionInput VertexAttribute_UseB;
@@ -38120,7 +38612,7 @@ class UMaterialExpressionLength : public UMaterialExpression {
 class UMaterialExpressionLightVector : public UMaterialExpressionExternalCodeBase {
 };
 
-class UMaterialExpressionLightmapUVs : public UMaterialExpression {
+class UMaterialExpressionLightmapUVs : public UMaterialExpressionExternalCodeBase {
 };
 
 class UMaterialExpressionLightmassReplace : public UMaterialExpression {
@@ -38193,8 +38685,17 @@ class UMaterialExpressionMaterialAttributeLayers : public UMaterialExpression {
 };
 
 class UMaterialExpressionMaterialCache : public UMaterialExpressionCustomOutput {
-    FExpressionInput Value;
+    bool bIsSample;
+    UMaterialCacheVirtualTextureTag* Tag;
+    TArray<FMaterialExpressionMaterialCacheAttribute> Attributes;
+    FExpressionInput Primitive;
     FExpressionInput UV;
+};
+
+struct FMaterialExpressionMaterialCacheAttribute {
+    FString Decoration;
+    uint64_t ValueType;
+    FExpressionInput Input;
 };
 
 class UMaterialExpressionMaterialFunctionCall : public UMaterialExpression {
@@ -38246,6 +38747,10 @@ class UMaterialExpressionModulo : public UMaterialExpression {
     FExpressionInput B;
 };
 
+class UMaterialExpressionMotionVectorWorldOffsetOutput : public UMaterialExpressionCustomOutput {
+    FExpressionInput Input;
+};
+
 class UMaterialExpressionMultiply : public UMaterialExpression {
     FExpressionInput A;
     FExpressionInput B;
@@ -38286,7 +38791,7 @@ class UMaterialExpressionNeuralNetworkOutput : public UMaterialExpression {
 };
 
 class UMaterialExpressionNoise : public UMaterialExpression {
-    FExpressionInput position;
+    FExpressionInput Position;
     EPositionOrigin WorldPositionOriginType;
     FExpressionInput FilterWidth;
     float Scale;
@@ -38308,10 +38813,10 @@ class UMaterialExpressionNormalize : public UMaterialExpression {
 class UMaterialExpressionObjectBounds : public UMaterialExpressionExternalCodeBase {
 };
 
-class UMaterialExpressionObjectLocalBounds : public UMaterialExpression {
+class UMaterialExpressionObjectLocalBounds : public UMaterialExpressionExternalCodeBase {
 };
 
-class UMaterialExpressionObjectOrientation : public UMaterialExpression {
+class UMaterialExpressionObjectOrientation : public UMaterialExpressionExternalCodeBase {
 };
 
 class UMaterialExpressionObjectPositionWS : public UMaterialExpression {
@@ -38326,13 +38831,13 @@ class UMaterialExpressionOneMinus : public UMaterialExpression {
 };
 
 class UMaterialExpressionOperator : public UMaterialExpression {
+    TArray<FMaterialExpressionOperatorInput> DynamicInputs;
     EMaterialExpressionOperatorKind Operator;
-    FExpressionInput A;
-    FExpressionInput B;
-    FExpressionInput C;
-    float ConstA;
-    float ConstB;
-    float ConstC;
+};
+
+struct FMaterialExpressionOperatorInput {
+    FExpressionInput ExpressionInput;
+    float ConstValue;
 };
 
 class UMaterialExpressionPanner : public UMaterialExpression {
@@ -38364,11 +38869,11 @@ class UMaterialExpressionParticleMacroUV : public UMaterialExpressionExternalCod
 class UMaterialExpressionParticleMotionBlurFade : public UMaterialExpressionExternalCodeBase {
 };
 
-class UMaterialExpressionParticlePositionWS : public UMaterialExpression {
+class UMaterialExpressionParticlePositionWS : public UMaterialExpressionExternalCodeBase {
     EPositionOrigin OriginType;
 };
 
-class UMaterialExpressionParticleRadius : public UMaterialExpression {
+class UMaterialExpressionParticleRadius : public UMaterialExpressionExternalCodeBase {
 };
 
 class UMaterialExpressionParticleRandom : public UMaterialExpressionExternalCodeBase {
@@ -38411,13 +38916,13 @@ class UMaterialExpressionPathTracingRayTypeSwitch : public UMaterialExpression {
     FExpressionInput IndirectVolume;
 };
 
-class UMaterialExpressionPerInstanceCustomData : public UMaterialExpression {
+class UMaterialExpressionPerInstanceCustomData : public UMaterialExpressionExternalCodeBase {
     FExpressionInput DefaultValue;
     float ConstDefaultValue;
     uint32_t DataIndex;
 };
 
-class UMaterialExpressionPerInstanceCustomData3Vector : public UMaterialExpression {
+class UMaterialExpressionPerInstanceCustomData3Vector : public UMaterialExpressionExternalCodeBase {
     FExpressionInput DefaultValue;
     FLinearColor ConstDefaultValue;
     uint32_t DataIndex;
@@ -38460,7 +38965,7 @@ class UMaterialExpressionPreSkinnedNormal : public UMaterialExpressionExternalCo
 class UMaterialExpressionPreSkinnedPosition : public UMaterialExpressionExternalCodeBase {
 };
 
-class UMaterialExpressionPrecomputedAOMask : public UMaterialExpression {
+class UMaterialExpressionPrecomputedAOMask : public UMaterialExpressionExternalCodeBase {
 };
 
 class UMaterialExpressionPreviousFrameSwitch : public UMaterialExpression {
@@ -38514,7 +39019,7 @@ class UMaterialExpressionRotateAboutAxis : public UMaterialExpression {
     FExpressionInput NormalizedRotationAxis;
     FExpressionInput RotationAngle;
     FExpressionInput PivotPoint;
-    FExpressionInput position;
+    FExpressionInput Position;
     float Period;
 };
 
@@ -38600,15 +39105,18 @@ class UMaterialExpressionSaturate : public UMaterialExpression {
     FExpressionInput Input;
 };
 
-class UMaterialExpressionScalarBlueNoise : public UMaterialExpression {
+class UMaterialExpressionScalarBlueNoise : public UMaterialExpressionExternalCodeBase {
 };
 
 class UMaterialExpressionScalarParameter : public UMaterialExpressionParameter {
     float DefaultValue;
-    bool bUseCustomPrimitiveData;
-    uint8_t PrimitiveDataIndex;
+    EMaterialScalarParameterControlType ControlType;
     float SliderMin;
     float SliderMax;
+    TSoftObjectPtr<UObject> Enumeration;
+    uint8_t EnumerationIndex;
+    bool bUseCustomPrimitiveData;
+    uint8_t PrimitiveDataIndex;
 };
 
 class UMaterialExpressionSceneColor : public UMaterialExpression {
@@ -38684,45 +39192,45 @@ class UMaterialExpressionSingleLayerWaterMaterialOutput : public UMaterialExpres
     FExpressionInput ColorScaleBehindWater;
 };
 
-class UMaterialExpressionSkyAtmosphereAerialPerspective : public UMaterialExpression {
+class UMaterialExpressionSkyAtmosphereAerialPerspective : public UMaterialExpressionExternalCodeBase {
     FExpressionInput WorldPosition;
     EPositionOrigin WorldPositionOriginType;
 };
 
-class UMaterialExpressionSkyAtmosphereDistantLightScatteredLuminance : public UMaterialExpression {
+class UMaterialExpressionSkyAtmosphereDistantLightScatteredLuminance : public UMaterialExpressionExternalCodeBase {
 };
 
-class UMaterialExpressionSkyAtmosphereLightDirection : public UMaterialExpression {
+class UMaterialExpressionSkyAtmosphereLightDirection : public UMaterialExpressionExternalCodeBase {
     int32_t LightIndex;
 };
 
-class UMaterialExpressionSkyAtmosphereLightDiskLuminance : public UMaterialExpression {
+class UMaterialExpressionSkyAtmosphereLightDiskLuminance : public UMaterialExpressionExternalCodeBase {
     int32_t LightIndex;
     FExpressionInput DiskAngularDiameterOverride;
 };
 
-class UMaterialExpressionSkyAtmosphereLightIlluminance : public UMaterialExpression {
+class UMaterialExpressionSkyAtmosphereLightIlluminance : public UMaterialExpressionExternalCodeBase {
     int32_t LightIndex;
     FExpressionInput WorldPosition;
     EPositionOrigin WorldPositionOriginType;
 };
 
-class UMaterialExpressionSkyAtmosphereLightIlluminanceOnGround : public UMaterialExpression {
+class UMaterialExpressionSkyAtmosphereLightIlluminanceOnGround : public UMaterialExpressionExternalCodeBase {
     int32_t LightIndex;
 };
 
-class UMaterialExpressionSkyAtmosphereViewLuminance : public UMaterialExpression {
+class UMaterialExpressionSkyAtmosphereViewLuminance : public UMaterialExpressionExternalCodeBase {
     FExpressionInput WorldDirection;
 };
 
-class UMaterialExpressionSkyLightEnvMapSample : public UMaterialExpression {
+class UMaterialExpressionSkyLightEnvMapSample : public UMaterialExpressionExternalCodeBase {
     FExpressionInput Direction;
     FExpressionInput Roughness;
 };
 
 class UMaterialExpressionSmoothStep : public UMaterialExpression {
-    FExpressionInput min;
-    FExpressionInput max;
+    FExpressionInput Min;
+    FExpressionInput Max;
     FExpressionInput Value;
     float ConstMin;
     float ConstMax;
@@ -39064,6 +39572,10 @@ class UMaterialExpressionTangentOutput : public UMaterialExpressionCustomOutput 
     FExpressionInput Input;
 };
 
+class UMaterialExpressionTemporalResponsivenessOutput : public UMaterialExpressionCustomOutput {
+    FExpressionInput Input;
+};
+
 class UMaterialExpressionTemporalSobol : public UMaterialExpression {
     FExpressionInput Index;
     FExpressionInput Seed;
@@ -39212,7 +39724,7 @@ class UMaterialExpressionUserSceneTexture : public UMaterialExpression {
 };
 
 class UMaterialExpressionVectorNoise : public UMaterialExpression {
-    FExpressionInput position;
+    FExpressionInput Position;
     EPositionOrigin WorldPositionOriginType;
     uint8_t NoiseFunction;
     int32_t Quality;
@@ -39303,6 +39815,7 @@ struct FMaterialExternalCodeDeclaration {
     EMaterialShaderFrequency ShaderFrequency;
     TArray<uint8_t> Domains;
     TArray<FMaterialExternalCodeEnvironmentDefine> EnvironmentDefines;
+    EMaterialFeatureLevel MinimumFeatureLevel;
 };
 
 struct FMaterialExternalCodeEnvironmentDefine {
@@ -39335,6 +39848,7 @@ class UMaterialFunctionInstance : public UMaterialFunctionInterface {
     TArray<FDoubleVectorParameterValue> DoubleVectorParameterValues;
     TArray<FTextureParameterValue> TextureParameterValues;
     TArray<FTextureCollectionParameterValue> TextureCollectionParameterValues;
+    TArray<FParameterCollectionParameterValue> ParameterCollectionParameterValues;
     TArray<FFontParameterValue> FontParameterValues;
     TArray<FStaticSwitchParameter> StaticSwitchParameterValues;
     TArray<FStaticComponentMaskParameter> StaticComponentMaskParameterValues;
@@ -39391,6 +39905,7 @@ class UMaterialInstance : public UMaterialInterface {
     TArray<FDoubleVectorParameterValue> DoubleVectorParameterValues;
     TArray<FTextureParameterValue> TextureParameterValues;
     TArray<FTextureCollectionParameterValue> TextureCollectionParameterValues;
+    TArray<FParameterCollectionParameterValue> ParameterCollectionParameterValues;
     TArray<FRuntimeVirtualTextureParameterValue> RuntimeVirtualTextureParameterValues;
     TArray<FSparseVolumeTextureParameterValue> SparseVolumeTextureParameterValues;
     TArray<FFontParameterValue> FontParameterValues;
@@ -39509,6 +40024,10 @@ class UMaterialInterface : public UObject {
 class UMaterialInterfaceEditorOnlyData : public UObject {
 };
 
+struct FMaterialLayerInput : public FExpressionInput {
+    uint8_t InputType;
+};
+
 struct FMaterialLayersFunctions : public FMaterialLayersFunctionsRuntimeData {
     FMaterialLayersFunctionsEditorOnlyData EditorOnly;
     TArray<bool> LayerStates;
@@ -39533,13 +40052,6 @@ struct FMaterialLayersFunctionsEditorOnlyData {
 struct FMaterialLayersFunctionsRuntimeData {
     TArray<UMaterialFunctionInterface*> Layers;
     TArray<UMaterialFunctionInterface*> Blends;
-    FMaterialLayersFunctionsTree Tree;
-};
-
-struct FMaterialLayersFunctionsRuntimeGraphCache {
-};
-
-struct FMaterialLayersFunctionsTree {
 };
 
 struct FMaterialOverrideNanite {
@@ -39552,7 +40064,12 @@ class UMaterialParameterCollection : public UObject {
     FGuid StateId;
     TArray<FCollectionScalarParameter> ScalarParameters;
     TArray<FCollectionVectorParameter> VectorParameters;
+    UMaterialParameterCollection* base;
+    FGuid BaseStateId;
+    TMap<FGuid, float> ScalarParameterBaseOverrides;
+    TMap<FGuid, FLinearColor> VectorParameterBaseOverrides;
 
+    UMaterialParameterCollection* GetBaseParameterCollection() const;
     float GetScalarParameterDefaultValue(FName ParameterName, bool& bParameterFound) const;
     TArray<FName> GetScalarParameterNames() const;
     FLinearColor GetVectorParameterDefaultValue(FName ParameterName, bool& bParameterFound) const;
@@ -39782,12 +40299,14 @@ struct FMeshDrawCommandStatsBudget {
     FName CategoryName;
     TArray<FName> LinkedStatNames;
     int32_t PrimitiveBudget;
+    int32_t VertexBudget;
     int32_t Collection;
     TArray<FName> Passes;
 };
 
 struct FMeshDrawCommandStatsBudgetTotals {
     int32_t PrimitiveBudget;
+    int32_t VertexBudget;
     int32_t Collection;
 };
 
@@ -39835,12 +40354,12 @@ struct FMeshMergingSettings {
 
 struct FMeshNaniteSettings {
     bool bEnabled;
-    bool bPreserveArea;
     bool bExplicitTangents;
     bool bLerpUVs;
     bool bSeparable;
     bool bVoxelNDF;
     bool bVoxelOpacity;
+    ENaniteShapePreservation ShapePreservation;
     int32_t PositionPrecision;
     int32_t NormalPrecision;
     int32_t TangentPrecision;
@@ -40010,6 +40529,7 @@ struct FMirrorTableRow : public FTableRowBase {
 };
 
 class UModel : public UObject {
+    TArray<FBspSurf> Surfs;
 };
 
 class UModelComponent : public UPrimitiveComponent {
@@ -40148,15 +40668,21 @@ struct FNamedVector {
     FName Name;
 };
 
+struct FNaniteAssemblyBoneInfluence {
+    int32_t BoneIndex;
+    float BoneWeight;
+};
+
 struct FNaniteAssemblyData {
     TArray<FNaniteAssemblyPart> Parts;
     TArray<FNaniteAssemblyNode> nodes;
 };
 
 struct FNaniteAssemblyNode {
-    int32_t ParentIndex;
     int32_t PartIndex;
-    FMatrix44f Transform;
+    ENaniteAssemblyNodeTransformSpace TransformSpace;
+    FTransform3f Transform;
+    TArray<FNaniteAssemblyBoneInfluence> BoneInfluences;
 };
 
 struct FNaniteAssemblyPart {
@@ -40407,6 +40933,7 @@ class UNetConnection : public UPlayer {
     AActor* OwningActor;
     int32_t MaxPacket;
     bool InternalAck;
+    TMap<int32_t, UChildConnection*> ChildrenLookup;
     FUniqueNetIdRepl PlayerId;
     double LastReceiveTime;
     int32_t DefaultMaxChannelSize;
@@ -40439,6 +40966,7 @@ class UNetDriver : public UObject {
     UWorld* World;
     UPackage* WorldPackage;
     UClass* NetConnectionClass;
+    UClass* ChildNetConnectionClass;
     UClass* ReplicationDriverClass;
     UClass* ReplicationBridgeClass;
     FName NetDriverName;
@@ -40451,6 +40979,7 @@ class UNetDriver : public UObject {
     bool bNeverApplyNetworkEmulationSettings;
     TWeakObjectPtr<UNetConnection> CurrentTickDispatchConnection;
     UReplicationDriver* ReplicationDriver;
+    bool bSendImmediateAcks;
 };
 
 struct FNetDriverDefinition {
@@ -40468,6 +40997,7 @@ struct FNetDriverReplicationSystemConfig {
     uint32_t MaxReplicationWriterObjectCount;
     uint32_t MaxDeltaCompressedObjectCount;
     uint32_t MaxNetObjectGroupCount;
+    bool bAllowParallelTasks;
 };
 
 class UNetFaultConfig : public UEscalationManagerConfig {
@@ -40501,12 +41031,14 @@ struct FNetworkEmulationProfileDescription {
 
 struct FNetworkMetricConfig {
     FName MetricName;
+    FInstancedStruct Mutator;
     TSoftClassPtr<UNetworkMetricsBaseListener> Class;
     ENetworkMetricEnableMode EnableMode;
 };
 
 class UNetworkMetricsBaseListener : public UObject {
     double IntervalSeconds;
+    TArray<FInstancedStruct> Mutators;
 };
 
 class UNetworkMetricsCSV : public UNetworkMetricsBaseListener {
@@ -40520,6 +41052,36 @@ class UNetworkMetricsConfig : public UObject {
 };
 
 class UNetworkMetricsDatabase : public UObject {
+};
+
+class UNetworkMetricsLog : public UNetworkMetricsBaseListener {
+};
+
+struct FNetworkMetricsMutator {
+    FName NameOverride;
+};
+
+struct FNetworkMetricsMutatorAvg : public FNetworkMetricsMutator {
+    FName MetricName;
+};
+
+struct FNetworkMetricsMutatorInPacketLoss : public FNetworkMetricsMutatorPercent {
+};
+
+struct FNetworkMetricsMutatorMax : public FNetworkMetricsMutator {
+    FName MetricName;
+};
+
+struct FNetworkMetricsMutatorMin : public FNetworkMetricsMutator {
+    FName MetricName;
+};
+
+struct FNetworkMetricsMutatorOutPacketLoss : public FNetworkMetricsMutatorPercent {
+};
+
+struct FNetworkMetricsMutatorPercent : public FNetworkMetricsMutator {
+    FName NumeratorName;
+    FName DenominatorName;
 };
 
 class UNetworkMetricsPerfCounters : public UNetworkMetricsBaseListener {
@@ -40536,24 +41098,37 @@ class UNetworkPhysicsComponent : public UActorComponent {
     FNetworkPhysicsRewindDataInputProxy ReplicatedInputs;
     FNetworkPhysicsRewindDataRemoteInputProxy ReplicatedRemoteInputs;
     FNetworkPhysicsRewindDataStateProxy ReplicatedStates;
+    FNetworkPhysicsDataCollection ReplicatedInputCollection;
+    FNetworkPhysicsDataCollection ReplicatedRemoteInputCollection;
+    FNetworkPhysicsDataCollection ReplicatedStateCollection;
     uint16_t InputsToNetwork_Owner;
 
     void MulticastReceiveImportantInputData(const FNetworkPhysicsRewindDataImportantInputProxy ServerInputs);
     void MulticastReceiveImportantStateData(const FNetworkPhysicsRewindDataImportantStateProxy ServerStates);
     void OnRep_SetReplicatedDeltaSourceInput();
     void OnRep_SetReplicatedDeltaSourceState();
+    void OnRep_SetReplicatedInputCollection();
     void OnRep_SetReplicatedInputs();
+    void OnRep_SetReplicatedRemoteInputCollection();
     void OnRep_SetReplicatedRemoteInputs();
+    void OnRep_SetReplicatedStateCollection();
     void OnRep_SetReplicatedStates();
     void ServerReceiveDeltaSourceInputFrame(const int32_t Frame);
     void ServerReceiveDeltaSourceStateFrame(const int32_t Frame);
     void ServerReceiveImportantInputData(const FNetworkPhysicsRewindDataImportantInputProxy ClientInputs);
+    void ServerReceiveInputCollection(const FNetworkPhysicsDataCollection ClientInputCollection);
     void ServerReceiveInputData(const FNetworkPhysicsRewindDataInputProxy ClientInputs);
 };
 
-struct FNetworkPhysicsData {
+struct FNetworkPhysicsData : public FNetworkPhysicsPayload {
+};
+
+struct FNetworkPhysicsDataCollection {
+    TArray<FInstancedStruct> DataArray;
+};
+
+struct FNetworkPhysicsPayload {
     int32_t ServerFrame;
-    int32_t LocalFrame;
 };
 
 struct FNetworkPhysicsRewindDataDeltaSourceInputProxy : public FNetworkPhysicsRewindDataProxy {
@@ -40585,118 +41160,133 @@ struct FNetworkPhysicsSettings {
     bool bOverrideSimProxyRepMode;
     EPhysicsReplicationMode SimProxyRepMode;
     bool bFocalParticleInPhysicsReplicationLOD;
+    float EventSchedulingMinDelaySeconds;
 };
 
 class UNetworkPhysicsSettingsComponent : public UActorComponent {
+    UNetworkPhysicsSettingsDataAsset* SettingsDataAsset;
+
+    void OnComponentPhysicsStateChanged(UPrimitiveComponent* ChangedComponent, EComponentPhysicsStateChange StateChange);
+};
+
+struct FNetworkPhysicsSettingsData {
     FNetworkPhysicsSettings GeneralSettings;
     FNetworkPhysicsSettingsDefaultReplication DefaultReplicationSettings;
     FNetworkPhysicsSettingsPredictiveInterpolation PredictiveInterpolationSettings;
     FNetworkPhysicsSettingsResimulation ResimulationSettings;
     FNetworkPhysicsSettingsNetworkPhysicsComponent NetworkPhysicsComponentSettings;
+};
 
-    void OnComponentPhysicsStateChanged(UPrimitiveComponent* ChangedComponent, EComponentPhysicsStateChange StateChange);
+class UNetworkPhysicsSettingsDataAsset : public UDataAsset {
+    FNetworkPhysicsSettingsData Settings;
 };
 
 struct FNetworkPhysicsSettingsDefaultReplication {
     bool bOverrideMaxLinearHardSnapDistance;
-    float MaxLinearHardSnapDistance;
     bool bOverrideDefaultLegacyHardsnapInPT;
-    bool bHardsnapInPhysicsThread;
     bool bOverrideCorrectConnectedBodies;
-    bool bCorrectConnectedBodies;
     bool bOverrideCorrectConnectedBodiesFriction;
+    float MaxLinearHardSnapDistance;
+    bool bHardsnapInPhysicsThread;
+    bool bCorrectConnectedBodies;
     bool bCorrectConnectedBodiesFriction;
 };
 
 struct FNetworkPhysicsSettingsNetworkPhysicsComponent {
     bool bOverrideRedundantInputs;
-    uint16_t RedundantInputs;
     bool bOverrideRedundantRemoteInputs;
-    uint16_t RedundantRemoteInputs;
     bool bOverrideRedundantStates;
-    uint16_t RedundantStates;
     bool bOverrideCompareStateToTriggerRewind;
-    bool bCompareStateToTriggerRewind;
     bool bOverridebCompareStateToTriggerRewindIncludeSimProxies;
-    bool bCompareStateToTriggerRewindIncludeSimProxies;
     bool bOverrideCompareInputToTriggerRewind;
-    bool bCompareInputToTriggerRewind;
     bool bOverrideEnableUnreliableFlow;
-    bool bEnableUnreliableFlow;
     bool bOverrideEnableReliableFlow;
-    bool bEnableReliableFlow;
     bool bOverrideApplyDataInsteadOfMergeData;
-    bool bApplyDataInsteadOfMergeData;
     bool bOverrideAllowInputExtrapolation;
-    bool bAllowInputExtrapolation;
     bool bOverrideValidateDataOnGameThread;
-    bool bValidateDataOnGameThread;
     bool bOverrideApplySimProxyStateAtRuntime;
-    bool bApplySimProxyStateAtRuntime;
     bool bOverrideApplySimProxyInputAtRuntime;
+    bool bOverrideTriggerResimOnInputReceive;
+    bool bOverrideApplyInputDecayOverSetTime;
+    bool bOverrideInputDecaySetTime;
+    uint16_t RedundantInputs;
+    uint16_t RedundantRemoteInputs;
+    uint16_t RedundantStates;
+    bool bCompareStateToTriggerRewind;
+    bool bCompareStateToTriggerRewindIncludeSimProxies;
+    bool bCompareInputToTriggerRewind;
+    bool bEnableUnreliableFlow;
+    bool bEnableReliableFlow;
+    bool bApplyDataInsteadOfMergeData;
+    bool bAllowInputExtrapolation;
+    bool bValidateDataOnGameThread;
+    bool bApplySimProxyStateAtRuntime;
     bool bApplySimProxyInputAtRuntime;
+    bool bTriggerResimOnInputReceive;
+    bool bApplyInputDecayOverSetTime;
+    float InputDecaySetTime;
     FRuntimeFloatCurve InputDecayCurve;
 };
 
 struct FNetworkPhysicsSettingsPredictiveInterpolation {
     bool bOverridePosCorrectionTimeBase;
-    float PosCorrectionTimeBase;
     bool bOverridePosCorrectionTimeMin;
-    float PosCorrectionTimeMin;
     bool bOverridePosCorrectionTimeMultiplier;
-    float PosCorrectionTimeMultiplier;
     bool bOverrideRotCorrectionTimeBase;
-    float RotCorrectionTimeBase;
     bool bOverrideRotCorrectionTimeMin;
-    float RotCorrectionTimeMin;
     bool bOverrideRotCorrectionTimeMultiplier;
-    float RotCorrectionTimeMultiplier;
     bool bOverridePosInterpolationTimeMultiplier;
-    float PosInterpolationTimeMultiplier;
     bool bOverrideRotInterpolationTimeMultiplier;
-    float RotInterpolationTimeMultiplier;
     bool bOverrideSoftSnapPosStrength;
-    float SoftSnapPosStrength;
     bool bOverrideSoftSnapRotStrength;
-    float SoftSnapRotStrength;
     bool bOverrideSoftSnapToSource;
-    bool bSoftSnapToSource;
     bool bOverrideDisableSoftSnap;
-    bool bDisableSoftSnap;
     bool bOverrideSkipVelocityRepOnPosEarlyOut;
-    bool bSkipVelocityRepOnPosEarlyOut;
     bool bOverridePostResimWaitForUpdate;
-    bool bPostResimWaitForUpdate;
     bool bOverrideCorrectConnectedBodies;
-    bool bCorrectConnectedBodies;
     bool bOverrideCorrectConnectedBodiesFriction;
+    float PosCorrectionTimeBase;
+    float PosCorrectionTimeMin;
+    float PosCorrectionTimeMultiplier;
+    float RotCorrectionTimeBase;
+    float RotCorrectionTimeMin;
+    float RotCorrectionTimeMultiplier;
+    float PosInterpolationTimeMultiplier;
+    float RotInterpolationTimeMultiplier;
+    float SoftSnapPosStrength;
+    float SoftSnapRotStrength;
+    bool bSoftSnapToSource;
+    bool bDisableSoftSnap;
+    bool bSkipVelocityRepOnPosEarlyOut;
+    bool bPostResimWaitForUpdate;
+    bool bCorrectConnectedBodies;
     bool bCorrectConnectedBodiesFriction;
 };
 
 struct FNetworkPhysicsSettingsResimulation {
-    uint32_t bOverrideResimulationErrorThreshold;
-    uint32_t ResimulationErrorThreshold;
     bool bOverrideResimulationErrorPositionThreshold;
-    float ResimulationErrorPositionThreshold;
     bool bOverrideResimulationErrorRotationThreshold;
-    float ResimulationErrorRotationThreshold;
     bool bOverrideResimulationErrorLinearVelocityThreshold;
-    float ResimulationErrorLinearVelocityThreshold;
     bool bOverrideResimulationErrorAngularVelocityThreshold;
-    float ResimulationErrorAngularVelocityThreshold;
     bool bOverrideRuntimeCorrectionEnabled;
-    bool bRuntimeCorrectionEnabled;
     bool bOverrideRuntimeVelocityCorrection;
-    bool bRuntimeVelocityCorrection;
     bool bOverrideRuntimeCorrectConnectedBodies;
-    bool bRuntimeCorrectConnectedBodies;
     bool bOverridePosStabilityMultiplier;
-    float PosStabilityMultiplier;
     bool bOverrideRotStabilityMultiplier;
-    float RotStabilityMultiplier;
     bool bOverrideVelStabilityMultiplier;
-    float VelStabilityMultiplier;
     bool bOverrideAngVelStabilityMultiplier;
+    bool bOverrideResimulationErrorThreshold;
+    uint32_t ResimulationErrorThreshold;
+    float ResimulationErrorPositionThreshold;
+    float ResimulationErrorRotationThreshold;
+    float ResimulationErrorLinearVelocityThreshold;
+    float ResimulationErrorAngularVelocityThreshold;
+    bool bRuntimeCorrectionEnabled;
+    bool bRuntimeVelocityCorrection;
+    bool bRuntimeCorrectConnectedBodies;
+    float PosStabilityMultiplier;
+    float RotStabilityMultiplier;
+    float VelStabilityMultiplier;
     float AngVelStabilityMultiplier;
     FNetworkPhysicsSettingsResimulationErrorCorrection ResimulationErrorCorrectionSettings;
 };
@@ -40707,6 +41297,11 @@ struct FNetworkPhysicsSettingsResimulationErrorCorrection {
     float ResimErrorMaximumDistanceBeforeSnapping;
     float ResimErrorMaximumDesyncTimeBeforeSnapping;
     float ResimErrorDirectionalDecayMultiplier;
+    bool bRenderInterpApplyExponentialDecay;
+    float RenderInterpExponentialDecayLinearHalfLife;
+    float RenderInterpExponentialDecayAngularHalfLife;
+    float RenderInterpMinimumLinearThreshold;
+    float RenderInterpMinimumAngularThreshold;
 };
 
 class UNetworkPhysicsSystem : public UWorldSubsystem {
@@ -40758,6 +41353,9 @@ struct FNewLevelInstanceParams {
 };
 
 class ANoPawnPlayerController : public APlayerController {
+
+    void ServerEnableReplicationToConnection(bool bEnable);
+    void ServerSetViewTargetPosition(FVector ViewTargetPos);
 };
 
 struct FNodeItem {
@@ -40898,6 +41496,8 @@ struct FPacketSimulationSettings {
     int32_t PktJitter;
     int32_t PktFrameDelay;
     int32_t PktIncomingFrameDelay;
+    int32_t PktBufferBloatInMS;
+    int32_t PktIncomingBufferBloatInMS;
 };
 
 class APainCausingVolume : public APhysicsVolume {
@@ -40911,7 +41511,7 @@ class APainCausingVolume : public APhysicsVolume {
 };
 
 struct FPaintedVertex {
-    FVector position;
+    FVector Position;
     FColor Color;
     FVector4 Normal;
 };
@@ -40921,6 +41521,12 @@ struct FParameterChannelNames {
     FText G;
     FText B;
     FText A;
+};
+
+struct FParameterCollectionParameterValue {
+    FMaterialParameterInfo ParameterInfo;
+    UMaterialParameterCollection* ParameterValue;
+    FGuid ExpressionGUID;
 };
 
 struct FParameterGroupData {
@@ -41062,7 +41668,7 @@ class UParticleModuleAttractorParticle : public UParticleModuleAttractorBase {
 };
 
 class UParticleModuleAttractorPoint : public UParticleModuleAttractorBase {
-    FRawDistributionVector position;
+    FRawDistributionVector Position;
     FRawDistributionFloat Range;
     FRawDistributionFloat Strength;
     bool StrengthByDistance;
@@ -41078,7 +41684,7 @@ class UParticleModuleAttractorPoint : public UParticleModuleAttractorBase {
 };
 
 class UParticleModuleAttractorPointGravity : public UParticleModuleAttractorBase {
-    FVector position;
+    FVector Position;
     float Radius;
     UDistributionFloat* Strength;
     FRawDistributionFloat StrengthRaw;
@@ -41090,7 +41696,7 @@ class UParticleModuleBeamBase : public UParticleModule {
 class UParticleModuleBeamModifier : public UParticleModuleBeamBase {
     uint8_t ModifierType;
     FBeamModifierOptions PositionOptions;
-    FRawDistributionVector position;
+    FRawDistributionVector Position;
     FBeamModifierOptions TangentOptions;
     FRawDistributionVector Tangent;
     bool bAbsoluteTangent;
@@ -42142,6 +42748,7 @@ class UPhysicsAsset : public UObject {
     bool bNotForDedicatedServer;
     UThumbnailInfo* ThumbnailInfo;
     TArray<UBodySetup*> BodySetup;
+    TArray<UAssetUserData*> AssetUserData;
 };
 
 struct FPhysicsAssetSolverSettings {
@@ -42194,6 +42801,7 @@ class UPhysicsConstraintComponent : public USceneComponent {
     float GetCurrentTwist() const;
     bool IsBroken();
     bool IsProjectionEnabled() const;
+    void ReInitConstraintAndApplyPhysicsState(UPrimitiveComponent* ChangedComponent, EComponentPhysicsStateChange StateChange);
     void SetAngularBreakable(bool bAngularBreakable, float AngularBreakThreshold);
     void SetAngularDriveAccelerationMode(bool bAccelerationMode);
     void SetAngularDriveMode(uint8_t DriveMode);
@@ -43001,6 +43609,7 @@ class UPostProcessComponent : public USceneComponent {
     float BlendWeight;
     bool bEnabled;
     bool bUnbound;
+    FGuid VolumeGuid;
 
     void AddOrUpdateBlendable(TScriptInterface<IBlendableInterface> InBlendableObject, float InWeight);
 };
@@ -43048,6 +43657,7 @@ struct FPostProcessSettings {
     bool bOverride_AmbientCubemapIntensity;
     bool bOverride_BloomMethod;
     bool bOverride_BloomIntensity;
+    bool bOverride_BloomGaussianIntensity;
     bool bOverride_BloomThreshold;
     bool bOverride_Bloom1Tint;
     bool bOverride_Bloom1Size;
@@ -43062,6 +43672,7 @@ struct FPostProcessSettings {
     bool bOverride_Bloom6Tint;
     bool bOverride_Bloom6Size;
     bool bOverride_BloomSizeScale;
+    bool bOverride_BloomConvolutionIntensity;
     bool bOverride_BloomConvolutionTexture;
     bool bOverride_BloomConvolutionScatterDispersion;
     bool bOverride_BloomConvolutionSize;
@@ -43292,6 +43903,7 @@ struct FPostProcessSettings {
     float SceneFringeIntensity;
     float ChromaticAberrationStartOffset;
     float BloomIntensity;
+    float BloomGaussianIntensity;
     float BloomThreshold;
     float BloomSizeScale;
     float Bloom1Size;
@@ -43306,6 +43918,7 @@ struct FPostProcessSettings {
     FLinearColor Bloom4Tint;
     FLinearColor Bloom5Tint;
     FLinearColor Bloom6Tint;
+    float BloomConvolutionIntensity;
     float BloomConvolutionScatterDispersion;
     float BloomConvolutionSize;
     UTexture2D* BloomConvolutionTexture;
@@ -43499,6 +44112,7 @@ class APostProcessVolume : public AVolume {
     float BlendWeight;
     bool bEnabled;
     bool bUnbound;
+    FGuid VolumeGuid;
 
     void AddOrUpdateBlendable(TScriptInterface<IBlendableInterface> InBlendableObject, float InWeight);
 };
@@ -43693,6 +44307,7 @@ class UPrimitiveComponent : public USceneComponent {
     bool bVisibleInSceneCaptureOnly;
     bool bHiddenInSceneCapture;
     bool bRayTracingFarField;
+    bool bLumenHeightfield;
     EFirstPersonPrimitiveType FirstPersonPrimitiveType;
     bool bHasNoStreamableTextures;
     bool bStaticWhenNotMoveable;
@@ -43812,12 +44427,14 @@ class UPrimitiveComponent : public USceneComponent {
     void SetAffectDistanceFieldLighting(bool NewAffectDistanceFieldLighting);
     void SetAffectDynamicIndirectLighting(bool bNewAffectDynamicIndirectLighting);
     void SetAffectIndirectLightingWhileHidden(bool bNewAffectIndirectLightingWhileHidden);
+    void SetAllAllowPartialIslandSleep(bool InAllowPartialIslandSleep);
     void SetAllMassScale(float InMassScale);
     void SetAllPhysicsAngularVelocityInDegrees(const FVector& NewAngVel, bool bAddToCurrent);
     void SetAllPhysicsAngularVelocityInRadians(const FVector& NewAngVel, bool bAddToCurrent);
     void SetAllPhysicsLinearVelocity(FVector NewVel, bool bAddToCurrent);
     void SetAllUseCCD(bool InUseCCD);
     void SetAllUseMACD(bool InUseMACD);
+    void SetAllowPartialIslandSleep(bool InAllowPartialIslandSleep, FName BoneName);
     void SetAngularDamping(float InDamping);
     void SetBoundsScale(float NewBoundsScale);
     void SetCastContactShadow(bool bInCastContactShadow);
@@ -43904,6 +44521,45 @@ struct FPrimitiveComponentInstanceData : public FSceneComponentInstanceData {
 };
 
 struct FPrimitiveInstanceId {
+};
+
+struct FProceduralISMComponentDescriptor {
+    uint32_t Hash;
+    TSoftObjectPtr<UStaticMesh> StaticMesh;
+    TArray<UMaterialInterface*> OverrideMaterials;
+    UMaterialInterface* OverlayMaterial;
+    TArray<URuntimeVirtualTexture*> RuntimeVirtualTextures;
+    int32_t NumInstances;
+    int32_t NumCustomFloats;
+    FBox WorldBounds;
+    int32_t InstanceMinDrawDistance;
+    int32_t InstanceStartCullDistance;
+    int32_t InstanceEndCullDistance;
+    uint8_t Mobility;
+    ERuntimeVirtualTextureMainPassType VirtualTextureRenderPassType;
+    FLightingChannels LightingChannels;
+    ERendererStencilMask CustomDepthStencilWriteMask;
+    int32_t VirtualTextureCullMips;
+    int32_t TranslucencySortPriority;
+    int32_t CustomDepthStencilValue;
+    int32_t RayTracingGroupId;
+    ERayTracingGroupCullingPriority RayTracingGroupCullingPriority;
+    bool bVisibleInRayTracing;
+    bool bCastShadow;
+    bool bEmissiveLightSource;
+    bool bCastDynamicShadow;
+    bool bCastStaticShadow;
+    bool bCastContactShadow;
+    bool bCastShadowAsTwoSided;
+    bool bCastHiddenShadow;
+    bool bReceivesDecals;
+    bool bUseAsOccluder;
+    bool bRenderCustomDepth;
+    bool bEvaluateWorldPositionOffset;
+    bool bReverseCulling;
+    int32_t WorldPositionOffsetDisableDistance;
+    EShadowCacheInvalidationBehavior ShadowCacheInvalidationBehavior;
+    uint8_t DetailMode;
 };
 
 class UProjectileMovementComponent : public UMovementComponent {
@@ -44238,8 +44894,6 @@ class URendererOverrideSettings : public UDeveloperSettings {
 
 class URendererSettings : public UDeveloperSettings {
     uint8_t MobileShadingPath;
-    bool bMobileSupportDeferredOnOpenGL;
-    bool bMobileSupportGPUScene;
     uint8_t MobileAntiAliasing;
     uint8_t MobileFloatPrecisionMode;
     bool bMobileAllowDitheredLODTransition;
@@ -44260,7 +44914,7 @@ class URendererSettings : public UDeveloperSettings {
     bool bVirtualTextureEnableAutoImport;
     bool bEnableVirtualTextureOpacityMask;
     bool bMeshPaintVirtualTextureSupport;
-    bool VirtualTextureSupport16BitPageTable;
+    EVTPageTableMode VirtualTexturePageTableMode;
     uint32_t MeshPaintVirtualTextureTileSize;
     uint32_t MeshPaintVirtualTextureTileBorderSize;
     bool MeshPaintVirtualTextureUseCompression;
@@ -44359,6 +45013,7 @@ class URendererSettings : public UDeveloperSettings {
     bool bSupportExpFogMatchesVolumetricFog;
     bool bSupportLocalFogVolumes;
     bool bSupportCloudShadowOnForwardLitTranslucent;
+    bool bClusteredDeferredShadingenableForProject;
     uint8_t LightFunctionAtlasPixelFormat;
     bool bVolumetricFogUsesLightFunctionAtlas;
     bool bDeferredLightingUsesLightFunctionAtlas;
@@ -44384,6 +45039,10 @@ class URendererSettings : public UDeveloperSettings {
     bool bSupportTranslucentPerObjectShadow;
     bool bSupportCloudShadowOnSingleLayerWater;
     bool bEnableSubstrate;
+    uint8_t SubstrateGBufferFormat;
+    uint32_t SubstrateProjectClosuresPerPixel;
+    uint8_t SubstrateClosurePerPixelOverride;
+    uint32_t SubstrateProjectBytesPerPixel;
     bool SubstrateOpaqueMaterialRoughRefraction;
     bool SubstrateTranslucentMaterialRoughRefraction;
     bool SubstrateDebugAdvancedVisualizationShaders;
@@ -44409,15 +45068,16 @@ class URendererSettings : public UDeveloperSettings {
     bool bSupportDepthOnlyIndexBuffers;
     bool bSupportReversedIndexBuffers;
     bool bMobileAmbientOcclusion;
+    bool bMobileScreenSpaceReflections;
     bool bMobileDBuffer;
+    bool bMobileEnableAlphaChannelInPostProcessing;
     bool bUseUnlimitedBoneInfluences;
     bool bAlwaysUseDeformerForUnlimitedBoneInfluences;
     int32_t UnlimitedBonInfluencesThreshold;
     FPerPlatformInt DefaultBoneInfluenceLimit;
     FPerPlatformInt MaxSkinBones;
     uint8_t MobilePlanarReflectionMode;
-    bool bMobileScreenSpaceReflections;
-    bool bMobileSupportsGen4TAA;
+    bool bEnableNaniteFoliage;
     FPerPlatformBool bStreamSkeletalMeshLODs;
     FPerPlatformBool bDiscardSkeletalMeshOptionalLODs;
     FSoftObjectPath VisualizeCalibrationColorMaterialPath;
@@ -44458,7 +45118,7 @@ struct FRepRootMotionMontage {
     bool bIsActive;
     bool bRelativePosition;
     bool bRelativeRotation;
-    float position;
+    float Position;
     FVector_NetQuantize100 Location;
     FRotator Rotation;
     UPrimitiveComponent* MovementBase;
@@ -44602,7 +45262,7 @@ struct FRigidBodyErrorCorrection {
 };
 
 struct FRigidBodyState {
-    FVector_NetQuantize100 position;
+    FVector_NetQuantize100 Position;
     FQuat Quaternion;
     FVector_NetQuantize100 LinVel;
     FVector_NetQuantize100 AngVel;
@@ -44771,8 +45431,8 @@ struct FRuntimePartitionDesc {
 
 struct FRuntimePartitionHLODSetup {
     FName Name;
-    bool bIsSpatiallyLoaded;
     URuntimePartition* PartitionLayer;
+    bool bIsSpatiallyLoaded;
 };
 
 class URuntimePartitionLHGrid : public URuntimePartition {
@@ -45021,6 +45681,7 @@ class USceneCaptureComponent2D : public USceneCaptureComponent {
     bool bMainViewCamera;
     bool bInheritMainViewCameraPostProcessSettings;
     bool bIgnoreScreenPercentage;
+    bool bForceTAA;
     FIntPoint MainViewResolutionDivisor;
     FName UserSceneTextureBaseColor;
     FName UserSceneTextureNormal;
@@ -45399,14 +46060,13 @@ struct FSkeletalMaterial {
 };
 
 class USkeletalMesh : public USkinnedAsset {
+    TArray<FSkeletalMeshSourceModel> SourceModels;
     USkeleton* Skeleton;
     FBoxSphereBounds ImportedBounds;
     FBoxSphereBounds ExtendedBounds;
     FVector PositiveBoundsExtension;
     FVector NegativeBoundsExtension;
     TArray<FSkeletalMaterial> Materials;
-    FMeshNaniteSettings NaniteSettings;
-    TArray<FSkeletalMeshLODInfo> LODInfo;
     FPerQualityLevelInt MinQualityLevelLOD;
     FPerPlatformInt MinLOD;
     FPerPlatformBool DisableBelowMinLodStripping;
@@ -45434,6 +46094,7 @@ class USkeletalMesh : public USkinnedAsset {
     UMaterialInterface* OverlayMaterial;
     float OverlayMaterialMaxDrawDistance;
     uint8_t ForwardAxis;
+    TArray<FSkeletalMeshLODInfo> LODInfo;
 
     USkeletalMeshSocket* FindSocketAndIndex(FName InSocketName, int32_t& OutIndex) const;
     FBoxSphereBounds GetBounds() const;
@@ -45458,6 +46119,7 @@ class USkeletalMesh : public USkinnedAsset {
     UMeshDeformerCollection* GetTargetMeshDeformers() const;
     bool IsSectionUsingCloth(int32_t InSectionIndex, bool bCheckCorrespondingSections) const;
     TArray<FString> K2_GetAllMorphTargetNames() const;
+    TArray<FString> K2_GetAllSkinWeightProfileNames() const;
     int32_t NumSockets() const;
     void SetDefaultAnimatingRig(TSoftObjectPtr<UObject> InAnimatingRig);
     void SetLODSettings(USkeletalMeshLODSettings* InLODSettings);
@@ -45577,7 +46239,7 @@ class USkeletalMeshComponent : public USkinnedMeshComponent {
     UClass* ClothingSimulationFactory;
     float TeleportDistanceThreshold;
     float TeleportRotationThreshold;
-    UClothingSimulationInteractor* ClothingInteractor;
+    TArray<FClothingSimulationInstance> ClothingSimulationInstances;
     TMap<FName, float> MorphTargetCurves;
     FMulticastInlineDelegate OnAnimInitialized;
     uint32_t LastPoseTickFrame;
@@ -45602,7 +46264,7 @@ class USkeletalMeshComponent : public USkinnedMeshComponent {
     FVector GetBoneLinearVelocity(const FName& InBoneName);
     float GetBoneMass(FName BoneName, bool bScaleMass) const;
     float GetClothMaxDistanceScale() const;
-    UClothingSimulationInteractor* GetClothingSimulationInteractor() const;
+    UClothingSimulationInteractor* GetClothingSimulationInteractor(const FName ClothingAssetName) const;
     FConstraintInstanceAccessor GetConstraintByName(FName ConstraintName, bool bIncludesTerminated);
     void GetConstraints(bool bIncludesTerminated, TArray<FConstraintInstanceAccessor>& OutConstraints);
     void GetConstraintsFromBody(FName BodyName, bool bParentConstraints, bool bChildConstraints, bool bIncludesTerminated, TArray<FConstraintInstanceAccessor>& OutConstraints);
@@ -45637,7 +46299,7 @@ class USkeletalMeshComponent : public USkinnedMeshComponent {
     bool K2_GetClosestPointOnPhysicsAsset(const FVector& WorldPosition, FVector& ClosestWorldPosition, FVector& Normal, FName& BoneName, float& Distance) const;
     void LinkAnimClassLayers(UClass* InClass);
     void LinkAnimGraphByTag(FName InTag, UClass* InClass);
-    void OverrideAnimationData(UAnimationAsset* InAnimToPlay, bool bIsLooping, bool bIsPlaying, float position, float PlayRate);
+    void OverrideAnimationData(UAnimationAsset* InAnimToPlay, bool bIsLooping, bool bIsPlaying, float Position, float PlayRate);
     void Play(bool bLooping);
     void PlayAnimation(UAnimationAsset* NewAnimToPlay, bool bLooping);
     void RecreateClothingActors();
@@ -45676,6 +46338,7 @@ class USkeletalMeshComponent : public USkinnedMeshComponent {
     void SetEnableAnimation(bool bNewEnableAnimation);
     void SetEnableBodyGravity(bool bEnableGravity, FName BoneName);
     void SetEnableGravityOnAllBodiesBelow(bool bEnableGravity, FName BoneName, bool bIncludeSelf);
+    void SetEnablePerPolyCollision(bool bInEnablePerPolyCollision);
     void SetEnablePhysicsBlending(bool bNewBlendPhysics);
     void SetMorphTarget(FName MorphTargetName, float Value, bool bRemoveZeroWeight);
     void SetNotifyRigidBodyCollisionBelow(bool bNewNotifyRigidBodyCollision, FName BoneName, bool bIncludeSelf);
@@ -45742,12 +46405,12 @@ struct FSkeletalMeshLODInfo {
     UAnimSequence* BakePoseOverride;
     ESkinCacheUsage SkinCacheUsage;
     float MorphTargetPositionErrorTolerance;
+    TArray<FSkeletalMeshVertexAttributeInfo> VertexAttributes;
     bool bHasBeenSimplified;
     bool bHasPerLODVertexColors;
     bool bAllowCPUAccess;
     bool bBuildHalfEdgeBuffers;
     bool bAllowMeshDeformer;
-    TArray<FSkeletalMeshVertexAttributeInfo> VertexAttributes;
     bool bSupportUniformlyDistributedSampling;
 };
 
@@ -45856,7 +46519,7 @@ class USkeletalMeshSocket : public UObject {
     void InitializeSocketFromLocation(const USkeletalMeshComponent* SkelComp, FVector WorldLocation, FVector WorldNormal);
 };
 
-struct FSkeletalMeshSourceModel {
+struct FSkeletalMeshSourceModel : public FSkeletalMeshLODInfo {
     int32_t TriangleCount;
     int32_t VertexCount;
     FBoxSphereBounds Bounds;
@@ -45933,6 +46596,7 @@ class USkinnedMeshComponent : public UMeshComponent {
     int32_t ForcedLodModel;
     int32_t MinLodModel;
     float StreamingDistanceMultiplier;
+    float NanitePixelProgrammableDistance;
     TArray<FSkelMeshComponentLODInfo> LODInfo;
     EVisibilityBasedAnimTickOption VisibilityBasedAnimTickOption;
     bool bOverrideMinLOD;
@@ -45956,7 +46620,6 @@ class USkinnedMeshComponent : public UMeshComponent {
     bool bRenderStatic;
     bool bIgnoreLeaderPoseComponentLOD;
     bool bEvaluateWorldPositionOffset;
-    float NanitePixelProgrammableDistance;
     int32_t WorldPositionOffsetDisableDistance;
     bool bSortTriangles;
     bool bCachedLocalBoundsUpToDate;
@@ -46024,7 +46687,7 @@ class USkinnedMeshComponent : public UMeshComponent {
 
 struct FSkinnedMeshComponentDescriptor : public FSkinnedMeshComponentDescriptorBase {
     USkinnedAsset* SkinnedAsset;
-    TArray<FAnimBankItem> BankItems;
+    UTransformProviderData* TransformProvider;
 };
 
 struct FSkinnedMeshComponentDescriptorBase {
@@ -46064,7 +46727,7 @@ struct FSkinnedMeshHandle : public FStateStreamHandle {
 
 struct FSkinnedMeshInstanceData {
     FTransform3f Transform;
-    uint32_t BankIndex;
+    uint32_t AnimationIndex;
 };
 
 struct FSkinnedMeshStaticState {
@@ -46277,7 +46940,7 @@ struct FSoftISMComponentDescriptor : public FISMComponentDescriptorBase {
 
 struct FSoftSkinnedMeshComponentDescriptor : public FSkinnedMeshComponentDescriptorBase {
     TSoftObjectPtr<USkinnedAsset> SkinnedAsset;
-    TArray<FSoftAnimBankItem> BankItems;
+    TSoftObjectPtr<UTransformProviderData> TransformProvider;
 };
 
 struct FSoftSplineMeshComponentDescriptor : public FSplineMeshComponentDescriptorBase {
@@ -46408,6 +47071,10 @@ class USoundBase : public UObject {
     bool IsAttenuationSettingsEditable() const;
 };
 
+struct FSoundBaseEditorData {
+    EUseSubmixOnPreviewMode OverrideUseSubmixesOnPreview;
+};
+
 class USoundClass : public UObject {
     FSoundClassProperties Properties;
     TArray<USoundClass*> ChildClasses;
@@ -46453,14 +47120,18 @@ struct FSoundClassProperties {
 
 class USoundConcurrency : public UObject {
     FSoundConcurrencySettings Concurrency;
+
+    bool SetMaxCount(int32_t InMaxCount);
 };
 
 struct FSoundConcurrencySettings {
     int32_t MaxCount;
     bool bLimitToOwner;
     bool bVolumeScaleCanRelease;
+    bool bEnableMaxCountPlatformScaling;
     uint8_t ResolutionRule;
     float RetriggerTime;
+    FPerPlatformInt PlatformMaxCount;
     float VolumeScale;
     EConcurrencyVolumeScaleMode VolumeScaleMode;
     float VolumeScaleAttackTime;
@@ -47004,20 +47675,26 @@ class USplineComponent : public UPrimitiveComponent {
     bool bClosedLoop;
     bool bLoopPositionOverride;
     float LoopPosition;
+    TSoftObjectPtr<UMaterialInterface> LineMaterial;
+    TSoftObjectPtr<UMaterialInterface> PointMaterial;
+    UMaterialInterface* LineMaterialLifetimePtr;
+    UMaterialInterface* PointMaterialLifetimePtr;
     FVector DefaultUpVector;
+    ELastAuthority LastAuthority;
 
     void AddPoint(const FSplinePoint& Point, bool bUpdateSpline);
     void AddPoints(const TArray<FSplinePoint>& Points, bool bUpdateSpline);
-    void AddSplineLocalPoint(const FVector& position);
-    void AddSplinePoint(const FVector& position, uint8_t CoordinateSpace, bool bUpdateSpline);
-    void AddSplinePointAtIndex(const FVector& position, int32_t Index, uint8_t CoordinateSpace, bool bUpdateSpline);
-    void AddSplineWorldPoint(const FVector& position);
+    void AddSplineLocalPoint(const FVector& Position);
+    void AddSplinePoint(const FVector& Position, uint8_t CoordinateSpace, bool bUpdateSpline);
+    void AddSplinePointAtIndex(const FVector& Position, int32_t Index, uint8_t CoordinateSpace, bool bUpdateSpline);
+    void AddSplineWorldPoint(const FVector& Position);
     void ClearSplinePoints(bool bUpdateSpline);
     bool ConvertSplineSegmentToPolyLine(int32_t SplinePointStartIndex, uint8_t CoordinateSpace, const float MaxSquareDistanceFromSpline, TArray<FVector>& OutPoints) const;
     bool ConvertSplineToPolyLine(uint8_t CoordinateSpace, const float MaxSquareDistanceFromSpline, TArray<FVector>& OutPoints) const;
     bool ConvertSplineToPolyLineWithDistances(uint8_t CoordinateSpace, const float MaxSquareDistanceFromSpline, TArray<FVector>& OutPoints, TArray<double>& OutDistancesAlongSpline) const;
     bool ConvertSplineToPolyline_InDistanceRange(uint8_t CoordinateSpace, const float MaxSquareDistanceFromSpline, float StartDistAlongSpline, float EndDistAlongSpline, TArray<FVector>& OutPoints, TArray<double>& OutDistancesAlongSpline, bool bAllowWrappingIfClosed) const;
     bool ConvertSplineToPolyline_InTimeRange(uint8_t CoordinateSpace, const float MaxSquareDistanceFromSpline, float StartTimeAlongSpline, float EndTimeAlongSpline, bool bUseConstantVelocity, TArray<FVector>& OutPoints, TArray<double>& OutDistancesAlongSpline, bool bAllowWrappingIfClosed) const;
+    void CreateFloatPropertyChannel(FName PropertyName);
     bool DivideSplineIntoPolylineRecursive(float StartDistanceAlongSpline, float EndDistanceAlongSpline, uint8_t CoordinateSpace, const float MaxSquareDistanceFromSpline, TArray<FVector>& OutPoints) const;
     bool DivideSplineIntoPolylineRecursiveWithDistances(float StartDistanceAlongSpline, float EndDistanceAlongSpline, uint8_t CoordinateSpace, const float MaxSquareDistanceFromSpline, TArray<FVector>& OutPoints, TArray<double>& OutDistancesAlongSpline) const;
     FVector FindDirectionClosestToWorldLocation(const FVector& WorldLocation, uint8_t CoordinateSpace) const;
@@ -47040,11 +47717,15 @@ class USplineComponent : public UPrimitiveComponent {
     float GetDistanceAlongSplineAtLocation(const FVector& InLocation, uint8_t CoordinateSpace) const;
     float GetDistanceAlongSplineAtSplineInputKey(float InKey) const;
     float GetDistanceAlongSplineAtSplinePoint(int32_t PointIndex) const;
+    float GetFloatPropertyAtIndex(int32_t Index, FName PropertyName) const;
     float GetFloatPropertyAtSplineInputKey(float InKey, FName PropertyName) const;
     float GetFloatPropertyAtSplinePoint(int32_t Index, FName PropertyName) const;
+    TArray<FName> GetFloatPropertyChannels() const;
+    float GetFloatPropertyInputKeyAtIndex(int32_t Index, FName PropertyName) const;
     float GetInputKeyAtDistanceAlongSpline(float Distance) const;
     float GetInputKeyValueAtDistanceAlongSpline(float Distance) const;
     float GetInputKeyValueAtSplinePoint(int32_t PointIndex) const;
+    float GetInputKeyValueAtTime(float Time) const;
     FVector GetLeaveTangentAtSplinePoint(int32_t PointIndex, uint8_t CoordinateSpace) const;
     void GetLocalLocationAndTangentAtSplinePoint(int32_t PointIndex, FVector& LocalLocation, FVector& LocalTangent) const;
     void GetLocationAndTangentAtSplinePoint(int32_t PointIndex, FVector& Location, FVector& Tangent, uint8_t CoordinateSpace) const;
@@ -47052,6 +47733,7 @@ class USplineComponent : public UPrimitiveComponent {
     FVector GetLocationAtSplineInputKey(float InKey, uint8_t CoordinateSpace) const;
     FVector GetLocationAtSplinePoint(int32_t PointIndex, uint8_t CoordinateSpace) const;
     FVector GetLocationAtTime(float Time, uint8_t CoordinateSpace, bool bUseConstantVelocity) const;
+    int32_t GetNumberOfPropertyValues(FName PropertyName) const;
     int32_t GetNumberOfSplinePoints() const;
     int32_t GetNumberOfSplineSegments() const;
     FVector GetRightVectorAtDistanceAlongSpline(float Distance, uint8_t CoordinateSpace) const;
@@ -47086,7 +47768,6 @@ class USplineComponent : public UPrimitiveComponent {
     FVector GetUpVectorAtSplineInputKey(float InKey, uint8_t CoordinateSpace) const;
     FVector GetUpVectorAtSplinePoint(int32_t PointIndex, uint8_t CoordinateSpace) const;
     FVector GetUpVectorAtTime(float Time, uint8_t CoordinateSpace, bool bUseConstantVelocity) const;
-    FVector GetVectorPropertyAtSplineInputKey(float InKey, FName PropertyName) const;
     FVector GetVectorPropertyAtSplinePoint(int32_t Index, FName PropertyName) const;
     FVector GetWorldDirectionAtDistanceAlongSpline(float Distance) const;
     FVector GetWorldDirectionAtTime(float Time, bool bUseConstantVelocity) const;
@@ -47097,11 +47778,17 @@ class USplineComponent : public UPrimitiveComponent {
     FRotator GetWorldRotationAtTime(float Time, bool bUseConstantVelocity) const;
     FVector GetWorldTangentAtDistanceAlongSpline(float Distance) const;
     bool IsClosedLoop() const;
+    void PopulateFromLegacy();
+    void RemovePropertyAtIndex(int32_t Index, FName PropertyName);
+    bool RemovePropertyChannel(FName PropertyName);
     void RemoveSplinePoint(int32_t Index, bool bUpdateSpline);
     void SetClosedLoop(bool bInClosedLoop, bool bUpdateSpline);
     void SetClosedLoopAtPosition(bool bInClosedLoop, float Key, bool bUpdateSpline);
     void SetDefaultUpVector(const FVector& UpVector, uint8_t CoordinateSpace);
     void SetDrawDebug(bool bShow);
+    void SetFloatPropertyAtIndex(int32_t Index, float Value, FName PropertyName);
+    int32_t SetFloatPropertyAtSplineInputKey(float InKey, float Value, FName PropertyName) const;
+    int32_t SetFloatPropertyInputKeyAtIndex(int32_t Index, float InKey, FName PropertyName);
     void SetLocationAtSplinePoint(int32_t PointIndex, const FVector& InLocation, uint8_t CoordinateSpace, bool bUpdateSpline);
     void SetOverrideConstructionScript(bool InOverride);
     void SetRotationAtSplinePoint(int32_t PointIndex, const FRotator& InRotation, uint8_t CoordinateSpace, bool bUpdateSpline);
@@ -47117,11 +47804,19 @@ class USplineComponent : public UPrimitiveComponent {
     void SetUnselectedSplineSegmentColor(const FLinearColor& SegmentColor);
     void SetUpVectorAtSplinePoint(int32_t PointIndex, const FVector& InUpVector, uint8_t CoordinateSpace, bool bUpdateSpline);
     void SetWorldLocationAtSplinePoint(int32_t PointIndex, const FVector& InLocation);
+    bool SupportsAttributes() const;
     void UpdateSpline();
 };
 
+struct FSplineComponentInstanceData : public FSceneComponentInstanceData {
+    bool bSplineHasBeenEdited;
+    FSpline Spline;
+    bool bClosedLoop;
+    FSpline SplinePreUCS;
+};
+
 struct FSplineCurves {
-    FInterpCurveVector position;
+    FInterpCurveVector Position;
     FInterpCurveQuat Rotation;
     FInterpCurveVector Scale;
     FInterpCurveFloat ReparamTable;
@@ -47267,7 +47962,7 @@ class USplineMetadata : public UObject {
 
 struct FSplinePoint {
     float InputKey;
-    FVector position;
+    FVector Position;
     FVector ArriveTangent;
     FVector LeaveTangent;
     FRotator Rotation;
@@ -47485,7 +48180,8 @@ class UStaticMeshComponent : public UMeshComponent {
     int32_t OverriddenLightMapRes;
     UTexture* MeshPaintTextureCooked;
     UTexture* MeshPaintTextureOverride;
-    UTexture* MaterialCacheTexture;
+    FIntPoint MaterialCacheTileCount;
+    TArray<UMaterialCacheVirtualTexture*> MaterialCacheTextures;
     float DistanceFieldIndirectShadowMinVisibility;
     float DistanceFieldSelfShadowBias;
     float StreamingDistanceMultiplier;
@@ -47495,7 +48191,7 @@ class UStaticMeshComponent : public UMeshComponent {
     FLightmassPrimitiveSettings LightmassSettings;
 
     bool GetInitialEvaluateWorldPositionOffset();
-    void GetLocalBounds(FVector& min, FVector& max) const;
+    void GetLocalBounds(FVector& Min, FVector& Max) const;
     void OnRep_StaticMesh(UStaticMesh* OldStaticMesh);
     bool ReceivesDecals() const;
     void SetDistanceFieldSelfShadowBias(float NewValue);
@@ -47846,13 +48542,17 @@ class USubsystemBlueprintLibrary : public UBlueprintFunctionLibrary {
     static UWorldSubsystem* GetWorldSubsystem(UObject* ContextObject, UClass* Class);
 };
 
-class USubtitleAssetUserData : public UAssetUserData {
+struct FSubtitleAssetData {
     FText Text;
+    ESubtitleDurationType SubtitleDurationType;
     float Duration;
     float StartOffset;
     float Priority;
-    ESRB ESRB;
     ESubtitleType SubtitleType;
+};
+
+class USubtitleAssetUserData : public UAssetUserData {
+    TArray<FSubtitleAssetData> Subtitles;
 };
 
 struct FSubtitleCue {
@@ -47931,6 +48631,9 @@ class ATargetPoint : public AActor {
 
 class UTaskSyncManagerSettings : public UDeveloperSettings {
     TArray<FSyncPointDescription> RegisteredSyncPoints;
+};
+
+class ITedsTypedElementBridgeInterface : public UInterface {
 };
 
 struct FTentDistribution {
@@ -48030,6 +48733,7 @@ class UTexture : public UStreamableRenderAsset {
     void Blueprint_GetTextureSourceDiskAndMemorySize(int64_t& OutDiskSize, int64_t& OutMemorySize) const;
     bool Blueprint_GetTextureSourceIdString(FString& OutTextureSourceId);
     bool ComputeTextureSourceChannelMinMax(FLinearColor& OutColorMin, FLinearColor& OutColorMax) const;
+    uint8_t GetTextureStreamingMethod() const;
 };
 
 class UTexture2D : public UTexture {
@@ -48210,7 +48914,23 @@ enum class TextureGroup {
     TEXTUREGROUP_Project30 = 63,
     TEXTUREGROUP_Project31 = 64,
     TEXTUREGROUP_Project32 = 65,
-    TEXTUREGROUP_MAX = 66,
+    TEXTUREGROUP_Project33 = 66,
+    TEXTUREGROUP_Project34 = 67,
+    TEXTUREGROUP_Project35 = 68,
+    TEXTUREGROUP_Project36 = 69,
+    TEXTUREGROUP_Project37 = 70,
+    TEXTUREGROUP_Project38 = 71,
+    TEXTUREGROUP_Project39 = 72,
+    TEXTUREGROUP_Project40 = 73,
+    TEXTUREGROUP_Project41 = 74,
+    TEXTUREGROUP_Project42 = 75,
+    TEXTUREGROUP_Project43 = 76,
+    TEXTUREGROUP_Project44 = 77,
+    TEXTUREGROUP_Project45 = 78,
+    TEXTUREGROUP_Project46 = 79,
+    TEXTUREGROUP_Project47 = 80,
+    TEXTUREGROUP_Project48 = 81,
+    TEXTUREGROUP_MAX = 82,
 };
 
 struct FTextureLODGroup {
@@ -48442,7 +49162,7 @@ struct FTimeline {
     uint8_t PlayingStateTracker;
     float Length;
     float PlayRate;
-    float position;
+    float Position;
     TArray<FTimelineEventEntry> Events;
     TArray<FTimelineVectorTrack> InterpVectors;
     TArray<FTimelineFloatTrack> InterpFloats;
@@ -48597,6 +49317,10 @@ struct FTransformCurve : public FAnimCurveBase {
     FVectorCurve ScaleCurve;
 };
 
+class UTransformProviderData : public UObject {
+    bool bEnabled;
+};
+
 struct FTransformTrajectory {
     TArray<FTransformTrajectorySample> Samples;
 };
@@ -48608,7 +49332,7 @@ class UTransformTrajectoryBlueprintLibrary : public UBlueprintFunctionLibrary {
 
 struct FTransformTrajectorySample {
     FQuat Facing;
-    FVector position;
+    FVector Position;
     float TimeInSeconds;
 };
 
@@ -48712,6 +49436,9 @@ struct FURL {
     FString RedirectURL;
     TArray<FString> Op;
     FString Portal;
+};
+
+class UUWorldPartitionDestructibleHLODMeshComponent : public UWorldPartitionDestructibleHLODComponent {
 };
 
 struct FUniqueNetIdRepl : public FUniqueNetIdWrapper {
@@ -48984,6 +49711,12 @@ class UVirtualTextureBuilder : public UObject {
     bool bSeparateTextureForMobile;
 };
 
+class UVirtualTextureCollection : public UTextureCollection {
+    bool bAllowFormatConversion;
+    bool bIsSRGB;
+    uint8_t RuntimePixelFormat;
+};
+
 class UVirtualTexturePoolConfig : public UDeveloperSettings {
     int32_t DefaultSizeInMegabyte;
     bool bPoolAutoGrowInEditor;
@@ -49195,8 +49928,11 @@ class UWorld : public UObject {
     UCanvas* CanvasForDrawMaterialToRenderTarget;
     UPhysicsFieldComponent* PhysicsField;
     TSet<UActorComponent*> ComponentsThatNeedPreEndOfFrameSync;
+    TSet<UActorComponent*> ComponentsThatNeedPreEndOfFrameSync_AsyncTick;
     TArray<UActorComponent*> ComponentsThatNeedEndOfFrameUpdate;
+    TArray<UActorComponent*> ComponentsThatNeedEndOfFrameUpdate_AsyncTick;
     TArray<UActorComponent*> ComponentsThatNeedEndOfFrameUpdate_OnGameThread;
+    TArray<UActorComponent*> ComponentsThatNeedEndOfFrameMarkRenderStateDirty;
     UWorldComposition* WorldComposition;
     UContentBundleManager* ContentBundleManager;
     FWorldPSCPool PSCPool;
@@ -49295,20 +50031,26 @@ class IWorldPartitionCell : public UInterface {
 class IWorldPartitionCookPackageObject : public UInterface {
 };
 
+class AWorldPartitionCustomHLOD : public AActor {
+    UStaticMeshComponent* StaticMeshComponent;
+    FGuid HLODInstanceGuid;
+};
+
+class AWorldPartitionCustomHLODPlaceholder : public AActor {
+};
+
 class UWorldPartitionDestructibleHLODComponent : public USceneComponent {
+    UMaterialInterface* DestructibleHLODMaterial;
+    FHLODInstancingPackedMappingData DestructibleHLODInstancesMappingData;
+    FWorldPartitionDestructibleHLODState DestructibleHLODState;
+    UMaterialInstanceDynamic* VisibilityMaterial;
+    UTexture2DDynamic* VisibilityTexture;
     TArray<FName> DestructibleActors;
 };
 
 struct FWorldPartitionDestructibleHLODDamagedActorState : public FFastArraySerializerItem {
     int32_t ActorIndex;
     uint8_t ActorHealth;
-};
-
-class UWorldPartitionDestructibleHLODMeshComponent : public UWorldPartitionDestructibleHLODComponent {
-    UMaterialInterface* DestructibleHLODMaterial;
-    FWorldPartitionDestructibleHLODState DestructibleHLODState;
-    UMaterialInstanceDynamic* VisibilityMaterial;
-    UTexture2DDynamic* VisibilityTexture;
 };
 
 struct FWorldPartitionDestructibleHLODState : public FFastArraySerializer {
@@ -49353,6 +50095,11 @@ struct FWorldPartitionHLODDestructionTag {
 };
 
 class UWorldPartitionHLODModifier : public UObject {
+};
+
+class AWorldPartitionHLODOnlyLevelInstance : public AActor {
+    TSoftObjectPtr<UWorld> WorldAsset;
+    FGuid LevelInstanceSpawnGuid;
 };
 
 class IWorldPartitionHLODProvider : public UInterface {
@@ -49426,6 +50173,7 @@ class UWorldPartitionRuntimeCell : public UObject {
     FDataLayerInstanceNames DataLayers;
     bool bClientOnlyVisible;
     bool bIsHLOD;
+    bool bIsCustomHLODPlaceholderCell;
     bool bBlockOnSlowLoading;
     FGuid ContentBundleID;
     FLinearColor CellDebugColor;
@@ -49447,7 +50195,7 @@ class UWorldPartitionRuntimeCellDataHashSet : public UWorldPartitionRuntimeCellD
 };
 
 class UWorldPartitionRuntimeCellDataSpatialHash : public UWorldPartitionRuntimeCellData {
-    FVector position;
+    FVector Position;
     float Extent;
 };
 
@@ -49480,6 +50228,9 @@ class UWorldPartitionRuntimeCellTransformerISM : public UWorldPartitionRuntimeCe
 class UWorldPartitionRuntimeCellTransformerLog : public UWorldPartitionRuntimeCellTransformer {
 };
 
+class UWorldPartitionRuntimeCellTransformerSettings : public UObject {
+};
+
 struct FWorldPartitionRuntimeContainer {
     TMap<FName, FWorldPartitionRuntimeContainerInstance> ContainerInstances;
 };
@@ -49502,6 +50253,7 @@ class UWorldPartitionRuntimeHashSet : public UWorldPartitionRuntimeHash {
     TArray<FRuntimePartitionStreamingData> RuntimeStreamingData;
     TMap<FGuid, URuntimeHashSetExternalStreamingObject*> WorldAssetStreamingObjects;
     TMap<FGuid, FGuid> StandaloneHLODActorToSourceCellsMap;
+    TMap<FGuid, FGuid> CustomHLODActorToSourceCellsMap;
 };
 
 class UWorldPartitionRuntimeLevelStreamingCell : public UWorldPartitionRuntimeCell {
@@ -49528,6 +50280,8 @@ class UWorldPartitionSettings : public UDeveloperSettings {
     UClass* EditorHashDefaultClass;
     UClass* RuntimeHashDefaultClass;
     UWorldPartitionPropertyOverridePolicy* PropertyOverridePolicy;
+    TMap<EHLODLayerType, FHLODLayerTypeUnsupportedActorClasses> UnsupportedActorClassesPerHLODLayerType;
+    bool bShouldEDLPackagesInheritWorldChunkAssignmentsDuringCook;
 };
 
 class AWorldPartitionStandaloneHLOD : public AActor {
@@ -49945,6 +50699,10 @@ struct FTraceControlChannelsSet {
     TArray<uint32_t> ChannelIdsToDisable;
 };
 
+struct FTraceControlChannelsSetError {
+    TMap<uint32_t, FString> Errors;
+};
+
 struct FTraceControlChannelsStatus {
     TArray<uint32_t> EnabledIds;
 };
@@ -50082,6 +50840,7 @@ class UGameMapsSettings : public UObject {
     uint8_t TwoPlayerSplitscreenLayout;
     uint8_t ThreePlayerSplitscreenLayout;
     EFourPlayerSplitScreenType FourPlayerSplitscreenLayout;
+    bool bShowAllPlayerWidgetsWhenSplitscreenDisabled;
     bool bOffsetPlayerGamepadIds;
     FSoftClassPath GameInstanceClass;
     FSoftObjectPath GameDefaultMap;
@@ -50399,12 +51158,14 @@ class UEnhancedInputLocalPlayerSubsystem : public ULocalPlayerSubsystem {
     FMulticastInlineDelegate ControlMappingsRebuiltDelegate;
     FMulticastInlineDelegate OnMappingContextAdded;
     FMulticastInlineDelegate OnMappingContextRemoved;
+    FMulticastInlineDelegate OnPostUserSettingsInitialized;
     UEnhancedInputUserSettings* UserSettings;
     TMap<UInputAction*, FInjectedInput> ContinuouslyInjectedInputs;
 
     void OnControlMappingsRebuilt__DelegateSignature();
     void OnMappingContextAdded__DelegateSignature(const UInputMappingContext* MappingContext);
     void OnMappingContextRemoved__DelegateSignature(const UInputMappingContext* MappingContext);
+    void OnUserSettingsPostInitialized__DelegateSignature(const UEnhancedInputUserSettings* Settings);
 };
 
 class UEnhancedInputPlatformData : public UObject {
@@ -50454,6 +51215,7 @@ class IEnhancedInputSubsystemInterface : public UInterface {
 class UEnhancedInputUserSettings : public USaveGame {
     FMulticastInlineDelegate OnSettingsChanged;
     FMulticastInlineDelegate OnSettingsApplied;
+    FMulticastInlineDelegate OnKeyProfileChanged;
     FGameplayTag CurrentProfileIdentifier;
     FString CurrentProfileIdentifierString;
     TMap<FGameplayTag, UEnhancedPlayerMappableKeyProfile*> SavedKeyProfiles;
@@ -50498,6 +51260,7 @@ class UEnhancedInputWorldSubsystem : public UWorldSubsystem {
 class UEnhancedPlayerInput : public UPlayerInput {
     TMap<UInputAction*, FKeyConsumptionOptions> KeyConsumptionData;
     TMap<UInputAction*, FInputActionInstance> ActionInstanceData;
+    TSet<UInputAction*> ConsumedInputActions;
     TMap<UInputMappingContext*, FAppliedInputContextData> AppliedInputContextData;
     TMap<UInputMappingContext*, int32_t> AppliedInputContexts;
     TArray<FEnhancedActionKeyMapping> EnhancedActionMappings;
@@ -50582,6 +51345,8 @@ class UInputDebugKeyDelegateBinding : public UInputDelegateBinding {
 
 class UInputMappingContext : public UDataAsset {
     TArray<FEnhancedActionKeyMapping> Mappings;
+    FInputMappingContextMappingData DefaultKeyMappings;
+    TMap<FString, FInputMappingContextMappingData> MappingProfileOverrides;
     EMappingContextInputModeFilterOptions InputModeFilterOptions;
     FGameplayTagQuery InputModeQueryOverride;
     EMappingContextRegistrationTrackingMode RegistrationTrackingMode;
@@ -50592,6 +51357,10 @@ class UInputMappingContext : public UDataAsset {
     void UnmapAll();
     void UnmapAllKeysFromAction(const UInputAction* Action);
     void UnmapKey(const UInputAction* Action, FKey Key);
+};
+
+struct FInputMappingContextMappingData {
+    TArray<FEnhancedActionKeyMapping> Mappings;
 };
 
 class UInputModifier : public UObject {
@@ -50959,6 +51728,7 @@ struct FFMODAttenuationDetails {
 class UFMODAudioComponent : public USceneComponent {
     UFMODEvent* Event;
     TMap<FName, float> ParameterCache;
+    TMap<FName, float> AutomatedParameterCache;
     FString ProgrammerSoundName;
     bool bEnableTimelineCallbacks;
     bool bAutoDestroy;
@@ -51256,11 +52026,11 @@ class UFieldSystemComponent : public UPrimitiveComponent {
     void AddPersistentField(bool Enabled, uint8_t Target, UFieldSystemMetaData* MetaData, UFieldNodeBase* Field);
     void ApplyLinearForce(bool Enabled, FVector Direction, float Magnitude);
     void ApplyPhysicsField(bool Enabled, uint8_t Target, UFieldSystemMetaData* MetaData, UFieldNodeBase* Field);
-    void ApplyRadialForce(bool Enabled, FVector position, float Magnitude);
-    void ApplyRadialVectorFalloffForce(bool Enabled, FVector position, float Radius, float Magnitude);
-    void ApplyStayDynamicField(bool Enabled, FVector position, float Radius);
-    void ApplyStrainField(bool Enabled, FVector position, float Radius, float Magnitude, int32_t Iterations);
-    void ApplyUniformVectorFalloffForce(bool Enabled, FVector position, FVector Direction, float Radius, float Magnitude);
+    void ApplyRadialForce(bool Enabled, FVector Position, float Magnitude);
+    void ApplyRadialVectorFalloffForce(bool Enabled, FVector Position, float Radius, float Magnitude);
+    void ApplyStayDynamicField(bool Enabled, FVector Position, float Radius);
+    void ApplyStrainField(bool Enabled, FVector Position, float Radius, float Magnitude, int32_t Iterations);
+    void ApplyUniformVectorFalloffForce(bool Enabled, FVector Position, FVector Direction, float Radius, float Magnitude);
     void RemovePersistentFields();
     void ResetFieldSystem();
 };
@@ -51311,11 +52081,11 @@ class UPlaneFalloff : public UFieldNodeFloat {
     float MaxRange;
     float Default;
     float Distance;
-    FVector position;
+    FVector Position;
     FVector Normal;
     uint8_t Falloff;
 
-    UPlaneFalloff* SetPlaneFalloff(float Magnitude, float MinRange, float MaxRange, float Default, float Distance, FVector position, FVector Normal, uint8_t Falloff);
+    UPlaneFalloff* SetPlaneFalloff(float Magnitude, float MinRange, float MaxRange, float Default, float Distance, FVector Position, FVector Normal, uint8_t Falloff);
 };
 
 class URadialFalloff : public UFieldNodeFloat {
@@ -51324,27 +52094,27 @@ class URadialFalloff : public UFieldNodeFloat {
     float MaxRange;
     float Default;
     float Radius;
-    FVector position;
+    FVector Position;
     uint8_t Falloff;
 
-    URadialFalloff* SetRadialFalloff(float Magnitude, float MinRange, float MaxRange, float Default, float Radius, FVector position, uint8_t Falloff);
+    URadialFalloff* SetRadialFalloff(float Magnitude, float MinRange, float MaxRange, float Default, float Radius, FVector Position, uint8_t Falloff);
 };
 
 class URadialIntMask : public UFieldNodeInt {
     float Radius;
-    FVector position;
+    FVector Position;
     int32_t InteriorValue;
     int32_t ExteriorValue;
     uint8_t SetMaskCondition;
 
-    URadialIntMask* SetRadialIntMask(float Radius, FVector position, int32_t InteriorValue, int32_t ExteriorValue, uint8_t SetMaskConditionIn);
+    URadialIntMask* SetRadialIntMask(float Radius, FVector Position, int32_t InteriorValue, int32_t ExteriorValue, uint8_t SetMaskConditionIn);
 };
 
 class URadialVector : public UFieldNodeVector {
     float Magnitude;
-    FVector position;
+    FVector Position;
 
-    URadialVector* SetRadialVector(float Magnitude, FVector position);
+    URadialVector* SetRadialVector(float Magnitude, FVector Position);
 };
 
 class URandomVector : public UFieldNodeVector {
@@ -51391,13 +52161,13 @@ class UUniformVector : public UFieldNodeVector {
 
 class UWaveScalar : public UFieldNodeFloat {
     float Magnitude;
-    FVector position;
+    FVector Position;
     float WaveLength;
     float Period;
     uint8_t Function;
     uint8_t Falloff;
 
-    UWaveScalar* SetWaveScalar(float Magnitude, FVector position, float WaveLength, float Period, float Time, uint8_t Function, uint8_t Falloff);
+    UWaveScalar* SetWaveScalar(float Magnitude, FVector Position, float WaveLength, float Period, float Time, uint8_t Function, uint8_t Falloff);
 };
 
 enum class EFoliageScaling {
@@ -51776,7 +52546,7 @@ struct FFBIKDebugOption {
 
 struct FFBIKEndEffector {
     FRigElementKey Item;
-    FVector position;
+    FVector Position;
     float PositionAlpha;
     int32_t PositionDepth;
     FQuat Rotation;
@@ -51882,6 +52652,7 @@ class UGLTFExportOptions : public UObject {
     bool bExportVertexSkinWeights;
     bool bMakeSkinnedMeshesRoot;
     bool bUseMeshQuantization;
+    bool bExportMorphTargets;
     bool bExportLevelSequences;
     bool bExportAnimationSequences;
     EGLTFTextureImageFormat TextureImageFormat;
@@ -53553,7 +54324,7 @@ class UAbilityAsync_WaitGameplayEffectApplied : public UAbilityAsync {
     FMulticastInlineDelegate OnApplied;
 
     void OnAppliedDelegate__DelegateSignature(AActor* Source, FGameplayEffectSpecHandle SpecHandle, FActiveGameplayEffectHandle ActiveHandle);
-    static UAbilityAsync_WaitGameplayEffectApplied* WaitGameplayEffectAppliedToActor(AActor* TargetActor, const FGameplayTargetDataFilterHandle SourceFilter, FGameplayTagRequirements SourceTagRequirements, FGameplayTagRequirements TargetTagRequirements, bool TriggerOnce, bool ListenForPeriodicEffect);
+    static UAbilityAsync_WaitGameplayEffectApplied* WaitGameplayEffectAppliedToActor(AActor* TargetActor, const FGameplayTargetDataFilterHandle SourceFilter, FGameplayTagRequirements SourceTagRequirements, FGameplayTagRequirements TargetTagRequirements, FGameplayTagRequirements AssetTagRequirements, FGameplayTagRequirements GrantedTagRequirements, bool TriggerOnce, bool ListenForPeriodicEffect);
 };
 
 class UAbilityAsync_WaitGameplayEvent : public UAbilityAsync {
@@ -53608,6 +54379,7 @@ class UAbilitySystemBlueprintLibrary : public UBlueprintFunctionLibrary {
     static FGameplayAbilityTargetDataHandle AbilityTargetDataFromLocations(const FGameplayAbilityTargetingLocationInfo& SourceLocation, const FGameplayAbilityTargetingLocationInfo& TargetLocation);
     static FGameplayEffectSpecHandle AddAssetTag(FGameplayEffectSpecHandle SpecHandle, FGameplayTag NewGameplayTag);
     static FGameplayEffectSpecHandle AddAssetTags(FGameplayEffectSpecHandle SpecHandle, FGameplayTagContainer NewGameplayTags);
+    static bool AddGameplayTags(AActor* Actor, const FGameplayTagContainer& GameplayTags, EGameplayTagReplicationState ReplicationRule);
     static FGameplayEffectSpecHandle AddGrantedTag(FGameplayEffectSpecHandle SpecHandle, FGameplayTag NewGameplayTag);
     static FGameplayEffectSpecHandle AddGrantedTags(FGameplayEffectSpecHandle SpecHandle, FGameplayTagContainer NewGameplayTags);
     static FGameplayEffectSpecHandle AddLinkedGameplayEffect(FGameplayEffectSpecHandle SpecHandle, UClass* LinkedGameplayEffect);
@@ -53644,6 +54416,7 @@ class UAbilitySystemBlueprintLibrary : public UBlueprintFunctionLibrary {
     static FGameplayAbilityTargetDataHandle FilterTargetData(const FGameplayAbilityTargetDataHandle& TargetDataHandle, FGameplayTargetDataFilterHandle ActorFilterClass);
     static void ForwardGameplayCueToTarget(TScriptInterface<IGameplayCueInterface> TargetCueInterface, uint8_t EventType, FGameplayCueParameters Parameters);
     static UAbilitySystemComponent* GetAbilitySystemComponent(AActor* Actor);
+    static UAbilitySystemComponent* GetAbilitySystemComponentFromActiveGameplayEffectHandle(FActiveGameplayEffectHandle Handle);
     static FString GetActiveGameplayEffectDebugString(FActiveGameplayEffectHandle ActiveHandle);
     static float GetActiveGameplayEffectExpectedEndTime(FActiveGameplayEffectHandle ActiveHandle);
     static float GetActiveGameplayEffectRemainingDuration(UObject* WorldContextObject, FActiveGameplayEffectHandle ActiveHandle);
@@ -53656,8 +54429,10 @@ class UAbilitySystemBlueprintLibrary : public UBlueprintFunctionLibrary {
     static TArray<AActor*> GetActorsFromTargetData(const FGameplayAbilityTargetDataHandle& TargetData, int32_t Index);
     static TArray<AActor*> GetAllActorsFromTargetData(const FGameplayAbilityTargetDataHandle& TargetData);
     static TArray<FGameplayEffectSpecHandle> GetAllLinkedGameplayEffectSpecHandles(FGameplayEffectSpecHandle SpecHandle);
+    static FGameplayTagContainer GetAssetTags(FGameplayEffectSpecHandle SpecHandle);
     static int32_t GetDataCountFromTargetData(const FGameplayAbilityTargetDataHandle& TargetData);
     static FString GetDebugStringFromGameplayAttribute(const FGameplayAttribute& Attribute);
+    static EGameplayEffectDurationType GetDurationPolicyFromGameplayEffectSpecHandle(FGameplayEffectSpecHandle Handle);
     static FGameplayEffectContextHandle GetEffectContext(FGameplayEffectSpecHandle SpecHandle);
     static float GetFloatAttribute(const AActor* Actor, FGameplayAttribute Attribute, bool& bSuccessfullyFoundAttribute);
     static float GetFloatAttributeBase(const AActor* Actor, FGameplayAttribute Attribute, bool& bSuccessfullyFoundAttribute);
@@ -53668,8 +54443,10 @@ class UAbilitySystemBlueprintLibrary : public UBlueprintFunctionLibrary {
     static bool GetGameplayCueEndLocationAndNormal(AActor* TargetActor, FGameplayCueParameters Parameters, FVector& Location, FVector& Normal);
     static FGameplayTagContainer GetGameplayEffectAssetTags(UClass* EffectClass);
     static UGameplayEffect* GetGameplayEffectFromActiveEffectHandle(const FActiveGameplayEffectHandle& ActiveHandle);
+    static UGameplayEffect* GetGameplayEffectFromSpecHandle(FGameplayEffectSpecHandle Handle);
     static FGameplayTagContainer GetGameplayEffectGrantedTags(UClass* EffectClass);
     static UGameplayEffectUIData* GetGameplayEffectUIData(UClass* EffectClass, UClass* DataType);
+    static FGameplayTagContainer GetGrantedTags(FGameplayEffectSpecHandle SpecHandle);
     static FHitResult GetHitResult(FGameplayCueParameters Parameters);
     static FHitResult GetHitResultFromTargetData(const FGameplayAbilityTargetDataHandle& HitResult, int32_t Index);
     static AActor* GetInstigatorActor(FGameplayCueParameters Parameters);
@@ -53679,7 +54456,11 @@ class UAbilitySystemBlueprintLibrary : public UBlueprintFunctionLibrary {
     static FVector GetTargetDataEndPoint(const FGameplayAbilityTargetDataHandle& TargetData, int32_t Index);
     static FTransform GetTargetDataEndPointTransform(const FGameplayAbilityTargetDataHandle& TargetData, int32_t Index);
     static FTransform GetTargetDataOrigin(const FGameplayAbilityTargetDataHandle& TargetData, int32_t Index);
+    static bool HasAnyAbilitiesWithAssetTag(const UAbilitySystemComponent* AbilitySystemComponent, FGameplayTag AssetTag);
     static bool HasHitResult(FGameplayCueParameters Parameters);
+    static bool IsActiveGameplayEffectHandleActive(FActiveGameplayEffectHandle Handle);
+    static bool IsActiveGameplayEffectHandleValid(FActiveGameplayEffectHandle Handle);
+    static bool IsDurationGameplayEffectSpecHandle(FGameplayEffectSpecHandle Handle);
     static bool IsGameplayAbilityActive(const UGameplayAbility* GameplayAbility);
     static bool IsInstigatorLocallyControlled(FGameplayCueParameters Parameters);
     static bool IsInstigatorLocallyControlledPlayer(FGameplayCueParameters Parameters);
@@ -53691,6 +54472,7 @@ class UAbilitySystemBlueprintLibrary : public UBlueprintFunctionLibrary {
     static bool NotEqual_ActiveGameplayEffectHandle(const FActiveGameplayEffectHandle& A, const FActiveGameplayEffectHandle& B);
     static bool NotEqual_GameplayAbilitySpecHandle(const FGameplayAbilitySpecHandle& A, const FGameplayAbilitySpecHandle& B);
     static bool NotEqual_GameplayAttributeGameplayAttribute(FGameplayAttribute AttributeA, FGameplayAttribute AttributeB);
+    static bool RemoveGameplayTags(AActor* Actor, const FGameplayTagContainer& GameplayTags, EGameplayTagReplicationState ReplicationRule);
     static bool RemoveLooseGameplayTags(AActor* Actor, const FGameplayTagContainer& GameplayTags, bool bShouldReplicate);
     static void SendGameplayEventToActor(AActor* Actor, FGameplayTag EventTag, FGameplayEventData Payload);
     static FGameplayEffectSpecHandle SetDuration(FGameplayEffectSpecHandle SpecHandle, float Duration);
@@ -53738,6 +54520,7 @@ class UAbilitySystemComponent : public UGameplayTasksComponent {
     FActiveGameplayEffectsContainer ActiveGameplayEffects;
     FActiveGameplayCueContainer ActiveGameplayCues;
     FActiveGameplayCueContainer MinimalReplicationGameplayCues;
+    FGameplayTagCountContainer GameplayTagCountContainer;
     TArray<uint8_t> BlockedAbilityBindings;
     FMinimalReplicationTagCountMap MinimalReplicationTags;
     TArray<UAttributeSet*> SpawnedAttributes;
@@ -54192,15 +54975,15 @@ class UAbilityTask_WaitGameplayEffectApplied : public UAbilityTask {
 class UAbilityTask_WaitGameplayEffectApplied_Self : public UAbilityTask_WaitGameplayEffectApplied {
     FMulticastInlineDelegate OnApplied;
 
-    static UAbilityTask_WaitGameplayEffectApplied_Self* WaitGameplayEffectAppliedToSelf(UGameplayAbility* OwningAbility, const FGameplayTargetDataFilterHandle SourceFilter, FGameplayTagRequirements SourceTagRequirements, FGameplayTagRequirements TargetTagRequirements, bool TriggerOnce, AActor* OptionalExternalOwner, bool ListenForPeriodicEffect);
-    static UAbilityTask_WaitGameplayEffectApplied_Self* WaitGameplayEffectAppliedToSelf_Query(UGameplayAbility* OwningAbility, const FGameplayTargetDataFilterHandle SourceFilter, FGameplayTagQuery SourceTagQuery, FGameplayTagQuery TargetTagQuery, bool TriggerOnce, AActor* OptionalExternalOwner, bool ListenForPeriodicEffect);
+    static UAbilityTask_WaitGameplayEffectApplied_Self* WaitGameplayEffectAppliedToSelf(UGameplayAbility* OwningAbility, const FGameplayTargetDataFilterHandle SourceFilter, FGameplayTagRequirements SourceTagRequirements, FGameplayTagRequirements TargetTagRequirements, FGameplayTagRequirements AssetTagRequirements, FGameplayTagRequirements GrantedTagRequirements, bool TriggerOnce, AActor* OptionalExternalOwner, bool ListenForPeriodicEffect);
+    static UAbilityTask_WaitGameplayEffectApplied_Self* WaitGameplayEffectAppliedToSelf_Query(UGameplayAbility* OwningAbility, const FGameplayTargetDataFilterHandle SourceFilter, FGameplayTagQuery SourceTagQuery, FGameplayTagQuery TargetTagQuery, FGameplayTagQuery AssetTagQuery, FGameplayTagQuery GrantedTagQuery, bool TriggerOnce, AActor* OptionalExternalOwner, bool ListenForPeriodicEffect);
 };
 
 class UAbilityTask_WaitGameplayEffectApplied_Target : public UAbilityTask_WaitGameplayEffectApplied {
     FMulticastInlineDelegate OnApplied;
 
-    static UAbilityTask_WaitGameplayEffectApplied_Target* WaitGameplayEffectAppliedToTarget(UGameplayAbility* OwningAbility, const FGameplayTargetDataFilterHandle TargetFilter, FGameplayTagRequirements SourceTagRequirements, FGameplayTagRequirements TargetTagRequirements, bool TriggerOnce, AActor* OptionalExternalOwner, bool ListenForPeriodicEffects);
-    static UAbilityTask_WaitGameplayEffectApplied_Target* WaitGameplayEffectAppliedToTarget_Query(UGameplayAbility* OwningAbility, const FGameplayTargetDataFilterHandle SourceFilter, FGameplayTagQuery SourceTagQuery, FGameplayTagQuery TargetTagQuery, bool TriggerOnce, AActor* OptionalExternalOwner, bool ListenForPeriodicEffect);
+    static UAbilityTask_WaitGameplayEffectApplied_Target* WaitGameplayEffectAppliedToTarget(UGameplayAbility* OwningAbility, const FGameplayTargetDataFilterHandle TargetFilter, FGameplayTagRequirements SourceTagRequirements, FGameplayTagRequirements TargetTagRequirements, FGameplayTagRequirements AssetTagRequirements, FGameplayTagRequirements GrantedTagRequirements, bool TriggerOnce, AActor* OptionalExternalOwner, bool ListenForPeriodicEffects);
+    static UAbilityTask_WaitGameplayEffectApplied_Target* WaitGameplayEffectAppliedToTarget_Query(UGameplayAbility* OwningAbility, const FGameplayTargetDataFilterHandle SourceFilter, FGameplayTagQuery SourceTagQuery, FGameplayTagQuery TargetTagQuery, FGameplayTagQuery AssetTagQuery, FGameplayTagQuery GrantedTagQuery, bool TriggerOnce, AActor* OptionalExternalOwner, bool ListenForPeriodicEffect);
 };
 
 class UAbilityTask_WaitGameplayEffectBlockedImmunity : public UAbilityTask {
@@ -54408,6 +55191,12 @@ class UBlockAbilityTagsGameplayEffectComponent : public UGameplayEffectComponent
     FInheritedTagContainer InheritableBlockedAbilityTagsContainer;
 };
 
+class UCancelAbilityTagsGameplayEffectComponent : public UGameplayEffectComponent {
+    ECancelAbilityTagsGameplayEffectComponentMode ComponentMode;
+    FInheritedTagContainer InheritableCancelAbilitiesWithTagsContainer;
+    FInheritedTagContainer InheritableCancelAbilitiesWithoutTagsContainer;
+};
+
 class UChanceToApplyGameplayEffectComponent : public UGameplayEffectComponent {
     FScalableFloat ChanceToApplyToTarget;
 };
@@ -54465,6 +55254,12 @@ enum class EAttributeBasedFloatCalculationType {
     AttributeBonusMagnitude = 2,
     AttributeMagnitudeEvaluatedUpToChannel = 3,
     EAttributeBasedFloatCalculationType_MAX = 4,
+};
+
+enum class ECancelAbilityTagsGameplayEffectComponentMode {
+    OnApplication = 0,
+    OnExecution = 1,
+    ECancelAbilityTagsGameplayEffectComponentMode_MAX = 2,
 };
 
 enum class EGameplayAbilityActivationMode {
@@ -54622,7 +55417,8 @@ enum class EGameplayEffectScopedModifierAggregatorType {
 enum class EGameplayEffectStackingDurationPolicy {
     RefreshOnSuccessfulApplication = 0,
     NeverRefresh = 1,
-    EGameplayEffectStackingDurationPolicy_MAX = 2,
+    ExtendDuration = 2,
+    EGameplayEffectStackingDurationPolicy_MAX = 3,
 };
 
 enum class EGameplayEffectStackingExpirationPolicy {
@@ -54685,6 +55481,14 @@ enum class EGameplayTagEventType {
     NewOrRemoved = 0,
     AnyCountChange = 1,
     EGameplayTagEventType_MAX = 2,
+};
+
+enum class EGameplayTagReplicationState {
+    None = 0,
+    TagOnly = 1,
+    CountToOwner = 2,
+    TagAndCountToAll = 3,
+    EGameplayTagReplicationState_MAX = 4,
 };
 
 enum class EGameplayTargetingConfirmation {
@@ -54889,7 +55693,7 @@ struct FGameplayAbilityRepAnimMontage {
     UAnimSequenceBase* Animation;
     FName SlotName;
     float PlayRate;
-    float position;
+    float Position;
     float BlendTime;
     float BlendOutTime;
     float PlayCount;
@@ -55392,6 +56196,7 @@ class UGameplayCueTranslator_Test : public UGameplayCueTranslator {
 class UGameplayEffect : public UObject {
     EGameplayEffectDurationType DurationPolicy;
     FGameplayEffectModifierMagnitude DurationMagnitude;
+    FGameplayEffectModifierMagnitude MaxDurationMagnitude;
     FScalableFloat Period;
     bool bExecutePeriodicEffectOnApplication;
     EGameplayEffectPeriodInhibitionRemovedPolicy PeriodicInhibitionPolicy;
@@ -55549,6 +56354,7 @@ struct FGameplayEffectQuery {
 
 struct FGameplayEffectRemovalInfo {
     bool bPrematureRemoval;
+    bool bPredictionRejected;
     int32_t StackCount;
     FGameplayEffectContextHandle EffectContext;
 };
@@ -55660,6 +56466,18 @@ struct FGameplayTagBlueprintPropertyMapping {
 struct FGameplayTagChangedEventWrapperSpecHandle {
 };
 
+struct FGameplayTagCountContainer {
+    UAbilitySystemComponent* Owner;
+};
+
+struct FGameplayTagCountContainerNetSerializerConfig : public FNetSerializerConfig {
+};
+
+struct FGameplayTagCountItem {
+    FGameplayTag Tag;
+    int32_t Count;
+};
+
 struct FGameplayTagReponsePair {
     FGameplayTag Tag;
     UClass* ResponseGameplayEffect;
@@ -55764,8 +56582,13 @@ class UMovieSceneGameplayCueTriggerSection : public UMovieSceneHookSection {
     FMovieSceneGameplayCueChannel Channel;
 };
 
+struct FNetGameplayTagCountContainerStateForNetSerialize {
+    TArray<FGameplayTagCountItem> TagStates;
+};
+
 struct FNetSerializeScriptStructCache {
     TArray<UScriptStruct*> ScriptStructs;
+    UScriptStruct* BaseStructType;
 };
 
 struct FPreallocationInfo {
@@ -56006,6 +56829,8 @@ class UAttachToActorGroupCameraNode : public UCameraNode {
 class UAttachToPlayerPawnCameraNode : public UCameraNode {
     FBooleanCameraParameter AttachToLocation;
     FBooleanCameraParameter AttachToRotation;
+    FName SocketName;
+    FName BoneName;
 };
 
 class UAutoFocusCameraNode : public UCameraNode {
@@ -56034,7 +56859,7 @@ class UBaseCameraObject : public UObject {
 };
 
 struct FBaseCameraObjectReference {
-    FInstancedPropertyBag Parameters;
+    FInstancedOverridablePropertyBag Parameters;
     TArray<FCameraObjectInterfaceParameterMetaData> ParameterMetaData;
 };
 
@@ -56118,6 +56943,7 @@ class UBlueprintCameraDirectorEvaluator : public UObject {
     FBlueprintCameraEvaluationDataRef GetConditionalContextResult(ECameraEvaluationDataCondition Condition) const;
     FBlueprintCameraEvaluationDataRef GetInitialContextResult() const;
     bool RemoveChildEvaluationContext(UObject* ChildEvaluationContextOwner, FName ChildSlotName);
+    UCameraRigAsset* ResolveCameraRigProxy(const UCameraRigProxyAsset* CameraRigProxy) const;
     void RunCameraDirector(float DeltaTime, UObject* EvaluationContextOwner, const FBlueprintCameraDirectorEvaluationParams& Params);
     bool RunChildCameraDirector(float DeltaTime, FName ChildSlotName);
 };
@@ -56142,6 +56968,7 @@ class UBlueprintCameraNode : public UCameraNode {
 
 class UBlueprintCameraNodeEvaluator : public UObject {
     bool bIsFirstFrame;
+    bool bIsActiveCameraRig;
     UObject* EvaluationContextOwner;
     FBlueprintCameraEvaluationDataRef CameraData;
     FBlueprintCameraPose CameraPose;
@@ -56290,7 +57117,6 @@ class UCameraAsset : public UObject {
     ECameraBuildStatus BuildStatus;
     FInstancedPropertyBag DefaultParameters;
     TArray<FCameraObjectInterfaceParameterDefinition> ParameterDefinitions;
-    TArray<UCameraRigAsset*> ParameterOwners;
     FCameraAssetAllocationInfo AllocationInfo;
     TArray<UCameraRigAsset*> CameraRigs;
 };
@@ -56302,9 +57128,8 @@ struct FCameraAssetAllocationInfo {
 
 struct FCameraAssetReference {
     UCameraAsset* CameraAsset;
-    FInstancedPropertyBag Parameters;
+    FInstancedOverridablePropertyBag Parameters;
     TArray<FGuid> ParameterOverrideGuids;
-    TArray<FGuid> ParameterAnimatedGuids;
 };
 
 class UCameraComponentCameraNode : public UCameraNode {
@@ -56413,7 +57238,6 @@ struct FCameraObjectInterfaceParameterMetaData {
     FCameraVariableID OverrideVariableID;
     FCameraContextDataID OverrideDataID;
     bool bIsOverridden;
-    bool bIsAnimated;
 };
 
 struct FCameraParameterClamping {
@@ -56477,24 +57301,31 @@ class UCameraRigCameraNode : public UCameraNode {
 };
 
 class UCameraRigInput1DSlot : public UInput1DCameraNode {
-    FCameraRigInputSlotParameters InputSlotParameters;
     FCameraParameterClamping clamp;
     FCameraParameterNormalization Normalize;
+    FBooleanCameraParameter RevertAxis;
+    FDoubleCameraParameter Speed;
     EBuiltInDoubleCameraVariable BuiltInVariable;
     FDoubleCameraVariableReference CustomVariable;
-    FCameraVariableID TransientVariableID;
+    bool bIsPreBlended;
+    FCameraRigInputSlotParameters InputSlotParameters;
+    FCameraVariableID SpeedVariableID;
     FCameraVariableID VariableID;
 };
 
 class UCameraRigInput2DSlot : public UInput2DCameraNode {
-    FCameraRigInputSlotParameters InputSlotParameters;
     FCameraParameterClamping ClampX;
     FCameraParameterClamping ClampY;
     FCameraParameterNormalization NormalizeX;
     FCameraParameterNormalization NormalizeY;
+    FBooleanCameraParameter RevertAxisX;
+    FBooleanCameraParameter RevertAxisY;
+    FVector2dCameraParameter Speed;
     EBuiltInVector2dCameraVariable BuiltInVariable;
     FVector2dCameraVariableReference CustomVariable;
-    FCameraVariableID TransientVariableID;
+    bool bIsPreBlended;
+    FCameraRigInputSlotParameters InputSlotParameters;
+    FCameraVariableID SpeedVariableID;
     FCameraVariableID VariableID;
 };
 
@@ -56602,6 +57433,10 @@ class UCameraShakeCameraNode : public UCameraNode {
     ECameraShakeEvaluationMode EvaluationMode;
 };
 
+struct FCameraShakeInstanceID {
+    uint32_t Value;
+};
+
 class UCameraShakeServiceCameraNode : public UCameraNode {
 };
 
@@ -56614,8 +57449,8 @@ class UCameraValueInterpolator : public UObject {
 
 class UCameraVariableAsset : public UObject {
     bool bAutoReset;
+    bool bIsPreBlended;
     bool bIsPrivate;
-    bool bIsInput;
     FGuid Guid;
 };
 
@@ -56755,6 +57590,9 @@ class UDoubleIIRValueInterpolator : public UCameraValueInterpolator {
     float PrimarySpeed;
     float IntermediateSpeed;
     bool bUseFixedStep;
+};
+
+class UDrivenControlRotationCameraNode : public UInput2DCameraNode {
 };
 
 enum class EBuiltInDoubleCameraVariable {
@@ -56962,6 +57800,11 @@ class UFilmbackCameraNode : public UCameraNode {
     uint8_t AspectRatioAxisConstraint;
 };
 
+class UFixedTestCameraDirector : public UCameraDirector {
+    TArray<UCameraRigAsset*> CameraRigs;
+    TArray<FName> CameraRigNames;
+};
+
 struct FFloatCameraParameter {
     float Value;
     FCameraVariableID VariableID;
@@ -56992,7 +57835,10 @@ class AGameplayCameraActorBase : public AActor {
 
 class UGameplayCameraComponent : public UGameplayCameraComponentBase {
     FCameraAssetReference CameraReference;
+    FInstancedPropertyBag CachedParameterOverrides;
     UCameraAsset* Camera;
+
+    void NotifyChangeCameraReference();
 };
 
 class UGameplayCameraComponentBase : public USceneComponent {
@@ -57002,8 +57848,12 @@ class UGameplayCameraComponentBase : public USceneComponent {
 
     void ActivateCameraForPlayerController(APlayerController* PlayerController, bool bSetAsViewTarget, EGameplayCameraComponentActivationMode ActivationMode);
     void ActivateCameraForPlayerIndex(int32_t PlayerIndex, bool bSetAsViewTarget, EGameplayCameraComponentActivationMode ActivationMode);
+    void ActivatePersistentBaseCameraRig(UCameraRigAsset* CameraRig);
+    void ActivatePersistentGlobalCameraRig(UCameraRigAsset* CameraRig);
+    void ActivatePersistentVisualCameraRig(UCameraRigAsset* CameraRig);
     void DeactivateCamera(bool bImmediately);
     FBlueprintCameraEvaluationDataRef GetConditionalResult(ECameraEvaluationDataCondition Condition) const;
+    FRotator GetEvaluatedCameraRotation() const;
     FBlueprintCameraEvaluationDataRef GetInitialResult() const;
     UCineCameraComponent* GetOutputCameraComponent() const;
 };
@@ -57029,6 +57879,9 @@ class AGameplayCameraRigActor : public AGameplayCameraActorBase {
 class UGameplayCameraRigComponent : public UGameplayCameraComponentBase {
     FCameraRigAssetReference CameraRigReference;
     UCameraAsset* GeneratedCameraAsset;
+    FInstancedPropertyBag CachedParameterOverrides;
+
+    void NotifyChangeCameraRigReference();
 };
 
 class AGameplayCameraSystemActor : public AActor {
@@ -57075,11 +57928,17 @@ class AGameplayCamerasPlayerCameraManager : public APlayerCameraManager {
     bool bOverrideViewRotationMode;
     APlayerCameraManager* OriginalCameraManager;
 
+    void ActivatePersistentBaseCameraRig(UCameraRigAsset* CameraRig);
+    void ActivatePersistentGlobalCameraRig(UCameraRigAsset* CameraRig);
+    void ActivatePersistentVisualCameraRig(UCameraRigAsset* CameraRig);
+    bool IsCameraShakeAssetPlaying(FCameraShakeInstanceID InInstanceID) const;
     void ReleasePlayerController();
+    FCameraShakeInstanceID StartCameraShakeAsset(const UCameraShakeAsset* CameraShake, float ShakeScale, ECameraShakePlaySpace PlaySpace, FRotator UserPlaySpaceRotation);
     FCameraRigInstanceID StartGlobalCameraModifierRig(const UCameraRigAsset* CameraRig, int32_t OrderKey);
     FCameraRigInstanceID StartVisualCameraModifierRig(const UCameraRigAsset* CameraRig, int32_t OrderKey);
     void StealPlayerController(APlayerController* PlayerController);
     void StopCameraModifierRig(FCameraRigInstanceID InstanceId, bool bImmediately);
+    bool StopCameraShakeAsset(FCameraShakeInstanceID InInstanceID, bool bImmediately);
 };
 
 class UGameplayCamerasSettings : public UDeveloperSettings {
@@ -57130,11 +57989,18 @@ class UInput1DCameraNode : public UCameraNode {
 class UInput2DCameraNode : public UCameraNode {
 };
 
+class UInputAccumulator2DCameraNode : public UCameraRigInput2DSlot {
+    UInput2DCameraNode* InputSlot;
+};
+
 class UInputAxisBinding2DCameraNode : public UCameraRigInput2DSlot {
     TArray<UInputAction*> AxisActions;
-    FBooleanCameraParameter RevertAxisX;
-    FBooleanCameraParameter RevertAxisY;
     FVector2dCameraParameter Multiplier;
+    bool bIsAccumulated;
+};
+
+struct FInstancedOverridablePropertyBag : public FInstancedPropertyBag {
+    TArray<FGuid> OverridenPropertyIDs;
 };
 
 struct FInteger32CameraParameter {
@@ -57159,10 +58025,6 @@ struct FInteger32CameraVariableReference {
 class UIsCameraRigTransitionCondition : public UCameraRigTransitionCondition {
     UCameraRigAsset* PreviousCameraRig;
     UCameraRigAsset* NextCameraRig;
-};
-
-class ULensCalibrationCameraNode : public UCameraNode {
-    ULensFile* LensFile;
 };
 
 class ULensParametersCameraNode : public UCameraNode {
@@ -57192,12 +58054,6 @@ class UMovieSceneCameraFramingZoneSection : public UMovieSceneSection {
 };
 
 class UMovieSceneCameraFramingZoneTrack : public UMovieScenePropertyTrack {
-};
-
-class UMovieSceneCameraParameterDecoration : public UObject {
-};
-
-class UMovieSceneCameraParameterInstantiator : public UMovieSceneEntityInstantiatorSystem {
 };
 
 class UObjectTreeGraphComment : public UObject {
@@ -57274,6 +58130,11 @@ class UPostProcessCameraNode : public UCameraNode {
 class UPriorityQueueCameraDirector : public UCameraDirector {
 };
 
+class URawInputAxisBinding2DCameraNode : public UInput2DCameraNode {
+    TArray<UInputAction*> AxisActions;
+    FVector2dCameraParameter Multiplier;
+};
+
 class URootCameraNode : public UCameraNode {
 };
 
@@ -57332,7 +58193,7 @@ class USimpleBlendCameraNode : public UBlendCameraNode {
 };
 
 class USimpleFixedTimeBlendCameraNode : public USimpleBlendCameraNode {
-    float BlendTime;
+    FFloatCameraParameter BlendTime;
 };
 
 class USingleCameraDirector : public UCameraDirector {
@@ -57724,6 +58585,7 @@ class UBlueprintGameplayTagLibrary : public UBlueprintFunctionLibrary {
     static FName GetTagName(const FGameplayTag& GameplayTag);
     static bool HasAllMatchingGameplayTags(TScriptInterface<IGameplayTagAssetInterface> TagContainerInterface, const FGameplayTagContainer& OtherContainer);
     static bool HasAllTags(const FGameplayTagContainer& TagContainer, const FGameplayTagContainer& OtherContainer, bool bExactMatch);
+    static bool HasAnyMatchingGameplayTags(TScriptInterface<IGameplayTagAssetInterface> TagContainerInterface, const FGameplayTagContainer& OtherContainer);
     static bool HasAnyTags(const FGameplayTagContainer& TagContainer, const FGameplayTagContainer& OtherContainer, bool bExactMatch);
     static bool HasTag(const FGameplayTagContainer& TagContainer, FGameplayTag Tag, bool bExactMatch);
     static bool IsGameplayTagValid(FGameplayTag GameplayTag);
@@ -57759,7 +58621,9 @@ enum class EGameplayTagQueryExprType {
     AnyExprMatch = 4,
     AllExprMatch = 5,
     NoExprMatch = 6,
-    EGameplayTagQueryExprType_MAX = 7,
+    AnyTagsExactMatch = 7,
+    AllTagsExactMatch = 8,
+    EGameplayTagQueryExprType_MAX = 9,
 };
 
 enum class EGameplayTagSelectionType {
@@ -57793,12 +58657,20 @@ class UEditableGameplayTagQueryExpression_AllExprMatch : public UEditableGamepla
     TArray<UEditableGameplayTagQueryExpression*> Expressions;
 };
 
+class UEditableGameplayTagQueryExpression_AllTagsExactMatch : public UEditableGameplayTagQueryExpression {
+    FGameplayTagContainer Tags;
+};
+
 class UEditableGameplayTagQueryExpression_AllTagsMatch : public UEditableGameplayTagQueryExpression {
     FGameplayTagContainer Tags;
 };
 
 class UEditableGameplayTagQueryExpression_AnyExprMatch : public UEditableGameplayTagQueryExpression {
     TArray<UEditableGameplayTagQueryExpression*> Expressions;
+};
+
+class UEditableGameplayTagQueryExpression_AnyTagsExactMatch : public UEditableGameplayTagQueryExpression {
+    FGameplayTagContainer Tags;
 };
 
 class UEditableGameplayTagQueryExpression_AnyTagsMatch : public UEditableGameplayTagQueryExpression {
@@ -58009,7 +58881,7 @@ class UGameplayTasksComponent : public UActorComponent {
     TArray<UGameplayTask*> SimulatedTasks;
 
     static EGameplayTaskRunResult K2_RunGameplayTask(TScriptInterface<IGameplayTaskOwnerInterface> TaskOwner, UGameplayTask* Task, uint8_t Priority, TArray<UClass*> AdditionalRequiredResources, TArray<UClass*> AdditionalClaimedResources);
-    void OnRep_SimulatedTasks(const TArray<UGameplayTask*>& PreviousSimulatedTasks);
+    void OnRep_SimulatedTasks();
 };
 
 class UGauntletTestController : public UObject {
@@ -58439,6 +59311,7 @@ class UGeometryCollection : public UObject {
     TArray<FGeometryCollectionAutoInstanceMesh> AutoInstanceMeshes;
     bool EnableNanite;
     bool bEnableNaniteFallback;
+    uint32_t NaniteMinimumResidencyInKB;
     bool bConvertVertexColorsToSRGB;
     UPhysicalMaterial* PhysicsMaterial;
     bool bDensityFromPhysicsMaterial;
@@ -58601,12 +59474,13 @@ class UGeometryCollectionComponent : public UMeshComponent {
     void ApplyBreakingLinearVelocity(int32_t ItemIndex, const FVector& LinearVelocity);
     void ApplyExternalStrain(int32_t ItemIndex, const FVector& Location, float Radius, int32_t PropagationDepth, float PropagationFactor, float Strain);
     void ApplyInternalStrain(int32_t ItemIndex, const FVector& Location, float Radius, int32_t PropagationDepth, float PropagationFactor, float Strain);
-    void ApplyKinematicField(float Radius, FVector position);
+    void ApplyKinematicField(float Radius, FVector Position);
     void ApplyLinearVelocity(int32_t ItemIndex, const FVector& LinearVelocity);
     void ApplyPhysicsField(bool Enabled, EGeometryCollectionPhysicsTypeEnum Target, UFieldSystemMetaData* MetaData, UFieldNodeBase* Field);
     void CrumbleActiveClusters();
     void CrumbleCluster(int32_t ItemIndex);
     void EnableRootProxyForCustomRenderer(bool bEnable);
+    bool FindLeafTransformByLineTrace(const FVector Start, const FVector End, int32_t& LeafTransformIndex, FName& LeafTransformName) const;
     void ForceBrokenForCustomRenderer(bool bForceBroken);
     TArray<float> GetDamageThreshold() const;
     FString GetDebugInfo();
@@ -58628,6 +59502,7 @@ class UGeometryCollectionComponent : public UMeshComponent {
     void OnRep_RepStateData();
     void ReceivePhysicsCollision(const FChaosPhysicsCollisionInfo& CollisionInfo);
     void RemoveAllAnchors();
+    void ResetState();
     void SetAbandonedParticleCollisionProfileName(FName CollisionProfile);
     void SetAnchoredByBox(FBox WorldSpaceBox, bool bAnchored, int32_t MaxLevel);
     void SetAnchoredByIndex(int32_t Index, bool bAnchored);
@@ -58788,6 +59663,11 @@ struct FGeometryCollectionLevelSetData {
 struct FGeometryCollectionProxyMeshData {
     TArray<UStaticMesh*> ProxyMeshes;
     TArray<FTransform3f> MeshTransforms;
+    TArray<FGeometryCollectionProxyMeshMaterials> MeshOverrideMaterials;
+};
+
+struct FGeometryCollectionProxyMeshMaterials {
+    TArray<UMaterialInterface*> Materials;
 };
 
 class AGeometryCollectionRenderLevelSetActor : public AActor {
@@ -59040,6 +59920,8 @@ struct FBooleanOperationDataflowNode : public FDataflowNode {
 struct FBoundingBoxDataflowNode : public FDataflowNode {
     FManagedArrayCollection Collection;
     FBox BoundingBox;
+    FVector Center;
+    FVector Dimensions;
 };
 
 struct FBoundingSphereDataflowNode : public FDataflowNode {
@@ -59148,8 +60030,8 @@ struct FCeilDataflowNode : public FDataflowNode {
 
 struct FClampDataflowNode : public FDataflowNode {
     float float;
-    float min;
-    float max;
+    float Min;
+    float Max;
     float ReturnValue;
 };
 
@@ -59230,6 +60112,14 @@ struct FCollectionSelectInternalFacesDataflowNode : public FDataflowNode {
     FDataflowFaceSelection FaceSelection;
 };
 
+struct FCollectionSelectTransformStringDataflowNode : public FDataflowNode {
+    FManagedArrayCollection Collection;
+    FString Attribute;
+    FString SearchText;
+    EDataflowCollectionSelectionByNameMethod Method;
+    FDataflowTransformSelection TransformSelection;
+};
+
 struct FCollectionSelectionByAttrDataflowNode : public FDataflowNode {
     FManagedArrayCollection Collection;
     FCollectionAttributeKey AttributeKey;
@@ -59242,6 +60132,7 @@ struct FCollectionSelectionByAttrDataflowNode : public FDataflowNode {
     FDataflowTransformSelection TransformSelection;
     FDataflowGeometrySelection GeometrySelection;
     FDataflowMaterialSelection MaterialSelection;
+    FDataflowCurveSelection CurveSelection;
 };
 
 struct FCollectionSelectionConvertDataflowNode : public FDataflowNode {
@@ -59277,15 +60168,32 @@ struct FCollectionSetPivotDataflowNode : public FDataflowNode {
     FTransform Transform;
 };
 
+struct FCollectionSetTransformStringValueDataflowNode : public FDataflowNode {
+    FManagedArrayCollection Collection;
+    FDataflowTransformSelection TransformSelection;
+    FString Attribute;
+    FString TextToSet;
+};
+
 struct FCollectionToMeshDataflowNode : public FDataflowNode {
     FManagedArrayCollection Collection;
     bool bCenterPivot;
     UDynamicMesh* Mesh;
+    FDataflowTransformSelection TransformSelection;
+    bool bWeldVertices;
+    bool bPreserveIsolatedVertices;
 };
 
 struct FCollectionToPointsDataflowNode : public FDataflowNode {
     FManagedArrayCollection Collection;
     TArray<FVector> Points;
+};
+
+struct FCollectionToSkeletalMeshDataflowNode : public FDataflowNode {
+    FManagedArrayCollection Collection;
+    TArray<UMaterialInterface*> Materials;
+    USkeletalMesh* SkeletalMesh;
+    USkeleton* Skeleton;
 };
 
 struct FCollectionTransformSelectionAllDataflowNode : public FDataflowNode {
@@ -59297,8 +60205,8 @@ struct FCollectionTransformSelectionByFloatAttrDataflowNode : public FDataflowNo
     FManagedArrayCollection Collection;
     FString GroupName;
     FString AttrName;
-    float min;
-    float max;
+    float Min;
+    float Max;
     ERangeSettingEnum RangeSetting;
     bool bInclusive;
     FDataflowTransformSelection TransformSelection;
@@ -59308,8 +60216,8 @@ struct FCollectionTransformSelectionByIntAttrDataflowNode : public FDataflowNode
     FManagedArrayCollection Collection;
     FString GroupName;
     FString AttrName;
-    int32_t min;
-    int32_t max;
+    int32_t Min;
+    int32_t Max;
     ERangeSettingEnum RangeSetting;
     bool bInclusive;
     FDataflowTransformSelection TransformSelection;
@@ -59578,6 +60486,11 @@ struct FCubeDataflowNode : public FDataflowNode {
     float ReturnValue;
 };
 
+struct FDataflowConvertToArrayNode : public FDataflowNode {
+    FDataflowArrayTypes Array;
+    FDataflowAllTypes Element;
+};
+
 struct FDataflowConvexDecompositionSettings {
     float MinSizeToDecompose;
     float MaxGeoToHullVolumeRatioToDecompose;
@@ -59615,6 +60528,7 @@ struct FDataflowMeshAppendDataflowNode : public FDataflowNode {
 struct FDataflowRootProxyMesh {
     UStaticMesh* Mesh;
     FTransform Transform;
+    TArray<UMaterialInterface*> OverrideMaterials;
 };
 
 struct FDataflowSphereCovering {
@@ -59765,6 +60679,14 @@ enum class ECustomAttributeTypeEnum {
     Dataflow_Max = 24,
 };
 
+enum class EDataflowCollectionSelectionByNameMethod {
+    Exact = 0,
+    StartsWith = 1,
+    EndsWith = 2,
+    Contains = 3,
+    EDataflowCollectionSelectionByNameMethod_MAX = 4,
+};
+
 enum class EDataflowFieldFalloffType {
     Dataflow_FieldFalloffType_None = 0,
     Dataflow_FieldFalloffType_Linear = 1,
@@ -59879,6 +60801,14 @@ enum class EDataflowWaveFunctionType {
     Dataflow_Max = 4,
 };
 
+enum class EFilterPointSetWithMeshDataflowMethodFlags {
+    None = 0,
+    Winding = 1,
+    MinDistance = 2,
+    MaxDistance = 4,
+    EFilterPointSetWithMeshDataflowMethodFlags_MAX = 5,
+};
+
 struct FEFitDataflowNode : public FDataflowNode {
     float float;
     float OldMin;
@@ -59986,7 +60916,8 @@ enum class ESelectionByAttrGroup {
     Transform = 2,
     Geometry = 3,
     Material = 4,
-    ESelectionByAttrGroup_MAX = 5,
+    Curves = 5,
+    ESelectionByAttrGroup_MAX = 6,
 };
 
 enum class ESelectionByAttrOperation {
@@ -60055,8 +60986,8 @@ struct FExpDataflowNode : public FDataflowNode {
 
 struct FExpandBoundingBoxDataflowNode : public FDataflowNode {
     FBox BoundingBox;
-    FVector min;
-    FVector max;
+    FVector Min;
+    FVector Max;
     FVector Center;
     FVector HalfExtents;
     float Volume;
@@ -60093,8 +61024,12 @@ struct FFieldMakeDenseFloatArrayDataflowNode : public FDataflowNode {
 
 struct FFilterPointSetWithMeshDataflowNode : public FDataflowNode {
     UDynamicMesh* TargetMesh;
+    uint8_t FilterMethod;
     bool bKeepInside;
     float WindingThreshold;
+    float MinDistance;
+    float MaxDistance;
+    bool bUseSignedDistance;
     TArray<FVector> SamplePoints;
 };
 
@@ -60114,6 +61049,7 @@ struct FFixTinyGeoDataflowNode : public FDataflowNode {
     bool bOnFractureLevel;
     bool bOnlyClusters;
     bool bOnlySameParent;
+    bool bGeometryOnlySameParent;
     bool bFractureLevelIsAll;
     EFixTinyGeoNeighborSelectionMethod NeighborSelection;
     bool bOnlyToConnected;
@@ -60342,7 +61278,13 @@ struct FGetBoxLengthsDataflowNode : public FDataflowNode {
 struct FGetCentroidsFromCollectionDataflowNode : public FDataflowNode {
     FManagedArrayCollection Collection;
     FDataflowTransformSelection TransformSelection;
+    bool bColorByLevel;
+    FLinearColor Color;
+    bool bSizeByLevel;
+    float Size;
+    FRuntimeFloatCurve PointSize;
     TArray<FVector> Centroids;
+    TArray<int32_t> Levels;
 };
 
 struct FGetCollectionAttributeDataTypedDataflowNode : public FDataflowNode {
@@ -60433,6 +61375,13 @@ struct FGetMaterialInterfaceArraySizeDataflowNode : public FDataflowNode {
 
 struct FGetMaterialInterfaceAssetDataflowNode : public FDataflowNode {
     UMaterialInterface* Material;
+};
+
+struct FGetMeshBoundingBoxDataflowNode : public FDataflowNode {
+    UDynamicMesh* Mesh;
+    FBox BoundingBox;
+    FVector Center;
+    FVector Dimensions;
 };
 
 struct FGetMeshDataDataflowNode : public FDataflowNode {
@@ -60559,8 +61508,8 @@ struct FLogeDataflowNode : public FDataflowNode {
 
 struct FMakeBoxDataflowNode : public FDataflowNode {
     EMakeBoxDataTypeEnum DataType;
-    FVector min;
-    FVector max;
+    FVector Min;
+    FVector Max;
     FVector Center;
     FVector Size;
     FBox Box;
@@ -60586,6 +61535,7 @@ struct FMakeCapsuleMeshDataflowNode : public FDataflowNode {
 
 struct FMakeCollectionDataflowNode : public FDataflowNode {
     FManagedArrayCollection Collection;
+    bool bAddRootTransform;
 };
 
 struct FMakeCylinderMeshDataflowNode : public FDataflowNode {
@@ -60731,6 +61681,7 @@ struct FMakeRootProxyMeshArrayDataflowNode : public FDataflowNode {
 struct FMakeRootProxyMeshDataflowNode : public FDataflowNode {
     UStaticMesh* Mesh;
     FTransform Transform;
+    TArray<UMaterialInterface*> OverrideMaterials;
     FDataflowRootProxyMesh RootProxyMesh;
 };
 
@@ -60924,6 +61875,8 @@ struct FMeshProcessorDataflowNodeBase : public FDataflowNode {
     UClass* MeshProcessor;
     UDynamicMeshProcessorBlueprint* MeshProcessorInstance;
     UObject* OwningObject;
+    FDataflowDynamicConnections DynamicConnections;
+    FInstancedPropertyBag PropertyBag;
 };
 
 struct FMeshToCollectionDataflowNode : public FDataflowNode {
@@ -61043,6 +61996,7 @@ struct FPlaneCutterDataflowNode_v2 : public FDataflowNode {
     FBox BoundingBox;
     FDataflowTransformSelection TransformSelection;
     FTransform Transform;
+    TArray<FTransform> CutPlanes;
     int32_t NumPlanes;
     int32_t RandomSeed;
     float ChanceToFracture;
@@ -61068,7 +62022,7 @@ struct FPlaneCutterDataflowNode_v2 : public FDataflowNode {
 struct FPlaneFalloffFieldDataflowNode : public FDataflowNode {
     TArray<FVector3f> SamplePositions;
     FDataflowVertexSelection SampleIndices;
-    FVector position;
+    FVector Position;
     FVector Normal;
     float Distance;
     FVector Translation;
@@ -61194,7 +62148,7 @@ struct FRadialVectorFieldDataflowNode : public FDataflowNode {
     TArray<FVector3f> SamplePositions;
     FDataflowVertexSelection SampleIndices;
     float Magnitude;
-    FVector position;
+    FVector Position;
     TArray<FVector> FieldVectorResult;
     TArray<int32_t> FieldRemap;
     int32_t NumSamplePositions;
@@ -61214,8 +62168,8 @@ struct FRandomFloatDataflowNode : public FDataflowNode {
 struct FRandomFloatInRangeDataflowNode : public FDataflowNode {
     bool bDeterministic;
     float RandomSeed;
-    float min;
-    float max;
+    float Min;
+    float Max;
     float ReturnValue;
 };
 
@@ -61314,8 +62268,8 @@ struct FScaleVectorDataflowNode : public FDataflowNode {
 
 struct FSelectFloatArrayIndicesInRangeDataflowNode : public FDataflowNode {
     TArray<float> Values;
-    float min;
-    float max;
+    float Min;
+    float Max;
     ERangeSettingEnum RangeSetting;
     bool bInclusive;
     TArray<int32_t> Indices;
@@ -61766,8 +62720,8 @@ struct FVisualizeFractureDataflowNode : public FDataflowNode {
     int32_t RandomColorRangeMin;
     int32_t RandomColorRangeMax;
     FString Attribute;
-    FMinSettings min;
-    FMaxSettings max;
+    FMinSettings Min;
+    FMaxSettings Max;
     FVector Offset;
 };
 
@@ -61818,7 +62772,7 @@ struct FWaveScalarFieldDataflowNode : public FDataflowNode {
     TArray<FVector3f> SamplePositions;
     FDataflowVertexSelection SampleIndices;
     float Magnitude;
-    FVector position;
+    FVector Position;
     FVector Translation;
     float WaveLength;
     float Period;
@@ -61831,8 +62785,8 @@ struct FWaveScalarFieldDataflowNode : public FDataflowNode {
 
 struct FWrapDataflowNode : public FDataflowNode {
     float float;
-    float min;
-    float max;
+    float Min;
+    float Max;
     float ReturnValue;
 };
 
@@ -61885,6 +62839,7 @@ class UBaseDynamicMeshComponent : public UMeshComponent {
     EDynamicMeshComponentColorOverrideMode ColorMode;
     FColor ConstantColor;
     EDynamicMeshVertexColorTransformMode ColorSpaceMode;
+    bool bTwoSided;
     bool bEnableFlatShading;
     bool bEnableViewModeOverrides;
     UMaterialInterface* OverrideRenderMaterial;
@@ -62007,6 +62962,7 @@ class UDynamicMeshPool : public UObject {
 };
 
 class UDynamicMeshProcessorBlueprint : public UObject {
+    bool bRequiresGameThread;
 
     void ProcessDynamicMesh(UDynamicMesh* TargetMesh, bool& bFailed);
 };
@@ -62263,6 +63219,13 @@ enum class EGeometryScriptBooleanOutputSpace {
     ToolTransformSpace = 1,
     SharedTransformSpace = 2,
     EGeometryScriptBooleanOutputSpace_MAX = 3,
+};
+
+enum class EGeometryScriptClusterSimplifyConstraintLevel {
+    Fixed = 0,
+    Constrained = 1,
+    Free = 2,
+    EGeometryScriptClusterSimplifyConstraintLevel_MAX = 3,
 };
 
 enum class EGeometryScriptCollisionGenerationMethod {
@@ -62614,7 +63577,8 @@ enum class EGeometryScriptSweptHullAxis {
 enum class EGeometryScriptTangentTypes {
     FastMikkT = 0,
     PerTriangle = 1,
-    EGeometryScriptTangentTypes_MAX = 2,
+    StandardMikkT = 2,
+    EGeometryScriptTangentTypes_MAX = 3,
 };
 
 enum class EGeometryScriptTexelDensityMode {
@@ -62686,6 +63650,12 @@ enum class ETransferVertexColorMethod {
     ClosestPointOnSurface = 0,
     Inpaint = 1,
     ETransferVertexColorMethod_MAX = 2,
+};
+
+enum class FGeometryScriptFitOrientedBoxMethod {
+    FastIterative = 0,
+    Precise = 1,
+    FGeometryScriptFitOrientedBoxMethod_MAX = 2,
 };
 
 struct FGeometryScript3DGridParameters {
@@ -62794,6 +63764,21 @@ struct FGeometryScriptBoneWeightProfile {
 struct FGeometryScriptCalculateNormalsOptions {
     bool bAngleWeighted;
     bool bAreaWeighted;
+};
+
+struct FGeometryScriptClusterSimplifyEdgeConstraintOptions {
+    EGeometryScriptClusterSimplifyConstraintLevel MeshBoundary;
+    EGeometryScriptClusterSimplifyConstraintLevel GroupBoundary;
+    EGeometryScriptClusterSimplifyConstraintLevel MaterialBoundary;
+    EGeometryScriptClusterSimplifyConstraintLevel UVSeam;
+    EGeometryScriptClusterSimplifyConstraintLevel ColorSeam;
+    EGeometryScriptClusterSimplifyConstraintLevel NormalSeam;
+};
+
+struct FGeometryScriptClusterSimplifyMeshOptions {
+    bool bDiscardAttributes;
+    double FixBoundaryAngleTolerance;
+    FGeometryScriptClusterSimplifyEdgeConstraintOptions EdgeConstraints;
 };
 
 struct FGeometryScriptCollisionFromMeshOptions {
@@ -62956,6 +63941,11 @@ struct FGeometryScriptFillHolesOptions {
     bool bDeleteIsolatedTriangles;
 };
 
+struct FGeometryScriptFitOrientedBoxOptions {
+    double MinBoxDimension;
+    FGeometryScriptFitOrientedBoxMethod FitMethod;
+};
+
 struct FGeometryScriptFlareWarpOptions {
     bool bSymmetricExtents;
     float LowerExtent;
@@ -63053,6 +64043,7 @@ class UGeometryScriptLibrary_ContainmentFunctions : public UBlueprintFunctionLib
 
     static UDynamicMesh* ComputeMeshConvexDecomposition(UDynamicMesh* TargetMesh, UDynamicMesh*& CopyToMesh, UDynamicMesh*& CopyToMeshOut, FGeometryScriptConvexDecompositionOptions Options, UGeometryScriptDebug* Debug);
     static UDynamicMesh* ComputeMeshConvexHull(UDynamicMesh* TargetMesh, UDynamicMesh*& CopyToMesh, UDynamicMesh*& CopyToMeshOut, FGeometryScriptMeshSelection Selection, FGeometryScriptConvexHullOptions Options, UGeometryScriptDebug* Debug);
+    static UDynamicMesh* ComputeMeshOrientedBox(UDynamicMesh* TargetMesh, FOrientedBox& OrientedBoxOut, FGeometryScriptMeshSelection Selection, FGeometryScriptFitOrientedBoxOptions Options, UGeometryScriptDebug* Debug);
     static UDynamicMesh* ComputeMeshSweptHull(UDynamicMesh* TargetMesh, UDynamicMesh*& CopyToMesh, UDynamicMesh*& CopyToMeshOut, FTransform ProjectionFrame, FGeometryScriptSweptHullOptions Options, UGeometryScriptDebug* Debug);
 };
 
@@ -63082,6 +64073,9 @@ class UGeometryScriptLibrary_ListUtilityFunctions : public UBlueprintFunctionLib
     static void DuplicateVectorList(FGeometryScriptVectorList VectorList, FGeometryScriptVectorList& DuplicateList);
     static void ExtractColorListChannel(FGeometryScriptColorList ColorList, FGeometryScriptScalarList& ScalarList, int32_t ChannelIndex);
     static void ExtractColorListChannels(FGeometryScriptColorList ColorList, FGeometryScriptVectorList& VectorList, int32_t XChannelIndex, int32_t YChannelIndex, int32_t ZChannelIndex);
+    static void ExtractUVListComponent(FGeometryScriptUVList UVList, FGeometryScriptScalarList& ScalarList, int32_t ComponentIndex);
+    static void ExtractVectorListComponent(FGeometryScriptVectorList VectorList, FGeometryScriptScalarList& ScalarList, int32_t ComponentIndex);
+    static void ExtractVectorListComponentsAsUVs(FGeometryScriptVectorList VectorList, FGeometryScriptUVList& UVList, int32_t UComponentIndex, int32_t VComponentIndex);
     static FLinearColor GetColorListItem(FGeometryScriptColorList ColorList, int32_t Index, bool& bIsValidIndex);
     static int32_t GetColorListLastIndex(FGeometryScriptColorList ColorList);
     static int32_t GetColorListLength(FGeometryScriptColorList ColorList);
@@ -63100,10 +64094,16 @@ class UGeometryScriptLibrary_ListUtilityFunctions : public UBlueprintFunctionLib
     static FVector GetVectorListItem(FGeometryScriptVectorList VectorList, int32_t Index, bool& bIsValidIndex);
     static int32_t GetVectorListLastIndex(FGeometryScriptVectorList VectorList);
     static int32_t GetVectorListLength(FGeometryScriptVectorList VectorList);
+    static void SetColorListChannelFromScalars(FGeometryScriptColorList& ColorList, FGeometryScriptScalarList ScalarList, int32_t ColorChannel, FLinearColor DefaultColor);
+    static void SetColorListChannelsFromUVs(FGeometryScriptColorList& ColorList, FGeometryScriptUVList UVList, int32_t UToChannelIndex, int32_t VToChannelIndex, FLinearColor DefaultColor);
+    static void SetColorListChannelsFromVectors(FGeometryScriptColorList& ColorList, FGeometryScriptVectorList VectorList, int32_t XToChannelIndex, int32_t YToChannelIndex, int32_t ZToChannelIndex, FLinearColor DefaultColor);
     static void SetColorListItem(FGeometryScriptColorList& ColorList, int32_t Index, FLinearColor NewColor, bool& bIsValidIndex);
     static void SetIndexListItem(FGeometryScriptIndexList& IndexList, int32_t Index, int32_t NewValue, bool& bIsValidIndex);
     static void SetScalarListItem(FGeometryScriptScalarList& ScalarList, int32_t Index, double NewValue, bool& bIsValidIndex);
+    static void SetUVListComponentFromScalars(FGeometryScriptUVList& UVList, FGeometryScriptScalarList ScalarList, int32_t UVComponent, FVector2D DefaultUV);
     static void SetUVListItem(FGeometryScriptUVList& UVList, int32_t Index, FVector2D NewUV, bool& bIsValidIndex);
+    static void SetVectorListComponentFromScalars(FGeometryScriptVectorList& VectorList, FGeometryScriptScalarList ScalarList, int32_t VectorComponent, FVector DefaultVector);
+    static void SetVectorListComponentsFromUVs(FGeometryScriptVectorList& VectorList, FGeometryScriptUVList UVList, int32_t UToVectorComponent, int32_t VToVectorComponent, FVector DefaultVector);
     static void SetVectorListItem(FGeometryScriptVectorList& VectorList, int32_t Index, FVector NewValue, bool& bIsValidIndex);
 };
 
@@ -63219,6 +64219,7 @@ class UGeometryScriptLibrary_MeshDeformFunctions : public UBlueprintFunctionLibr
     static UDynamicMesh* ApplyIterativeSmoothingToMesh(UDynamicMesh* TargetMesh, FGeometryScriptMeshSelection Selection, FGeometryScriptIterativeMeshSmoothingOptions Options, UGeometryScriptDebug* Debug);
     static UDynamicMesh* ApplyMathWarpToMesh(UDynamicMesh* TargetMesh, FTransform WarpOrientation, EGeometryScriptMathWarpType WarpType, FGeometryScriptMathWarpOptions Options, UGeometryScriptDebug* Debug);
     static UDynamicMesh* ApplyPerlinNoiseToMesh(UDynamicMesh* TargetMesh, FGeometryScriptMeshSelection Selection, FGeometryScriptPerlinNoiseOptions Options, UGeometryScriptDebug* Debug);
+    static UDynamicMesh* ApplyPerlinNoiseToMesh2(UDynamicMesh* TargetMesh, FGeometryScriptMeshSelection Selection, FGeometryScriptPerlinNoiseOptions Options, UGeometryScriptDebug* Debug);
     static UDynamicMesh* ApplyTwistWarpToMesh(UDynamicMesh* TargetMesh, FGeometryScriptTwistWarpOptions Options, FTransform TwistOrientation, float TwistAngle, float TwistExtent, UGeometryScriptDebug* Debug);
 };
 
@@ -63331,6 +64332,8 @@ class UGeometryScriptLibrary_MeshPrimitiveFunctions : public UBlueprintFunctionL
     static UDynamicMesh* AppendDelaunayTriangulation2D(UDynamicMesh* TargetMesh, FGeometryScriptPrimitiveOptions PrimitiveOptions, FTransform Transform, const TArray<FVector2D>& VertexPositions, const TArray<FIntPoint>& ConstrainedEdges, FGeometryScriptConstrainedDelaunayTriangulationOptions TriangulationOptions, TArray<int32_t>& PositionsToVertexIDs, bool& bHasDuplicateVertices, UGeometryScriptDebug* Debug);
     static UDynamicMesh* AppendDisc(UDynamicMesh* TargetMesh, FGeometryScriptPrimitiveOptions PrimitiveOptions, FTransform Transform, float Radius, int32_t AngleSteps, int32_t SpokeSteps, float StartAngle, float EndAngle, float HoleRadius, UGeometryScriptDebug* Debug);
     static UDynamicMesh* AppendLinearStairs(UDynamicMesh* TargetMesh, FGeometryScriptPrimitiveOptions PrimitiveOptions, FTransform Transform, float StepWidth, float StepHeight, float StepDepth, int32_t NumSteps, bool bFloating, UGeometryScriptDebug* Debug);
+    static UDynamicMesh* AppendOrientedBox(UDynamicMesh* TargetMesh, FGeometryScriptPrimitiveOptions PrimitiveOptions, FTransform Transform, FOrientedBox Box, int32_t StepsX, int32_t StepsY, int32_t StepsZ, UGeometryScriptDebug* Debug);
+    static UDynamicMesh* AppendOrientedBoxWithCollision(UDynamicMesh* TargetMesh, FGeometryScriptSimpleCollision& SimpleCollision, FGeometryScriptPrimitiveOptions PrimitiveOptions, FTransform Transform, FOrientedBox Box, int32_t StepsX, int32_t StepsY, int32_t StepsZ, UGeometryScriptDebug* Debug);
     static UDynamicMesh* AppendPolygonListTriangulation(UDynamicMesh* TargetMesh, FGeometryScriptPrimitiveOptions PrimitiveOptions, FTransform Transform, FGeometryScriptGeneralPolygonList PolygonList, FGeometryScriptPolygonsTriangulationOptions TriangulationOptions, bool& bTriangulationError, UGeometryScriptDebug* Debug);
     static UDynamicMesh* AppendRectangleXY(UDynamicMesh* TargetMesh, FGeometryScriptPrimitiveOptions PrimitiveOptions, FTransform Transform, float DimensionX, float DimensionY, int32_t StepsWidth, int32_t StepsHeight, UGeometryScriptDebug* Debug);
     static UDynamicMesh* AppendRectangle_Compatibility_5_0(UDynamicMesh* TargetMesh, FGeometryScriptPrimitiveOptions PrimitiveOptions, FTransform Transform, float DimensionX, float DimensionY, int32_t StepsWidth, int32_t StepsHeight, UGeometryScriptDebug* Debug);
@@ -63419,6 +64422,7 @@ class UGeometryScriptLibrary_MeshRepairFunctions : public UBlueprintFunctionLibr
     static UDynamicMesh* RemoveUnusedVertices(UDynamicMesh* TargetMesh, UGeometryScriptDebug* Debug);
     static UDynamicMesh* RepairMeshDegenerateGeometry(UDynamicMesh* TargetMesh, FGeometryScriptDegenerateTriangleOptions Options, UGeometryScriptDebug* Debug);
     static UDynamicMesh* ResolveMeshTJunctions(UDynamicMesh* TargetMesh, FGeometryScriptResolveTJunctionOptions ResolveOptions, UGeometryScriptDebug* Debug);
+    static UDynamicMesh* SelectHiddenTrianglesFromOutside(UDynamicMesh* TargetMesh, FGeometryScriptSelectHiddenTrianglesFromOutsideOptions Options, FGeometryScriptMeshSelection IgnoreSelection, FGeometryScriptMeshSelection TransparentSelection, FGeometryScriptMeshSelection& ResultSelection, UGeometryScriptDebug* Debug);
     static UDynamicMesh* SnapMeshOpenBoundaries(UDynamicMesh* TargetMesh, FGeometryScriptSnapBoundariesOptions SnapOptions, UGeometryScriptDebug* Debug);
     static UDynamicMesh* SplitMeshBowties(UDynamicMesh* TargetMesh, bool bMeshBowties, bool bAttributeBowties, UGeometryScriptDebug* Debug);
     static UDynamicMesh* WeldMeshEdges(UDynamicMesh* TargetMesh, FGeometryScriptWeldEdgesOptions WeldOptions, UGeometryScriptDebug* Debug);
@@ -63486,8 +64490,10 @@ class UGeometryScriptLibrary_MeshSelectionQueryFunctions : public UBlueprintFunc
 
 class UGeometryScriptLibrary_MeshSimplifyFunctions : public UBlueprintFunctionLibrary {
 
+    static UDynamicMesh* ApplyClusterSimplifyToEdgeLength(UDynamicMesh* TargetMesh, double EdgeLength, FGeometryScriptClusterSimplifyMeshOptions Options, UGeometryScriptDebug* Debug);
     static UDynamicMesh* ApplyEditorSimplifyToTriangleCount(UDynamicMesh* TargetMesh, int32_t TriangleCount, UGeometryScriptDebug* Debug);
     static UDynamicMesh* ApplyEditorSimplifyToVertexCount(UDynamicMesh* TargetMesh, int32_t VertexCount, UGeometryScriptDebug* Debug);
+    static UDynamicMesh* ApplySimplifyToEdgeLength(UDynamicMesh* TargetMesh, double EdgeLength, FGeometryScriptSimplifyMeshOptions Options, UGeometryScriptDebug* Debug);
     static UDynamicMesh* ApplySimplifyToPlanar(UDynamicMesh* TargetMesh, FGeometryScriptPlanarSimplifyOptions Options, UGeometryScriptDebug* Debug);
     static UDynamicMesh* ApplySimplifyToPolygroupTopology(UDynamicMesh* TargetMesh, FGeometryScriptPolygroupSimplifyOptions Options, FGeometryScriptGroupLayer GroupLayer, UGeometryScriptDebug* Debug);
     static UDynamicMesh* ApplySimplifyToTolerance(UDynamicMesh* TargetMesh, float Tolerance, FGeometryScriptSimplifyMeshOptions Options, UGeometryScriptDebug* Debug);
@@ -63578,6 +64584,22 @@ class UGeometryScriptLibrary_MeshVoxelFunctions : public UBlueprintFunctionLibra
 
     static UDynamicMesh* ApplyMeshMorphology(UDynamicMesh* TargetMesh, FGeometryScriptMorphologyOptions Options, UGeometryScriptDebug* Debug);
     static UDynamicMesh* ApplyMeshSolidify(UDynamicMesh* TargetMesh, FGeometryScriptSolidifyOptions Options, UGeometryScriptDebug* Debug);
+};
+
+class UGeometryScriptLibrary_OrientedBoxFunctions : public UBlueprintFunctionLibrary {
+
+    static FBox ConvertOrientedBoxToAxisAlignedBox(FOrientedBox Box);
+    static FVector FindClosestPointOnOrientedBox(FOrientedBox Box, FVector Point, bool& bIsInsideOrOn);
+    static FOrientedBox GetExpandedOrientedBox(FOrientedBox OrientedBox, FVector ExpandBy, double MinExtent);
+    static FVector GetOrientedBoxCorner(FOrientedBox Box, int32_t CornerIndex);
+    static FVector GetOrientedBoxFaceCenter(FOrientedBox Box, int32_t FaceIndex, FVector& FaceNormal);
+    static FRotator GetOrientedBoxOrientation(FOrientedBox Box);
+    static void GetOrientedBoxVolumeArea(FOrientedBox Box, double& Volume, double& SurfaceArea);
+    static FOrientedBox GetTransformedOrientedBox(FOrientedBox OrientedBox, FTransform Transform);
+    static FOrientedBox MakeOrientedBoxFromBox(FBox Box, FTransform Transform);
+    static bool TestBoxOrientedBoxIntersection(FBox Box, FOrientedBox OrientedBox);
+    static bool TestOrientedBoxOrientedBoxIntersection(FOrientedBox Box1, FOrientedBox Box2);
+    static bool TestPointInsideOrOnOrientedBox(FOrientedBox Box, FVector Point);
 };
 
 class UGeometryScriptLibrary_PointSetSamplingFunctions : public UBlueprintFunctionLibrary {
@@ -63679,7 +64701,7 @@ class UGeometryScriptLibrary_SceneUtilityFunctions : public UBlueprintFunctionLi
 
 class UGeometryScriptLibrary_SimplePolygonFunctions : public UBlueprintFunctionLibrary {
 
-    static int32_t AddPolygonVertex(FGeometryScriptSimplePolygon& Polygon, FVector2D position);
+    static int32_t AddPolygonVertex(FGeometryScriptSimplePolygon& Polygon, FVector2D Position);
     static FGeometryScriptSimplePolygon Conv_ArrayOfVector2DToGeometryScriptSimplePolygon(const TArray<FVector2D>& PathVertices);
     static FGeometryScriptSimplePolygon Conv_ArrayToGeometryScriptSimplePolygon(const TArray<FVector>& PathVertices);
     static TArray<FVector> Conv_GeometryScriptSimplePolygonToArray(FGeometryScriptSimplePolygon Polygon);
@@ -63691,7 +64713,7 @@ class UGeometryScriptLibrary_SimplePolygonFunctions : public UBlueprintFunctionL
     static FVector2D GetPolygonTangent(FGeometryScriptSimplePolygon Polygon, int32_t VertexIndex, bool& bPolygonIsEmpty);
     static FVector2D GetPolygonVertex(FGeometryScriptSimplePolygon Polygon, int32_t VertexIndex, bool& bPolygonIsEmpty);
     static int32_t GetPolygonVertexCount(FGeometryScriptSimplePolygon Polygon);
-    static void SetPolygonVertex(FGeometryScriptSimplePolygon& Polygon, int32_t VertexIndex, FVector2D position, bool& bPolygonIsEmpty);
+    static void SetPolygonVertex(FGeometryScriptSimplePolygon& Polygon, int32_t VertexIndex, FVector2D Position, bool& bPolygonIsEmpty);
 };
 
 class UGeometryScriptLibrary_StaticMeshFunctions : public UBlueprintFunctionLibrary {
@@ -64177,6 +65199,15 @@ struct FGeometryScriptSculptLayerUpdateOptions {
     bool bRecomputeNormals;
 };
 
+struct FGeometryScriptSelectHiddenTrianglesFromOutsideOptions {
+    double SampleSpacing;
+    bool bDoubleSided;
+    int32_t NumSearchDirections;
+    bool bPerPolyGroup;
+    TArray<FVector> RestrictToViewDirections;
+    double ViewDirectionAngleRange;
+};
+
 struct FGeometryScriptSelectiveTessellateOptions {
     bool bEnableMultithreading;
     EGeometryScriptEmptySelectionBehavior EmptyBehavior;
@@ -64339,7 +65370,7 @@ struct FGeometryScriptTriangleList {
 struct FGeometryScriptTrianglePoint {
     bool bValid;
     int32_t TriangleID;
-    FVector position;
+    FVector Position;
     FVector BaryCoords;
 };
 
@@ -64405,6 +65436,22 @@ struct FNegativeSpaceDirectionalToleranceScale {
     FVector Direction;
     double AngleRange;
     double ScaleFactor;
+};
+
+class UGlobalConfigurationDataBlueprintLibrary : public UBlueprintFunctionLibrary {
+
+    static bool GetConfigDataBool(FString EntryName, bool& bValueOut);
+    static bool GetConfigDataBoolWithDefault(FString EntryName, bool bDefaultValue);
+    static bool GetConfigDataFloat(FString EntryName, float& ValueOut);
+    static float GetConfigDataFloatWithDefault(FString EntryName, float DefaultValue);
+    static bool GetConfigDataInt(FString EntryName, int32_t& ValueOut);
+    static int32_t GetConfigDataIntWithDefault(FString EntryName, int32_t DefaultValue);
+    static bool GetConfigDataObject(FString EntryName, UObject* ValueInOut);
+    static bool GetConfigDataString(FString EntryName, FString& ValueOut);
+    static FString GetConfigDataStringWithDefault(FString EntryName, FString DefaultValue);
+    static bool GetConfigDataStruct(FString EntryName, UScriptStruct* StructType, FInstancedStruct& ValueOut);
+    static bool GetConfigDataText(FString EntryName, FText& ValueOut);
+    static FText GetConfigDataTextWithDefault(FString EntryName, FText DefaultValue);
 };
 
 class UDataflowGroomContent : public UDataflowSkeletalContent {
@@ -64477,7 +65524,7 @@ enum class EGroomCacheAttributes {
     Color = 4,
     PositionWidth = 3,
     PositionColor = 5,
-    WidthColor = 5,
+    WidthColor = 6,
     PositionWidthColor = 7,
     EGroomCacheAttributes_MAX = 8,
 };
@@ -64596,6 +65643,13 @@ enum class EHairCardsSourceType {
     EHairCardsSourceType_MAX = 2,
 };
 
+enum class EHairDescriptionType {
+    Source = 0,
+    Edit = 1,
+    Count = 2,
+    EHairDescriptionType_MAX = 3,
+};
+
 enum class EHairInterpolationQuality {
     Low = 0,
     Medium = 1,
@@ -64683,6 +65737,7 @@ class UGroomAsset : public UObject {
     TArray<float> EffectiveLODBias;
     TArray<UAssetUserData*> AssetUserData;
 
+    void CreateGroomDataflow();
     TArray<int32_t> GetDeformedGroupSections();
     bool GetEnableGlobalInterpolation() const;
     bool GetEnableSimulationCache() const;
@@ -64893,9 +65948,7 @@ class UGroomCreateStrandsTexturesOptions : public UObject {
     TArray<UTexture2D*> GeneratedTextures;
 };
 
-struct FGroomDataflowSettings {
-    UDataflow* DataflowAsset;
-    FString DataflowTerminal;
+struct FGroomDataflowSettings : public FDataflowInstance {
     TArray<USkeletalMesh*> SkeletalMeshes;
     TArray<int32_t> MeshLODs;
 };
@@ -65293,6 +66346,16 @@ class UOptimusGroomAttributeReadDataProvider : public UComputeDataProvider {
     EOptimusGroomAttributeTypes GroomAttributeType;
 };
 
+class UOptimusGroomCollisionComponentSource : public UOptimusComponentSource {
+};
+
+class UOptimusGroomCollisionReadDataInterface : public UOptimusComputeDataInterface {
+};
+
+class UOptimusGroomCollisionReadDataProvider : public UComputeDataProvider {
+    UGroomSolverComponent* SolverComponent;
+};
+
 class UOptimusGroomExecDataInterface : public UOptimusComputeDataInterface {
     EOptimusGroomExecDomain Domain;
 };
@@ -65375,19 +66438,21 @@ class UGroomSolverComponent : public UMeshComponent {
     UMeshDeformer* MeshDeformer;
     UMeshDeformerInstance* DeformerInstance;
     UMeshDeformerInstanceSettings* DeformerSettings;
+    TMap<UMeshComponent*, int32_t> CollisionComponents;
 
+    void AddCollisionComponent(UMeshComponent* CollisionComponent, const int32_t LODIndex);
     void AddGroomComponent(UGroomComponent* GroomComponent);
+    void RemoveCollisionComponent(UMeshComponent* CollisionComponent);
     void RemoveGroomComponent(UGroomComponent* GroomComponent);
+    void ResetCollisionComponents();
     void ResetGroomComponents();
     void SetDeformerSolver(UMeshDeformer* DeformerSolver);
 };
 
 struct FGroomSolverSettings {
-    int32_t NumSubSteps;
-    int32_t NumSolverIterations;
-    float SimulationFrameRate;
     float MaxLODDistance;
     float MinLODDistance;
+    float MaxPointsCount;
 };
 
 enum class EHMDTrackingOrigin {
@@ -65544,7 +66609,7 @@ struct FXRHMDData {
     FName DeviceName;
     FGuid ApplicationInstanceID;
     ETrackingStatus TrackingStatus;
-    FVector position;
+    FVector Position;
     FQuat Rotation;
 };
 
@@ -65558,25 +66623,6 @@ struct FXRHandTrackingState {
     TArray<FVector> HandKeyLocations;
     TArray<FQuat> HandKeyRotations;
     TArray<float> HandKeyRadii;
-};
-
-struct FXRMotionControllerData {
-    bool bValid;
-    FName DeviceName;
-    FGuid ApplicationInstanceID;
-    EXRVisualType DeviceVisualType;
-    EControllerHand HandIndex;
-    ETrackingStatus TrackingStatus;
-    FVector GripPosition;
-    FQuat GripRotation;
-    FVector AimPosition;
-    FQuat AimRotation;
-    FVector PalmPosition;
-    FQuat PalmRotation;
-    TArray<FVector> HandKeyPositions;
-    TArray<FQuat> HandKeyRotations;
-    TArray<float> HandKeyRadii;
-    bool bIsGrasped;
 };
 
 struct FXRMotionControllerState {
@@ -65711,13 +66757,14 @@ enum class ECopyOpSettingsContext {
 };
 
 enum class EFKChainRotationMode {
+    None = 5,
     Interpolated = 0,
     OneToOne = 1,
     OneToOneReversed = 2,
     MatchChain = 3,
     MatchScaledChain = 4,
-    None = 5,
-    EFKChainRotationMode_MAX = 6,
+    CopyLocal = 6,
+    EFKChainRotationMode_MAX = 7,
 };
 
 enum class EFKChainTranslationMode {
@@ -65726,7 +66773,8 @@ enum class EFKChainTranslationMode {
     Absolute = 2,
     StretchBoneLengthUniformly = 3,
     StretchBoneLengthNonUniformly = 4,
-    EFKChainTranslationMode_MAX = 5,
+    OrientAndScale = 5,
+    EFKChainTranslationMode_MAX = 6,
 };
 
 enum class EIKRigGoalSpace {
@@ -65810,11 +66858,41 @@ enum class ERootMotionSource {
     ERootMotionSource_MAX = 2,
 };
 
+enum class EScaleSourcePivot {
+    ComponentOrigin = 0,
+    Bone = 1,
+    EScaleSourcePivot_MAX = 2,
+};
+
+enum class EStretchLimbRotationMode {
+    None = 0,
+    OrientToGoal = 1,
+    EStretchLimbRotationMode_MAX = 2,
+};
+
+enum class EStretchLimbSquashMode {
+    None = 0,
+    Uniform = 1,
+    Bulge = 2,
+    EStretchLimbSquashMode_MAX = 3,
+};
+
 enum class EWarpingDirectionSource {
     Goals = 0,
     Chain = 1,
     RootBone = 2,
     EWarpingDirectionSource_MAX = 3,
+};
+
+struct FFilterBoneData {
+    FBoneReference TargetBone;
+};
+
+struct FFloorConstraintChainSettings {
+    FName TargetChainName;
+    bool EnableFloorConstraint;
+    double alpha;
+    double MaintainHeightOffset;
 };
 
 struct FGoalBone {
@@ -65858,7 +66936,12 @@ struct FIKRetargetAlignPoleVectorOpSettings : public FIKRetargetOpSettingsBase {
 
 class UIKRetargetCopyBasePoseController : public UIKRetargetOpControllerBase {
 
+    void AddBoneToExclude(const FName InBoneName) const;
+    TArray<FName> GetBonesToExclude() const;
+    FName GetCopyFromStart() const;
     FIKRetargetCopyBasePoseOpSettings GetSettings();
+    void ResetBonesToExclude() const;
+    void SetCopyFromStart(const FName InBoneName) const;
     void SetSettings(FIKRetargetCopyBasePoseOpSettings InSettings);
 };
 
@@ -65868,6 +66951,8 @@ struct FIKRetargetCopyBasePoseOp : public FIKRetargetOpBase {
 
 struct FIKRetargetCopyBasePoseOpSettings : public FIKRetargetOpSettingsBase {
     bool bCopyBasePose;
+    FBoneReference CopyFromStart;
+    TArray<FBoneReference> BonesToExclude;
     FName CopyBasePoseRoot;
 };
 
@@ -65905,6 +66990,44 @@ struct FIKRetargetFKChainsOpSettings : public FIKRetargetOpSettingsBase {
     bool bDrawSingleBoneChains;
     double ChainDrawThickness;
     double ChainDrawSize;
+    FRetargetChainMapping ChainMapping;
+};
+
+class UIKRetargetFilterBoneController : public UIKRetargetOpControllerBase {
+
+    void AddBoneToFilter(const FName InTargetBone);
+    void ClearBonesToFilter();
+    TArray<FName> GetAllBonesToFilter();
+    FIKRetargetFilterBoneOpSettings GetSettings();
+    void SetSettings(FIKRetargetFilterBoneOpSettings InSettings);
+};
+
+struct FIKRetargetFilterBoneOp : public FIKRetargetOpBase {
+    FIKRetargetFilterBoneOpSettings Settings;
+};
+
+struct FIKRetargetFilterBoneOpSettings : public FIKRetargetOpSettingsBase {
+    TArray<FFilterBoneData> BonesToFilter;
+    double MinFrequency;
+    double Responsiveness;
+    double VelocityCutoffHz;
+    bool bResetPlayback;
+};
+
+struct FIKRetargetFloorConstraintOp : public FIKRetargetOpBase {
+    FIKRetargetFloorConstraintOpSettings Settings;
+};
+
+struct FIKRetargetFloorConstraintOpSettings : public FIKRetargetOpSettingsBase {
+    TArray<FFloorConstraintChainSettings> ChainsToAffect;
+    double HeightFalloffOffset;
+    double HeightFalloffDistance;
+};
+
+class UIKRetargetFloorGoalsController : public UIKRetargetOpControllerBase {
+
+    FIKRetargetIKChainsOpSettings GetSettings();
+    void SetSettings(FIKRetargetIKChainsOpSettings InSettings);
 };
 
 class UIKRetargetGlobalSettings : public UObject {
@@ -65933,12 +67056,15 @@ struct FIKRetargetOpBase {
     bool bIsEnabled;
     FName Name;
     FName ParentOpName;
+    bool bTakeInputCurvesFromSourceAnimInstance;
 };
 
 class UIKRetargetOpControllerBase : public UObject {
 };
 
 struct FIKRetargetOpSettingsBase {
+    int32_t LODThreshold;
+    bool bDebugDraw;
 };
 
 class UIKRetargetPelvisMotionController : public UIKRetargetOpControllerBase {
@@ -65958,19 +67084,26 @@ struct FIKRetargetPelvisMotionOp : public FIKRetargetOpBase {
 struct FIKRetargetPelvisMotionOpSettings : public FIKRetargetOpSettingsBase {
     FBoneReference SourcePelvisBone;
     FBoneReference TargetPelvisBone;
+    double FloorConstraintWeight;
+    double SourceCrotchOffset;
+    double TargetCrotchOffset;
     double RotationAlpha;
-    FRotator RotationOffset;
+    FRotator RotationOffsetLocal;
+    FRotator RotationOffsetGlobal;
     double TranslationAlpha;
-    FVector TranslationOffset;
+    FVector TranslationOffsetLocal;
+    FVector TranslationOffsetGlobal;
     double BlendToSourceTranslation;
     FVector BlendToSourceTranslationWeights;
     double ScaleHorizontal;
     double ScaleVertical;
     double AffectIKHorizontal;
     double AffectIKVertical;
-    bool bEnableDebugDraw;
     double DebugDrawSize;
     double DebugDrawThickness;
+    FVector TranslationOffset;
+    FRotator RotationOffset;
+    bool bEnableDebugDraw;
 };
 
 class UIKRetargetPinBoneController : public UIKRetargetOpControllerBase {
@@ -66033,6 +67166,9 @@ struct FIKRetargetRootMotionOpSettings : public FIKRetargetOpSettingsBase {
     FTransform GlobalOffset;
     bool bMaintainOffsetFromPelvis;
     bool bPropagateToNonRetargetedChildren;
+    FName SourceRootBone;
+    FName TargetRootBone;
+    FName TargetPelvisBone;
 };
 
 class UIKRetargetRunIKRigController : public UIKRetargetOpControllerBase {
@@ -66067,6 +67203,9 @@ struct FIKRetargetScaleSourceOp : public FIKRetargetOpBase {
 
 struct FIKRetargetScaleSourceOpSettings : public FIKRetargetOpSettingsBase {
     double SourceScaleFactor;
+    EScaleSourcePivot ScalePivot;
+    FBoneReference ScalePivotBone;
+    bool bProjectScalePivotToFloor;
 };
 
 class UIKRetargetSpeedPlantingController : public UIKRetargetOpControllerBase {
@@ -66084,6 +67223,22 @@ struct FIKRetargetSpeedPlantingOpSettings : public FIKRetargetOpSettingsBase {
     double SpeedThreshold;
     double Stiffness;
     double CriticalDamping;
+};
+
+class UIKRetargetStretchChainController : public UIKRetargetOpControllerBase {
+
+    FIKRetargetStretchChainOpSettings GetSettings();
+    void SetSettings(FIKRetargetStretchChainOpSettings InSettings);
+};
+
+struct FIKRetargetStretchChainOp : public FIKRetargetOpBase {
+    FIKRetargetStretchChainOpSettings Settings;
+    FRetargetChainMapping ChainMapping;
+};
+
+struct FIKRetargetStretchChainOpSettings : public FIKRetargetOpSettingsBase {
+    UIKRigDefinition* IKRigAsset;
+    TArray<FRetargetStretchChainSettings> ChainsToStretch;
 };
 
 class UIKRetargetStrideWarpingController : public UIKRetargetOpControllerBase {
@@ -66104,9 +67259,9 @@ struct FIKRetargetStrideWarpingOpSettings : public FIKRetargetOpSettingsBase {
     double WarpForwards;
     double SidewaysOffset;
     double WarpSplay;
-    bool bEnableDebugDraw;
     double DebugDrawSize;
     double DebugDrawThickness;
+    bool bEnableDebugDraw;
 };
 
 class UIKRetargeter : public UObject {
@@ -66191,7 +67346,7 @@ class UIKRigComponent : public UActorComponent {
 
     void ClearAllGoals();
     void SetIKRigGoal(const FIKRigGoal& Goal);
-    void SetIKRigGoalPositionAndRotation(const FName GoalName, const FVector position, const FQuat Rotation, const float PositionAlpha, const float RotationAlpha);
+    void SetIKRigGoalPositionAndRotation(const FName GoalName, const FVector Position, const FQuat Rotation, const float PositionAlpha, const float RotationAlpha);
     void SetIKRigGoalTransform(const FName GoalName, const FTransform Transform, const float PositionAlpha, const float RotationAlpha);
 };
 
@@ -66290,7 +67445,7 @@ struct FIKRigGoal {
     FName BoneName;
     EIKRigGoalTransformSource TransformSource;
     FBoneReference SourceBone;
-    FVector position;
+    FVector Position;
     FRotator Rotation;
     float PositionAlpha;
     float RotationAlpha;
@@ -66302,6 +67457,13 @@ struct FIKRigGoal {
 };
 
 struct FIKRigGoalContainer {
+};
+
+struct FIKRigGoalInput {
+    FName GoalName;
+    FTransform Transform;
+    double PositionAlpha;
+    double RotationAlpha;
 };
 
 struct FIKRigGoalSettingsBase : public FIKRigSettingsBase {
@@ -66393,6 +67555,32 @@ class UIKRigSolverControllerBase : public UObject {
 };
 
 struct FIKRigSolverSettingsBase : public FIKRigSettingsBase {
+};
+
+struct FIKRigStretchLimbBoneSettings : public FIKRigBoneSettingsBase {
+    FVector SquashDirection;
+};
+
+struct FIKRigStretchLimbSettings : public FIKRigSolverSettingsBase {
+    FName StartBone;
+    FName EndBone;
+    FName Goal;
+    bool bEnableStretching;
+    double MaximumStretchDistance;
+    double StretchStartPercent;
+    EStretchLimbRotationMode RotationMode;
+    double RotateEndBoneWithGoal;
+    int32_t Iterations;
+    EStretchLimbSquashMode SquashMode;
+    double SquashStrength;
+};
+
+struct FIKRigStretchLimbSolver : public FIKRigSolverBase {
+    FIKRigStretchLimbSettings Settings;
+    TArray<FIKRigStretchLimbBoneSettings> AllBoneSettings;
+};
+
+struct FIKRigWorkData {
 };
 
 class UIKRig_BodyMover : public UIKRigSolver {
@@ -66599,6 +67787,7 @@ struct FRetargetIKChainSettings {
     double BlendToSourceTranslation;
     double BlendToSourceRotation;
     FVector BlendToSourceWeights;
+    bool ApplyPelvisOffsetToSourceGoals;
     FVector StaticOffset;
     FVector StaticLocalOffset;
     FRotator StaticRotationOffset;
@@ -66663,9 +67852,22 @@ struct FRetargetSpeedPlantingSettings {
     FName SpeedCurveName;
 };
 
+struct FRetargetStretchChainSettings {
+    FName TargetChainName;
+    bool bEnabled;
+    double MatchSourceLength;
+    double ScaleChainLength;
+};
+
 struct FRetargetStrideWarpChainSettings {
     FName TargetChainName;
     bool EnableStrideWarping;
+};
+
+struct FRigUnit_IKRig : public FRigUnit_HighlevelBaseMutable {
+    UIKRigDefinition* IKRigAsset;
+    TArray<FIKRigGoalInput> Goals;
+    FIKRigWorkData WorkData;
 };
 
 class URootMotionGeneratorOp : public URetargetOpBase {
@@ -67038,10 +68240,14 @@ class UBrushBaseProperties : public UInteractiveToolPropertySet {
     float BrushSize;
     bool bSpecifyRadius;
     float BrushRadius;
+    bool bToolSupportsPressureSensitivity;
+    bool bEnablePressureSensitivity;
     float BrushStrength;
     float BrushFalloffAmount;
+    bool bHitBackFaces;
     bool bShowStrength;
     bool bShowFalloff;
+    bool bShowHitBackFaces;
 };
 
 struct FBrushStampData {
@@ -67095,6 +68301,7 @@ class UCombinedTransformGizmo : public UInteractiveGizmo {
     EToolContextTransformGizmoMode ActiveGizmoMode;
     TArray<UPrimitiveComponent*> ActiveComponents;
     TArray<UInteractiveGizmo*> ActiveGizmos;
+    ACombinedTransformGizmoActor* GizmoActor;
     UGizmoConstantFrameAxisSource* CameraAxisSource;
     UGizmoComponentAxisSource* AxisXSource;
     UGizmoComponentAxisSource* AxisYSource;
@@ -67155,9 +68362,11 @@ class UDoubleClickInputBehavior : public USingleClickInputBehavior {
 };
 
 enum class EGizmoElementArrowHeadType {
-    Cone = 0,
-    Cube = 1,
-    EGizmoElementArrowHeadType_MAX = 2,
+    None = 0,
+    Cone = 1,
+    Cube = 2,
+    Sphere = 3,
+    EGizmoElementArrowHeadType_MAX = 4,
 };
 
 enum class EGizmoElementDrawType {
@@ -67168,11 +68377,21 @@ enum class EGizmoElementDrawType {
     EGizmoElementDrawType_MAX = 7,
 };
 
+enum class EGizmoElementHitSortType {
+    Closest = 1,
+    Priority = 2,
+    Surface = 4,
+    PriorityThenSurfaceThenClosest = 7,
+    EGizmoElementHitSortType_MAX = 8,
+};
+
 enum class EGizmoElementInteractionState {
     None = 0,
     Hovering = 1,
     Interacting = 2,
-    EGizmoElementInteractionState_MAX = 3,
+    Selected = 3,
+    Subdued = 4,
+    Max = 5,
 };
 
 enum class EGizmoElementPartialType {
@@ -67489,12 +68708,16 @@ class IGizmoClickMultiTarget : public UInterface {
     void UpdateHittableState(bool bHittable, uint32_t InPartIdentifier);
     void UpdateHoverState(bool bHovering, uint32_t InPartIdentifier);
     void UpdateInteractingState(bool bInteracting, uint32_t InPartIdentifier);
+    void UpdateSelectedState(bool bSelected, uint32_t InPartIdentifier);
+    void UpdateSubdueState(bool bSubdued, uint32_t InPartIdentifier);
 };
 
 class IGizmoClickTarget : public UInterface {
 
     void UpdateHoverState(bool bHovering);
     void UpdateInteractingState(bool bInteracting);
+    void UpdateSelectedState(bool bSelected);
+    void UpdateSubdueState(bool bSubdued);
 };
 
 class UGizmoComponentAxisSource : public UObject {
@@ -67528,10 +68751,9 @@ class UGizmoElementArc : public UGizmoElementCircleBase {
     double InnerRadius;
 };
 
-class UGizmoElementArrow : public UGizmoElementBase {
+class UGizmoElementArrow : public UGizmoElementGroupBase {
     UGizmoElementCylinder* CylinderElement;
-    UGizmoElementCone* ConeElement;
-    UGizmoElementBox* BoxElement;
+    UGizmoElementArrowHead* HeadElement;
     FVector base;
     FVector Direction;
     FVector SideDirection;
@@ -67545,6 +68767,20 @@ class UGizmoElementArrow : public UGizmoElementBase {
     TWeakObjectPtr<UGizmoElementBase> HitMask;
 };
 
+class UGizmoElementArrowHead : public UGizmoElementGroupBase {
+    UGizmoElementCone* ConeElement;
+    UGizmoElementBox* BoxElement;
+    UGizmoElementSphere* SphereElement;
+    FVector Center;
+    FVector Direction;
+    FVector SideDirection;
+    float Length;
+    float Radius;
+    int32_t NumSides;
+    EGizmoElementArrowHeadType Type;
+    TWeakObjectPtr<UGizmoElementBase> HitMask;
+};
+
 class UGizmoElementBase : public UObject {
     bool bEnabled;
     bool bEnabledForPerspectiveProjection;
@@ -67552,6 +68788,8 @@ class UGizmoElementBase : public UObject {
     bool bEnabledForDefaultState;
     bool bEnabledForHoveringState;
     bool bEnabledForInteractingState;
+    bool bEnabledForSelectedState;
+    bool bEnabledForSubduedState;
     uint32_t PartIdentifier;
     FGizmoElementMeshRenderStateAttributes MeshRenderAttributes;
     EGizmoElementState ElementState;
@@ -67567,6 +68805,9 @@ class UGizmoElementBase : public UObject {
     float ViewAlignAxialAngleTol;
     float ViewAlignAxialMaxCosAngleTol;
     float PixelHitDistanceThreshold;
+    float MinimumPixelHitDistanceThreshold;
+    int32_t HitPriority;
+    float ViewDepthOffset;
 };
 
 class UGizmoElementBox : public UGizmoElementBase {
@@ -67588,6 +68829,7 @@ class UGizmoElementCircleBase : public UGizmoElementLineBase {
     FVector Axis0;
     FVector Axis1;
     double Radius;
+    FGizmoPerStateValueDouble RadiusMultiplier;
     int32_t NumSegments;
     EGizmoElementPartialType PartialType;
     double PartialStartAngle;
@@ -67616,9 +68858,15 @@ class UGizmoElementCylinder : public UGizmoElementBase {
     float Height;
     float Radius;
     int32_t NumSides;
+    bool bIsDashed;
+    float DashLength;
+    float DashGapLength;
 };
 
-class UGizmoElementGroup : public UGizmoElementLineBase {
+class UGizmoElementGroup : public UGizmoElementGroupBase {
+};
+
+class UGizmoElementGroupBase : public UGizmoElementLineBase {
     bool bConstantScale;
     bool bHitOwner;
     TArray<UGizmoElementBase*> Elements;
@@ -67642,12 +68890,16 @@ class UGizmoElementLineBase : public UGizmoElementBase {
     bool bScreenSpaceLine;
     float HoverLineThicknessMultiplier;
     float InteractLineThicknessMultiplier;
+    float SelectLineThicknessMultiplier;
+    float SubdueLineThicknessMultiplier;
 };
 
 struct FGizmoElementLineRenderStateAttributes {
     FGizmoElementColorAttribute LineColor;
     FGizmoElementColorAttribute HoverLineColor;
     FGizmoElementColorAttribute InteractLineColor;
+    FGizmoElementColorAttribute SelectLineColor;
+    FGizmoElementColorAttribute SubdueLineColor;
 };
 
 class UGizmoElementLineStrip : public UGizmoElementLineBase {
@@ -67667,9 +68919,13 @@ struct FGizmoElementMeshRenderStateAttributes {
     FGizmoElementMaterialAttribute Material;
     FGizmoElementMaterialAttribute HoverMaterial;
     FGizmoElementMaterialAttribute InteractMaterial;
+    FGizmoElementMaterialAttribute SelectMaterial;
+    FGizmoElementMaterialAttribute SubdueMaterial;
     FGizmoElementColorAttribute VertexColor;
     FGizmoElementColorAttribute HoverVertexColor;
     FGizmoElementColorAttribute InteractVertexColor;
+    FGizmoElementColorAttribute SelectVertexColor;
+    FGizmoElementColorAttribute SubdueVertexColor;
 };
 
 class UGizmoElementRectangle : public UGizmoElementLineBase {
@@ -67692,6 +68948,7 @@ class UGizmoElementSphere : public UGizmoElementBase {
 
 class UGizmoElementTorus : public UGizmoElementCircleBase {
     double InnerRadius;
+    FGizmoPerStateValueDouble InnerRadiusMultiplier;
     int32_t NumInnerSlices;
     bool bEndCaps;
 };
@@ -67746,6 +69003,22 @@ class UGizmoNilStateTarget : public UObject {
 
 class UGizmoObjectModifyStateTarget : public UObject {
     TScriptInterface<IToolContextTransactionProvider> TransactionManager;
+};
+
+struct FGizmoPerStateValueDouble {
+    TOptional<double> Default;
+    TOptional<double> Hover;
+    TOptional<double> Interact;
+    TOptional<double> Select;
+    TOptional<double> Subdue;
+};
+
+struct FGizmoPerStateValueLinearColor {
+    TOptional<FLinearColor> Default;
+    TOptional<FLinearColor> Hover;
+    TOptional<FLinearColor> Interact;
+    TOptional<FLinearColor> Select;
+    TOptional<FLinearColor> Subdue;
 };
 
 class UGizmoPlaneScaleParameterSource : public UGizmoBaseVec2ParameterSource {
@@ -68057,6 +69330,9 @@ class UMeshSurfacePointTool : public USingleSelectionTool {
 class UMeshSurfacePointToolBuilder : public UInteractiveToolWithToolTargetsBuilder {
 };
 
+class UMouseButtonAsModifierInputBehavior : public UKeyAsModifierInputBehavior {
+};
+
 class UMouseHoverBehavior : public UInputBehavior {
 };
 
@@ -68071,6 +69347,9 @@ struct FMouseInputDeviceState {
 };
 
 class UMouseWheelInputBehavior : public UAnyButtonInputBehavior {
+};
+
+class UMouseWheelModifierInputBehavior : public UMouseWheelInputBehavior {
 };
 
 class UMultiClickSequenceInputBehavior : public UAnyButtonInputBehavior {
@@ -68240,9 +69519,10 @@ enum class EInterchangeMaterialXBSDF {
     GeneralizedSchlick = 5,
     Subsurface = 6,
     Sheen = 7,
-    ThinFilm = 8,
-    MaxBSDFCount = 9,
-    EInterchangeMaterialXBSDF_MAX = 10,
+    ChiangHair = 8,
+    ThinFilm = 9,
+    MaxBSDFCount = 10,
+    EInterchangeMaterialXBSDF_MAX = 11,
 };
 
 enum class EInterchangeMaterialXEDF {
@@ -68262,8 +69542,9 @@ enum class EInterchangeMaterialXShaders {
     UsdPreviewSurface = 5,
     Surface = 6,
     Displacement = 7,
-    MaxShaderCount = 8,
-    EInterchangeMaterialXShaders_MAX = 9,
+    Volume = 8,
+    MaxShaderCount = 9,
+    EInterchangeMaterialXShaders_MAX = 10,
 };
 
 enum class EInterchangeMaterialXVDF {
@@ -68338,7 +69619,9 @@ enum class EInterchangeFactoryAssetType {
     Meshes = 3,
     Animations = 4,
     Physics = 5,
-    EInterchangeFactoryAssetType_MAX = 6,
+    Grooms = 6,
+    Sounds = 7,
+    EInterchangeFactoryAssetType_MAX = 8,
 };
 
 enum class EInterchangeNodeContainerType {
@@ -68391,7 +69674,9 @@ enum class EInterchangeTranslatorAssetType {
     Materials = 2,
     Meshes = 4,
     Animations = 8,
-    EInterchangeTranslatorAssetType_MAX = 9,
+    Sounds = 16,
+    Grooms = 32,
+    EInterchangeTranslatorAssetType_MAX = 33,
 };
 
 enum class EInterchangeTranslatorType {
@@ -68444,7 +69729,7 @@ class UInterchangeBaseNode : public UObject {
     bool RemoveAttribute(FString NodeAttributeKey);
     bool RemoveTargetNodeUid(FString AssetUid) const;
     bool SetAssetName(FString AssetName);
-    bool SetDisplayLabel(FString DisplayName);
+    bool SetDisplayLabel(FString InDisplayLabel);
     bool SetEnabled(const bool bIsEnabled);
 };
 
@@ -68603,11 +69888,14 @@ class UInterchangeSourceData : public UObject {
 
 class UInterchangeSourceNode : public UInterchangeBaseNode {
 
+    bool GetCustomAllowSceneRootAsJoint(bool& bAllowSceneRootAsJoint) const;
     bool GetCustomAnimatedTimeEnd(double& AttributeValue) const;
     bool GetCustomAnimatedTimeStart(double& AttributeValue) const;
     bool GetCustomAxisConversionInverseTransform(FTransform& AxisConversionInverseTransform) const;
     bool GetCustomImportUnusedMaterial(bool& AttributeValue) const;
+    bool GetCustomNaniteTriangleThreshold(int64_t& MinNumTriangles) const;
     bool GetCustomReimportStrategyFlags(uint8_t& StrategyFlag) const;
+    bool GetCustomSkeletalMeshFrontAxis(uint8_t& AttributeValue) const;
     bool GetCustomSourceFrameRateDenominator(int32_t& AttributeValue) const;
     bool GetCustomSourceFrameRateNumerator(int32_t& AttributeValue) const;
     bool GetCustomSourceTimelineEnd(double& AttributeValue) const;
@@ -68619,11 +69907,14 @@ class UInterchangeSourceNode : public UInterchangeBaseNode {
     static UInterchangeSourceNode* GetUniqueInstance(const UInterchangeBaseNodeContainer* NodeContainer);
     void InitializeSourceNode(FString UniqueID, FString DisplayLabel, UInterchangeBaseNodeContainer* NodeContainer);
     bool RemoveExtraInformation(FString Name);
+    bool SetCustomAllowSceneRootAsJoint(const bool& bAllowSceneRootAsJoint);
     bool SetCustomAnimatedTimeEnd(const double& AttributeValue);
     bool SetCustomAnimatedTimeStart(const double& AttributeValue);
     bool SetCustomAxisConversionInverseTransform(const FTransform& AxisConversionInverseTransform);
     bool SetCustomImportUnusedMaterial(const bool& AttributeValue);
+    bool SetCustomNaniteTriangleThreshold(const int64_t& MinNumTriangles);
     bool SetCustomReimportStrategyFlags(uint8_t StrategyFlag);
+    bool SetCustomSkeletalMeshFrontAxis(uint8_t AttributeValue);
     bool SetCustomSourceFrameRateDenominator(const int32_t& AttributeValue);
     bool SetCustomSourceFrameRateNumerator(const int32_t& AttributeValue);
     bool SetCustomSourceTimelineEnd(const double& AttributeValue);
@@ -68859,6 +70150,13 @@ class UInterchangeProjectSettings : public UDeveloperSettings {
     TArray<FInterchangeGroup> InterchangeGroups;
 };
 
+class UInterchangeProjectSettingsScript : public UObject {
+
+    static TArray<UInterchangePipelineBase*> GetPipelineArrayFromPipelineStack(const FInterchangePipelineStack& InterchangePipelineStack);
+    static TArray<UInterchangePipelineBase*> GetPipelineArrayFromTranslatorPipelines(const FInterchangeTranslatorPipelines& InterchangeTranslatorPipeline);
+    static TArray<UInterchangePipelineBase*> GetPipelineStackFromSourceData(const bool bIsSceneImport, const UInterchangeSourceData* SourceData);
+};
+
 class UInterchangePythonPipelineAsset : public UObject {
     TSoftClassPtr<UInterchangePythonPipelineBase> PythonClass;
     UInterchangePythonPipelineBase* GeneratedPipeline;
@@ -68891,6 +70189,14 @@ struct FPropertyData {
 class UInterchangeTextureWriter : public UInterchangeWriterBase {
 };
 
+enum class EInterchangeGroomCacheImportType {
+    None = 0,
+    Strands = 1,
+    Guides = 2,
+    All = 3,
+    EInterchangeGroomCacheImportType_MAX = 4,
+};
+
 enum class EInterchangeSkeletalMeshContentType {
     All = 0,
     Geometry = 1,
@@ -68900,6 +70206,8 @@ enum class EInterchangeSkeletalMeshContentType {
 
 class UInterchangeActorFactoryNode : public UInterchangeFactoryBaseNode {
 
+    bool AddComponentUid(FString ComponentUid);
+    void GetComponentUids(TArray<FString>& OutComponentUids) const;
     bool GetCustomActorClassName(FString& AttributeValue) const;
     bool GetCustomActorVisibility(bool& AttributeValue) const;
     bool GetCustomComponentVisibility(bool& AttributeValue) const;
@@ -68966,6 +70274,9 @@ class UInterchangeAnimSequenceFactoryNode : public UInterchangeFactoryBaseNode {
     bool SetCustomSkeletonSoftObjectPath(const FSoftObjectPath& AttributeValue);
 };
 
+class UInterchangeAudioSoundWaveFactoryNode : public UInterchangeFactoryBaseNode {
+};
+
 class UInterchangeBaseLightFactoryNode : public UInterchangeActorFactoryNode {
 
     bool GetCustomIntensity(float& AttributeValue) const;
@@ -69026,7 +70337,9 @@ class UInterchangeGeometryCacheFactoryNode : public UInterchangeMeshFactoryNode 
     bool GetCustomPositionPrecision(float& AttributeValue) const;
     bool GetCustomStartFrame(int32_t& AttributeValue) const;
     bool GetCustomStoreImportedVertexNumbers(bool& AttributeValue) const;
+    void GetSceneNodeAnimationPayloadKeys(TMap<FString, FString>& OutSceneNodeAnimationPayloadKeyUids) const;
     void InitializeGeometryCacheNode(FString UniqueID, FString DisplayLabel, FString InAssetClass, UInterchangeBaseNodeContainer* NodeContainer);
+    bool SetAnimationPayloadKeyForSceneNodeUid(FString SceneNodeUid, FString InUniqueId);
     bool SetCustomApplyConstantTopologyOptimization(const bool& AttributeValue);
     bool SetCustomEndFrame(const int32_t& AttributeValue);
     bool SetCustomFlattenTracks(const bool& AttributeValue);
@@ -69038,10 +70351,45 @@ class UInterchangeGeometryCacheFactoryNode : public UInterchangeMeshFactoryNode 
     bool SetCustomStoreImportedVertexNumbers(const bool& AttributeValue);
 };
 
+class UInterchangeGroomCacheFactoryNode : public UInterchangeFactoryBaseNode {
+
+    bool GetCustomEndFrame(int32_t& AttributeValue) const;
+    bool GetCustomFrameRate(double& AttributeValue) const;
+    bool GetCustomGroomAssetPath(FSoftObjectPath& AttributeValue) const;
+    bool GetCustomGroomCacheAttributes(EInterchangeGroomCacheAttributes& AttributeValue) const;
+    bool GetCustomGroomCacheImportType(EInterchangeGroomCacheImportType& AttributeValue) const;
+    bool GetCustomNumFrames(int32_t& AttributeValue) const;
+    bool GetCustomStartFrame(int32_t& AttributeValue) const;
+    bool SetCustomEndFrame(const int32_t& AttributeValue);
+    bool SetCustomFrameRate(const double& AttributeValue);
+    bool SetCustomGroomAssetPath(const FSoftObjectPath& AttributeValue);
+    bool SetCustomGroomCacheAttributes(const EInterchangeGroomCacheAttributes& AttributeValue);
+    bool SetCustomGroomCacheImportType(const EInterchangeGroomCacheImportType& AttributeValue);
+    bool SetCustomNumFrames(const int32_t& AttributeValue);
+    bool SetCustomStartFrame(const int32_t& AttributeValue);
+};
+
+class UInterchangeGroomFactoryNode : public UInterchangeFactoryBaseNode {
+
+    bool GetCustomGroupInterpolationSettings(FHairGroupsInterpolation& AttributeValue) const;
+    bool SetCustomGroupInterpolationSettings(const FHairGroupsInterpolation& AttributeValue);
+};
+
 class UInterchangeHeterogeneousVolumeActorFactoryNode : public UInterchangeActorFactoryNode {
 
     bool GetCustomVolumetricMaterialUid(FString& MaterialFactoryNodeUid) const;
     bool SetCustomVolumetricMaterialUid(FString MaterialFactoryNodeUid);
+};
+
+class UInterchangeInstancedStaticMeshComponentFactoryNode : public UInterchangeSceneComponentFactoryNode {
+
+    void AddInstanceTransform(const FTransform& InstanceTransform);
+    void AddInstanceTransforms(const TArray<FTransform>& InInstanceTransforms);
+    bool GetCustomHierarchicalISM(bool& AttributeValue) const;
+    bool GetCustomInstancedAssetUid(FString& AttributeValue) const;
+    void GetInstanceTransforms(TArray<FTransform>& OutInstanceTransforms) const;
+    bool SetCustomHierarchicalISM(const bool& AttributeValue);
+    bool SetCustomInstancedAssetUid(FString AttributeValue);
 };
 
 class UInterchangeLevelFactoryNode : public UInterchangeFactoryBaseNode {
@@ -69191,8 +70539,10 @@ class UInterchangeMaterialFunctionFactoryNode : public UInterchangeBaseMaterialF
 
 class UInterchangeMaterialInstanceFactoryNode : public UInterchangeBaseMaterialFactoryNode {
 
+    bool GetCustomBlendMode(uint8_t& AttributeValue) const;
     bool GetCustomInstanceClassName(FString& AttributeValue) const;
     bool GetCustomParent(FString& AttributeValue) const;
+    bool SetCustomBlendMode(uint8_t AttributeValue, bool bAddApplyDelegate);
     bool SetCustomInstanceClassName(FString AttributeValue);
     bool SetCustomParent(FString AttributeValue);
 };
@@ -69222,6 +70572,8 @@ class UInterchangeMeshFactoryNode : public UInterchangeFactoryBaseNode {
     bool AddPayloadKeyFloatAttribute(FString PayloadAttributeKey, float Value);
     bool AddPayloadKeyInt32Attribute(FString PayloadAttributeKey, int32_t Value);
     bool AddPayloadKeyStringAttribute(FString PayloadAttributeKey, FString Value);
+    void GetAssemblyPartDependencies(TMap<FString, FString>& OutAssemblyPartDependencies) const;
+    int32_t GetAssemblyPartDependenciesCount() const;
     bool GetCustomComputeWeightedNormals(bool& AttributeValue) const;
     bool GetCustomImportSockets(bool& AttributeValue) const;
     bool GetCustomKeepSectionsSeparate(bool& AttributeValue) const;
@@ -69245,9 +70597,12 @@ class UInterchangeMeshFactoryNode : public UInterchangeFactoryBaseNode {
     bool GetPayloadKeyStringAttribute(FString PayloadAttributeKey, FString& Value);
     void GetSlotMaterialDependencies(TMap<FString, FString>& OutMaterialDependencies) const;
     bool GetSlotMaterialDependencyUid(FString SlotName, FString& OutMaterialDependency) const;
+    bool RemoveAssemblyPartDependencyUid(FString MeshUid);
     bool RemoveLodDataUniqueId(FString LodDataUniqueId);
     bool RemoveSlotMaterialDependencyUid(FString SlotName);
+    bool ResetAssemblyDependencies();
     bool ResetSlotMaterialDependencies();
+    bool SetAssemblyPartDependencyUid(FString MeshUid, FString AssemblyPartDependencyUid);
     bool SetCustomComputeWeightedNormals(const bool& AttributeValue, bool bAddApplyDelegate);
     bool SetCustomImportSockets(const bool& AttributeValue);
     bool SetCustomKeepSectionsSeparate(const bool& AttributeValue);
@@ -69298,6 +70653,16 @@ class UInterchangeRectLightFactoryNode : public UInterchangeLightFactoryNode {
     bool GetCustomSourceWidth(float& AttributeValue) const;
     bool SetCustomSourceHeight(float AttributeValue, bool bAddApplyDelegate);
     bool SetCustomSourceWidth(float AttributeValue, bool bAddApplyDelegate);
+};
+
+class UInterchangeSceneComponentFactoryNode : public UInterchangeFactoryBaseNode {
+
+    bool AddComponentUid(FString ComponentUid);
+    void GetComponentUids(TArray<FString>& OutComponentUids) const;
+    bool GetCustomComponentVisibility(bool& AttributeValue) const;
+    bool GetCustomLocalTransform(FTransform& AttributeValue) const;
+    bool SetCustomComponentVisibility(const bool& AttributeValue);
+    bool SetCustomLocalTransform(const FTransform& AttributeValue);
 };
 
 class UInterchangeSceneImportAssetFactoryNode : public UInterchangeFactoryBaseNode {
@@ -69365,6 +70730,14 @@ class UInterchangeSkeletonFactoryNode : public UInterchangeFactoryBaseNode {
     bool SetCustomRootJointUid(FString AttributeValue);
     bool SetCustomSkeletalMeshFactoryNodeUid(FString AttributeValue);
     bool SetCustomUseTimeZeroForBindPose(const bool& AttributeValue);
+};
+
+class UInterchangeSkyLightFactoryNode : public UInterchangeBaseLightFactoryNode {
+
+    bool GetCustomCubemapDependency(FString& TextureCubeFactoryNodeUid) const;
+    bool GetCustomSourceType(EInterchangeSkyLightSourceType& SourceType) const;
+    bool SetCustomCubemapDependency(FString TextureCubeFactoryNodeUid);
+    bool SetCustomSourceType(EInterchangeSkyLightSourceType SourceType);
 };
 
 class UInterchangeSparseVolumeTextureFactoryNode : public UInterchangeFactoryBaseNode {
@@ -69441,6 +70814,7 @@ class UInterchangeStaticMeshFactoryNode : public UInterchangeMeshFactoryNode {
     bool GetCustomMaxLumenMeshCards(int32_t& AttributeValue) const;
     bool GetCustomMinLightmapResolution(int32_t& AttributeValue) const;
     bool GetCustomSrcLightmapIndex(int32_t& AttributeValue) const;
+    bool GetCustomSubstituteUID(FString& AttributeValue) const;
     bool GetCustomSupportFaceRemap(bool& AttributeValue) const;
     int32_t GetLODScreenSizeCount() const;
     void GetLODScreenSizes(TArray<float>& OutLODScreenSizes) const;
@@ -69460,6 +70834,7 @@ class UInterchangeStaticMeshFactoryNode : public UInterchangeMeshFactoryNode {
     bool SetCustomMaxLumenMeshCards(const int32_t& AttributeValue, bool bAddApplyDelegate);
     bool SetCustomMinLightmapResolution(const int32_t& AttributeValue, bool bAddApplyDelegate);
     bool SetCustomSrcLightmapIndex(const int32_t& AttributeValue, bool bAddApplyDelegate);
+    bool SetCustomSubstituteUID(FString AttributeValue);
     bool SetCustomSupportFaceRemap(const bool& AttributeValue, bool bAddApplyDelegate);
     bool SetLODScreenSizes(const TArray<float>& InLODScreenSizes);
 };
@@ -69637,6 +71012,13 @@ class UInterchangeTextureLightProfileFactoryNode : public UInterchangeTexture2DF
 class UInterchangeVolumeTextureFactoryNode : public UInterchangeTextureFactoryNode {
 };
 
+enum class EInterchangeCoordinateSystemPolicy {
+    MatchUpForwardAxes = 0,
+    MatchUpAxis = 1,
+    KeepXYZAxes = 2,
+    EInterchangeCoordinateSystemPolicy_MAX = 3,
+};
+
 enum class EMAterialXTextureSampleBlurKernel {
     Kernel1 = 0,
     Kernel3 = 1,
@@ -69673,6 +71055,37 @@ class UInterchangeAssetUserData : public UAssetUserData {
     TMap<FString, FString> MetaData;
 };
 
+class IInterchangeAudioPayloadInterface : public UInterface {
+};
+
+class UInterchangeAudioSoundWaveFactory : public UInterchangeFactoryBase {
+    TArray<UAudioComponent*> ComponentsToRestart;
+};
+
+class UInterchangeAudioTranslatorBase : public UInterchangeTranslatorBase {
+};
+
+class UInterchangeAudioTranslator_AIF : public UInterchangeAudioTranslatorBase {
+};
+
+class UInterchangeAudioTranslator_AIFF : public UInterchangeAudioTranslatorBase {
+};
+
+class UInterchangeAudioTranslator_FLAC : public UInterchangeAudioTranslatorBase {
+};
+
+class UInterchangeAudioTranslator_MP3 : public UInterchangeAudioTranslatorBase {
+};
+
+class UInterchangeAudioTranslator_OGG : public UInterchangeAudioTranslatorBase {
+};
+
+class UInterchangeAudioTranslator_OPUS : public UInterchangeAudioTranslatorBase {
+};
+
+class UInterchangeAudioTranslator_WAV : public UInterchangeAudioTranslatorBase {
+};
+
 class IInterchangeBlockedTexturePayloadInterface : public UInterface {
 };
 
@@ -69693,16 +71106,29 @@ class UInterchangeFbxTranslator : public UInterchangeTranslatorBase {
 };
 
 class UInterchangeFbxTranslatorSettings : public UInterchangeTranslatorSettings {
+    EInterchangeCoordinateSystemPolicy CoordinateSystemPolicy;
     bool bConvertScene;
     bool bForceFrontXAxis;
     bool bConvertSceneUnit;
     bool bKeepFbxNamespace;
+    bool bUseUfbxParser;
+    bool bUsingLUFCoordinateSystem;
+    bool bDisplayUfbxParser;
 };
 
 class UInterchangeGLTFTranslator : public UInterchangeTranslatorBase {
 };
 
 class UInterchangeGeometryCacheFactory : public UInterchangeFactoryBase {
+};
+
+class UInterchangeGroomCacheFactory : public UInterchangeFactoryBase {
+};
+
+class UInterchangeGroomFactory : public UInterchangeFactoryBase {
+};
+
+class IInterchangeGroomPayloadInterface : public UInterface {
 };
 
 class UInterchangeHeterogeneousVolumeActorFactory : public UInterchangeActorFactory {
@@ -69718,7 +71144,7 @@ class UInterchangeJPGTranslator : public UInterchangeTranslatorBase {
 };
 
 class UInterchangeLevelAssetUserData : public UAssetUserData {
-    TArray<FSoftObjectPath> SceneImportPaths;
+    TArray<FString> SceneImportPaths;
 };
 
 class UInterchangeLevelFactory : public UInterchangeFactoryBase {
@@ -69767,6 +71193,9 @@ class UInterchangeSkeletalMeshFactory : public UInterchangeFactoryBase {
 };
 
 class UInterchangeSkeletonFactory : public UInterchangeFactoryBase {
+};
+
+class UInterchangeSkyLightActorFactory : public UInterchangeActorFactory {
 };
 
 class IInterchangeSlicedTexturePayloadInterface : public UInterface {
@@ -69857,7 +71286,7 @@ class UMaterialExpressionMaterialXDodge : public UMaterialExpression {
 };
 
 class UMaterialExpressionMaterialXFractal3D : public UMaterialExpression {
-    FExpressionInput position;
+    FExpressionInput Position;
     FExpressionInput Amplitude;
     float ConstAmplitude;
     FExpressionInput Octaves;
@@ -70098,13 +71527,32 @@ enum class EInterchangeAnimationPayLoadType {
     STEPCURVE = 3,
     BAKED = 4,
     MORPHTARGETCURVEWEIGHTINSTANCE = 5,
-    EInterchangeAnimationPayLoadType_MAX = 6,
+    GEOMETRY_CACHE_TRANSFORM = 6,
+    EInterchangeAnimationPayLoadType_MAX = 7,
 };
 
 enum class EInterchangeCameraProjectionType {
     Perspective = 0,
     Orthographic = 1,
     EInterchangeCameraProjectionType_MAX = 2,
+};
+
+enum class EInterchangeGroomCacheAttributes {
+    None = 0,
+    Position = 1,
+    Width = 2,
+    Color = 4,
+    PositionWidth = 3,
+    PositionColor = 5,
+    WidthColor = 6,
+    PositionWidthColor = 7,
+    EInterchangeGroomCacheAttributes_MAX = 8,
+};
+
+enum class EInterchangeGroomPayLoadType {
+    STATIC = 0,
+    ANIMATED = 1,
+    EInterchangeGroomPayLoadType_MAX = 2,
 };
 
 enum class EInterchangeLightUnits {
@@ -70469,6 +71917,12 @@ enum class EInterchangePropertyTracks {
     EInterchangePropertyTracks_MAX = 319,
 };
 
+enum class EInterchangeSkyLightSourceType {
+    CapturedScene = 0,
+    SpecifiedCubemap = 1,
+    EInterchangeSkyLightSourceType_MAX = 2,
+};
+
 enum class EInterchangeTextureColorSpace {
     TCS_None = 0,
     TCS_sRGB = 1,
@@ -70557,6 +72011,9 @@ class UInterchangeAnimationTrackSetNode : public UInterchangeBaseNode {
     bool SetCustomFrameRate(const float& AttributeValue);
 };
 
+class UInterchangeAudioSoundWaveNode : public UInterchangeBaseNode {
+};
+
 class UInterchangeBaseLightNode : public UInterchangeBaseNode {
 
     bool GetCustomIntensity(float& AttributeValue) const;
@@ -70603,6 +72060,36 @@ class UInterchangeGeometryCacheNode : public UInterchangeMeshNode {
     bool SetCustomStartFrame(const int32_t& AttributeValue);
 };
 
+class UInterchangeGroomNode : public UInterchangeBaseNode {
+
+    bool GetCustomEndFrame(int32_t& AttributeValue) const;
+    bool GetCustomFrameRate(double& AttributeValue) const;
+    bool GetCustomGroomCacheAttributes(EInterchangeGroomCacheAttributes& AttributeValue) const;
+    bool GetCustomNumFrames(int32_t& AttributeValue) const;
+    bool GetCustomStartFrame(int32_t& AttributeValue) const;
+    bool SetCustomEndFrame(const int32_t& AttributeValue);
+    bool SetCustomFrameRate(const double& AttributeValue);
+    bool SetCustomGroomCacheAttributes(const EInterchangeGroomCacheAttributes& AttributeValue);
+    bool SetCustomNumFrames(const int32_t& AttributeValue);
+    bool SetCustomStartFrame(const int32_t& AttributeValue);
+    void SetPayLoadKey(FString PayloadKey, EInterchangeGroomPayLoadType PayloadType);
+};
+
+struct FInterchangeGroomPayloadKey {
+    FString UniqueID;
+    EInterchangeGroomPayLoadType Type;
+    int32_t FrameNumber;
+};
+
+class UInterchangeInstancedStaticMeshComponentNode : public UInterchangeSceneComponentNode {
+
+    void AddInstanceTransform(const FTransform& InstanceTransform);
+    void AddInstanceTransforms(const TArray<FTransform>& InInstanceTransforms);
+    bool GetCustomInstancedAssetUid(FString& AttributeValue) const;
+    void GetInstanceTransforms(TArray<FTransform>& OutInstanceTransforms) const;
+    bool SetCustomInstancedAssetUid(FString AttributeValue);
+};
+
 class UInterchangeLightNode : public UInterchangeBaseLightNode {
 
     bool GetCustomAttenuationRadius(float& AttributeValue) const;
@@ -70625,11 +72112,13 @@ class UInterchangeMaterialInstanceNode : public UInterchangeBaseNode {
     bool AddStaticSwitchParameterValue(FString ParameterName, bool AttributeValue);
     bool AddTextureParameterValue(FString ParameterName, FString AttributeValue);
     bool AddVectorParameterValue(FString ParameterName, const FLinearColor& AttributeValue);
+    bool GetCustomBlendMode(int32_t& AttributeValue) const;
     bool GetCustomParent(FString& AttributeValue) const;
     bool GetScalarParameterValue(FString ParameterName, float& AttributeValue) const;
     bool GetStaticSwitchParameterValue(FString ParameterName, bool& AttributeValue) const;
     bool GetTextureParameterValue(FString ParameterName, FString& AttributeValue) const;
     bool GetVectorParameterValue(FString ParameterName, FLinearColor& AttributeValue) const;
+    bool SetCustomBlendMode(int32_t AttributeValue);
     bool SetCustomParent(FString AttributeValue) const;
 };
 
@@ -70639,8 +72128,20 @@ class UInterchangeMaterialReferenceNode : public UInterchangeBaseNode {
     bool SetCustomContentPath(FString AttributeValue) const;
 };
 
+class UInterchangeMeshLODContainerNode : public UInterchangeBaseNode {
+
+    bool AddMeshLODNodeUid(FString MeshLODNodeUid);
+    void GetMeshLODNodeUids(TArray<FString>& OutMeshLODNodeUid) const;
+    bool RemoveMeshLODNodeUid(FString MeshLODNodeUid);
+    bool ResetMeshLODNodeUids();
+};
+
 class UInterchangeMeshNode : public UInterchangeBaseNode {
 
+    bool AddAssemblyPartDependencyUid(FString DependencyUid);
+    void GetAssemblyPartDependencies(TArray<FString>& OutDependencies) const;
+    int32_t GetAssemblyPartDependenciesCount() const;
+    void GetAssemblyPartDependency(const int32_t Index, FString& OutDependency) const;
     bool GetCustomBoundingBox(FBox& AttributeValue) const;
     bool GetCustomCollisionType(EInterchangeMeshCollision& AttributeValue) const;
     bool GetCustomHasSmoothGroup(bool& AttributeValue) const;
@@ -70665,6 +72166,7 @@ class UInterchangeMeshNode : public UInterchangeBaseNode {
     bool GetSlotMaterialDependencyUid(FString SlotName, FString& OutMaterialDependency) const;
     bool IsMorphTarget() const;
     bool IsSkinnedMesh() const;
+    bool RemoveAssemblyPartDependencyUid(FString DependencyUid);
     bool RemoveMorphTargetDependencyUid(FString DependencyUid);
     bool RemoveSceneInstanceUid(FString DependencyUid);
     bool RemoveSkeletonDependencyUid(FString DependencyUid);
@@ -70723,10 +72225,23 @@ class UInterchangeRectLightNode : public UInterchangeLightNode {
     bool SetCustomSourceWidth(float AttributeValue);
 };
 
+class UInterchangeSceneComponentNode : public UInterchangeBaseNode {
+
+    bool AddComponentUid(FString ComponentUid);
+    void GetComponentUids(TArray<FString>& OutComponentUids) const;
+    bool GetCustomComponentVisibility(bool& AttributeValue) const;
+    bool GetCustomLocalTransform(FTransform& AttributeValue) const;
+    UInterchangeSceneNode* GetParentSceneNodeAndTransform(const UInterchangeBaseNodeContainer* BaseNodeContainer, FTransform& SceneNodeTransform, bool bForceRecache) const;
+    bool SetCustomComponentVisibility(const bool& AttributeValue);
+    bool SetCustomLocalTransform(const FTransform& AttributeValue);
+};
+
 class UInterchangeSceneNode : public UInterchangeBaseNode {
 
+    bool AddComponentUid(FString ComponentUid);
     bool AddSpecializedType(FString SpecializedType);
     bool GetAnimationCurveTypeForCurveName(FString CurveName, EInterchangeAnimationPayLoadType& OutCurveAnimationType) const;
+    void GetComponentUids(TArray<FString>& OutComponentUids) const;
     bool GetCustomActorVisibility(bool& bOutIsVisible) const;
     bool GetCustomAnimationAssetUidToPlay(FString& AttributeValue) const;
     bool GetCustomAssetInstanceUid(FString& AttributeValue) const;
@@ -70734,8 +72249,10 @@ class UInterchangeSceneNode : public UInterchangeBaseNode {
     bool GetCustomBindPoseLocalTransform(FTransform& AttributeValue) const;
     bool GetCustomComponentVisibility(bool& bOutIsVisible) const;
     bool GetCustomGeometricTransform(FTransform& AttributeValue) const;
+    bool GetCustomGlobalMatrixForT0Rebinding(FMatrix& AttributeValue) const;
     bool GetCustomGlobalTransform(const UInterchangeBaseNodeContainer* BaseNodeContainer, const FTransform& GlobalOffsetTransform, FTransform& AttributeValue, bool bForceRecache) const;
     bool GetCustomHasBindPose(bool& bHasBindPose) const;
+    bool GetCustomIsSceneRoot(bool& IsSceneRoot) const;
     bool GetCustomLocalTransform(FTransform& AttributeValue) const;
     bool GetCustomPivotNodeTransform(FTransform& AttributeValue) const;
     bool GetCustomTimeZeroGlobalTransform(const UInterchangeBaseNodeContainer* BaseNodeContainer, const FTransform& GlobalOffsetTransform, FTransform& AttributeValue, bool bForceRecache) const;
@@ -70757,7 +72274,9 @@ class UInterchangeSceneNode : public UInterchangeBaseNode {
     bool SetCustomBindPoseLocalTransform(const UInterchangeBaseNodeContainer* BaseNodeContainer, const FTransform& AttributeValue, bool bResetCache);
     bool SetCustomComponentVisibility(bool bInIsVisible);
     bool SetCustomGeometricTransform(const FTransform& AttributeValue);
+    bool SetCustomGlobalMatrixForT0Rebinding(const FMatrix& AttributeValue);
     bool SetCustomHasBindPose(const bool& bHasBindPose);
+    bool SetCustomIsSceneRoot(const bool& IsSceneRoot);
     bool SetCustomLocalTransform(const UInterchangeBaseNodeContainer* BaseNodeContainer, const FTransform& AttributeValue, bool bResetCache);
     bool SetCustomPivotNodeTransform(const FTransform& AttributeValue);
     bool SetCustomTimeZeroLocalTransform(const UInterchangeBaseNodeContainer* BaseNodeContainer, const FTransform& AttributeValue, bool bResetCache);
@@ -70807,6 +72326,8 @@ class UInterchangeShaderPortsAPI : public UObject {
     static bool ConnectDefaultOuputToInput(UInterchangeBaseNode* InterchangeNode, FString InputName, FString ExpressionUid);
     static bool ConnectOuputToInputByIndex(UInterchangeBaseNode* InterchangeNode, FString InputName, FString ExpressionUid, int32_t OutputIndex);
     static bool ConnectOuputToInputByName(UInterchangeBaseNode* InterchangeNode, FString InputName, FString ExpressionUid, FString OutputName);
+    static bool DisconnectInput(UInterchangeBaseNode* InterchangeNode, FString InputName);
+    static bool DisconnectInputFromOutputNode(UInterchangeBaseNode* InterchangeNode, FString InputName, FString& OutExpressionUid, FString& OutputName);
     static void GatherInputs(const UInterchangeBaseNode* InterchangeNode, TArray<FString>& OutInputNames);
     static bool GetInputConnection(const UInterchangeBaseNode* InterchangeNode, FString InputName, FString& OutExpressionUid, FString& OutputName);
     static bool HasInput(const UInterchangeBaseNode* InterchangeNode, const FName& InInputName);
@@ -70838,6 +72359,14 @@ class UInterchangeSkeletalAnimationTrackNode : public UInterchangeAnimationTrack
     bool SetCustomSkeletonNodeUid(FString AttributeValue);
     bool SetCustomSourceTimelineAnimationStartTime(const double& StartTime);
     bool SetCustomSourceTimelineAnimationStopTime(const double& StopTime);
+};
+
+class UInterchangeSkyLightNode : public UInterchangeBaseLightNode {
+
+    bool GetCustomCubemapDependency(FString& TextureCubeNodeUid) const;
+    bool GetCustomSourceType(EInterchangeSkyLightSourceType& SourceType) const;
+    bool SetCustomCubemapDependency(FString TextureCubeNodeUid);
+    bool SetCustomSourceType(EInterchangeSkyLightSourceType SourceType);
 };
 
 class UInterchangeSpecularProfileNode : public UInterchangeBaseNode {
@@ -70879,9 +72408,11 @@ class UInterchangeTexture2DNode : public UInterchangeTextureNode {
 
     bool GetCustomWrapU(EInterchangeTextureWrapMode& AttributeValue) const;
     bool GetCustomWrapV(EInterchangeTextureWrapMode& AttributeValue) const;
+    bool GetForceLongLatCubemap(bool& AttributeValue) const;
     TMap<int32_t, FString> GetSourceBlocks() const;
     bool SetCustomWrapU(const EInterchangeTextureWrapMode& AttributeValue);
     bool SetCustomWrapV(const EInterchangeTextureWrapMode& AttributeValue);
+    bool SetForceLongLatCubemap(const bool& AttributeValue);
 };
 
 class UInterchangeTextureBlurNode : public UInterchangeTexture2DNode {
@@ -71053,12 +72584,26 @@ class UInterchangeGenericAssetsPipeline : public UInterchangePipelineBase {
     UInterchangeGenericMeshPipeline* MeshPipeline;
     UInterchangeGenericAnimationPipeline* AnimationPipeline;
     UInterchangeGenericMaterialPipeline* MaterialPipeline;
+    UInterchangeGenericGroomPipeline* GroomPipeline;
+    FString SceneNameFolderPrefix;
     FSoftObjectPath ContentPathExistingSkeleton;
     bool bImportOnlyAnimationAdjusted;
 };
 
+class UInterchangeGenericAudioPipeline : public UInterchangePipelineBase {
+    FString PipelineDisplayName;
+    bool bImportSounds;
+    UInterchangeBaseNodeContainer* BaseNodeContainer;
+    TArray<UInterchangeSourceData*> SourceDatas;
+    TArray<UInterchangeAudioSoundWaveNode*> SoundWaveNodes;
+    TArray<UInterchangeAudioSoundWaveFactoryNode*> SoundWaveFactoryNodes;
+
+    UInterchangeAudioSoundWaveFactoryNode* CreateSoundWaveFactoryNode(const UInterchangeAudioSoundWaveNode* SoundWaveNode);
+};
+
 class UInterchangeGenericCommonMeshesProperties : public UInterchangePipelineBase {
     EInterchangeForceMeshType ForceAllMeshAsType;
+    bool bSingleBoneSkeleton;
     bool bAutoDetectMeshType;
     bool bImportLods;
     bool bBakeMeshes;
@@ -71086,6 +72631,19 @@ class UInterchangeGenericCommonSkeletalMeshesAndAnimationsProperties : public UI
     bool bConvertStaticsWithMorphTargetsToSkeletals;
 };
 
+class UInterchangeGenericGroomPipeline : public UInterchangePipelineBase {
+    FString PipelineDisplayName;
+    bool bEnableGroomTypesImport;
+    bool bImportGrooms;
+    FHairGroupsInterpolation GroupInterpolationSettings;
+    bool bImportGroomCaches;
+    FSoftObjectPath GroomAsset;
+    EInterchangeGroomCacheImportType ImportGroomCacheType;
+    bool bOverrideTimeRange;
+    int32_t FrameStart;
+    int32_t FrameEnd;
+};
+
 class UInterchangeGenericLevelPipeline : public UInterchangePipelineBase {
     FString PipelineDisplayName;
     EReimportStrategyFlags ReimportPropertyStrategy;
@@ -71094,6 +72652,7 @@ class UInterchangeGenericLevelPipeline : public UInterchangePipelineBase {
     bool bForceReimportDeletedActors;
     bool bForceReimportDeletedAssets;
     bool bDeleteMissingAssets;
+    bool bUseHierarchicalISMComponents;
     bool bUsePhysicalInsteadOfStandardPerspectiveCamera;
 };
 
@@ -71128,6 +72687,7 @@ class UInterchangeGenericMeshPipeline : public UInterchangePipelineBase {
     EInterchangeMeshCollision Collision;
     bool bForceCollisionPrimitiveGeneration;
     bool bBuildNanite;
+    int64_t NaniteTriangleThreshold;
     bool bBuildReversedIndexBuffer;
     bool bGenerateLightmapUVs;
     bool bGenerateDistanceFieldAsIfTwoSided;
@@ -71180,10 +72740,11 @@ class UInterchangeGenericTexturePipeline : public UInterchangePipelineBase {
 };
 
 struct FInterchangeLodSceneNodeContainer {
-    TArray<UInterchangeSceneNode*> SceneNodes;
+    TArray<UInterchangeBaseNode*> BaseNodes;
 };
 
 class UInterchangeMaterialXPipeline : public UInterchangePipelineBase {
+    bool bVolumetricMaterial;
 };
 
 struct FInterchangeMeshGeometry {
@@ -71195,7 +72756,7 @@ struct FInterchangeMeshGeometry {
 
 struct FInterchangeMeshInstance {
     FString MeshInstanceUid;
-    UInterchangeSceneNode* LodGroupNode;
+    UInterchangeBaseNode* LodGroupNode;
     bool bReferenceSkinnedMesh;
     bool bReferenceMorphTarget;
     bool bHasMorphTargets;
@@ -71303,6 +72864,14 @@ enum class EDataStreamSendStatus {
     Pause = 0,
     Send = 1,
     EDataStreamSendStatus_MAX = 2,
+};
+
+enum class EIrisAsyncLoadingPriority {
+    Default = 0,
+    High = 1,
+    VeryHigh = 2,
+    Max = 2,
+    Invalid = 3,
 };
 
 enum class ENetObjectCountLimiterMode {
@@ -71440,6 +73009,7 @@ class UIrisObjectReferencePackageMap : public UPackageMap {
 struct FLastResortPropertyNetSerializerConfig : public FNetSerializerConfig {
     FFieldPath Property;
     bool bExcludeFromDefaultStateHash;
+    uint32_t MaxQuantizedSizeBits;
 };
 
 class ULocationBasedNetObjectPrioritizer : public UNetObjectPrioritizer {
@@ -71569,16 +73139,14 @@ class UNetTokenTypeIdConfig : public UObject {
     TArray<FNetTokenStoreTypeIdPair> ReservedTypeIds;
 };
 
-class UNopNetObjectFilter : public UNetObjectFilter {
-};
-
-class UNopNetObjectFilterConfig : public UNetObjectFilterConfig {
-};
-
 struct FNopNetSerializerConfig : public FNetSerializerConfig {
 };
 
 struct FObjectNetSerializerConfig : public FNetSerializerConfig {
+    UClass* PropertyClass;
+};
+
+struct FObjectPtrNetSerializerConfig : public FObjectNetSerializerConfig {
 };
 
 struct FObjectReplicatedBridgeCriticalClassConfig {
@@ -71590,6 +73158,11 @@ class UObjectReplicationBridge : public UReplicationBridge {
     TArray<UNetObjectFactory*> NetObjectFactories;
 };
 
+struct FObjectReplicationBridgeAsyncLoadingClassConfig {
+    FName ClassName;
+    EIrisAsyncLoadingPriority IrisAsyncLoadingPriority;
+};
+
 class UObjectReplicationBridgeConfig : public UObject {
     TArray<FObjectReplicationBridgePollConfig> PollConfigs;
     TArray<FObjectReplicationBridgeFilterConfig> FilterConfigs;
@@ -71599,6 +73172,7 @@ class UObjectReplicationBridgeConfig : public UObject {
     bool bAllClassesCritical;
     TArray<FObjectReplicationBridgeTypeStatsConfig> TypeStatsConfigs;
     FName DefaultSpatialFilterName;
+    TArray<FObjectReplicationBridgeAsyncLoadingClassConfig> AsyncLoadingClassConfigs;
     FName RequiredNetDriverChannelClassName;
     TArray<FName> CriticalActorClasses;
 };
@@ -71665,13 +73239,13 @@ struct FPolymorphicArrayStructNetSerializerConfig : public FPolymorphicStructNet
 struct FPolymorphicStructNetSerializerConfig : public FNetSerializerConfig {
 };
 
-struct FRemoteObjectReferenceNetSerializationHelper {
-    FRemoteObjectId ObjectId;
-    FRemoteServerId ServerId;
-    FRemoteObjectPathName Path;
+struct FRemoteObjectIdNetSerializerConfig : public FNetSerializerConfig {
 };
 
 struct FRemoteObjectReferenceNetSerializerConfig : public FNetSerializerConfig {
+};
+
+struct FRemoteServerIdNetSerializerConfig : public FNetSerializerConfig {
 };
 
 class UReplicationBridge : public UObject {
@@ -71698,7 +73272,7 @@ class UReplicationStateDescriptorConfig : public UObject {
 };
 
 class UReplicationSystem : public UObject {
-    UReplicationBridge* ReplicationBridge;
+    UObjectReplicationBridge* ReplicationBridge;
 };
 
 struct FRotator3dNetSerializerConfig : public FNetSerializerConfig {
@@ -71716,8 +73290,7 @@ struct FRotatorAsShortNetSerializerConfig : public FNetSerializerConfig {
 struct FRotatorNetSerializerConfig : public FNetSerializerConfig {
 };
 
-struct FScriptInterfaceNetSerializerConfig : public FNetSerializerConfig {
-    UClass* InterfaceClass;
+struct FScriptInterfaceNetSerializerConfig : public FObjectNetSerializerConfig {
 };
 
 class USequentialPartialNetBlobHandler : public UNetBlobHandler {
@@ -71824,7 +73397,7 @@ struct FVectorNetQuantizeNormalNetSerializerConfig : public FNetSerializerConfig
 struct FVectorNetSerializerConfig : public FNetSerializerConfig {
 };
 
-struct FWeakObjectNetSerializerConfig : public FNetSerializerConfig {
+struct FWeakObjectNetSerializerConfig : public FObjectNetSerializerConfig {
 };
 
 class UWorldLocationsConfig : public UObject {
@@ -72043,7 +73616,8 @@ enum class ELandscapeLayerDisplayMode {
     Default = 0,
     Alphabetical = 1,
     UserSpecific = 2,
-    ELandscapeLayerDisplayMode_MAX = 3,
+    ByBlendMethod = 3,
+    ELandscapeLayerDisplayMode_MAX = 4,
 };
 
 enum class ELandscapeLayerPaintingRestriction {
@@ -72059,6 +73633,14 @@ enum class ELandscapeResizeMode {
     Clip = 1,
     Expand = 2,
     ELandscapeResizeMode_MAX = 3,
+};
+
+enum class ELandscapeTargetLayerBlendMethod {
+    None = 0,
+    FinalWeightBlending = 1,
+    PremultipliedAlphaBlending = 2,
+    Count = 3,
+    ELandscapeTargetLayerBlendMethod_MAX = 4,
 };
 
 enum class ELandscapeTextureType {
@@ -72165,6 +73747,7 @@ struct FGrassVariety {
     float MaxScaleWeightAttenuation;
     bool RandomRotation;
     bool AlignToSurface;
+    bool bAlignToTriangleNormals;
     bool bUseLandscapeLightmap;
     FLightingChannels LightingChannels;
     bool bReceivesDecals;
@@ -72214,7 +73797,7 @@ struct FLandscapeBrushParameters {
     FName WeightmapLayerName;
 };
 
-class ILandscapeBrushRenderCallAdapter_GlobalMergeLegacySupport : public UInterface {
+class ILandscapeBrushRenderCallAdapter_GlobalMergeLegacySupport_DEPRECATED : public UInterface {
 };
 
 class ULandscapeComponent : public UPrimitiveComponent {
@@ -72250,7 +73833,6 @@ class ULandscapeComponent : public UPrimitiveComponent {
     float StaticLightingResolution;
     int32_t ForcedLOD;
     int32_t LODBias;
-    FGuid StateId;
     ULandscapeHeightmapTextureEdgeFixup* RegisteredEdgeFixup;
     TArray<UMaterialInterface*> MobileMaterialInterfaces;
     TArray<UTexture2D*> MobileWeightmapTextures;
@@ -72259,6 +73841,7 @@ class ULandscapeComponent : public UPrimitiveComponent {
 
     float EditorGetPaintLayerWeightAtLocation(const FVector& InLocation, ULandscapeLayerInfoObject* PaintLayer);
     float EditorGetPaintLayerWeightByNameAtLocation(const FVector& InLocation, const FName InPaintLayerName);
+    TArray<ULandscapeGrassType*> GetGrassTypesBP() const;
     UMaterialInstanceDynamic* GetMaterialInstanceDynamic(int32_t InIndex) const;
     void SetForcedLOD(int32_t InForcedLOD);
     void SetLODBias(int32_t InLODBias);
@@ -72369,6 +73952,7 @@ class ULandscapeInfo : public UObject {
     int32_t SubsectionSizeQuads;
     int32_t ComponentNumSubsections;
     TArray<TWeakObjectPtr<ALandscapeStreamingProxy>> StreamingProxies;
+    TArray<TWeakObjectPtr<ALandscapeStreamingProxy>> SortedStreamingProxies;
 };
 
 struct FLandscapeInfoLayerSettings {
@@ -72408,6 +73992,8 @@ class ULandscapeLayerInfoObject : public UObject {
     UPhysicalMaterial* PhysMaterial;
     float Hardness;
     FLinearColor LayerUsageDebugColor;
+    ELandscapeTargetLayerBlendMethod BlendMethod;
+    FName BlendGroup;
 };
 
 class ULandscapeMaterialInstanceConstant : public UMaterialInstanceConstant {
@@ -72423,7 +74009,7 @@ struct FLandscapeMaterialTextureStreamingInfo {
     float TexelFactor;
 };
 
-class ULandscapeMeshCollisionComponent : public ULandscapeHeightfieldCollisionComponent {
+class ULandscapeMeshCollisionComponent_DEPRECATED : public ULandscapeHeightfieldCollisionComponent {
     FGuid MeshGuid;
 };
 
@@ -72460,7 +74046,6 @@ class ALandscapeProxy : public APartitionActor {
     bool bEnableNanite;
     TArray<FLandscapePerLODMaterialOverride> PerLODOverrideMaterials;
     bool bDisableRuntimeGrassMapGeneration;
-    FIntPoint LandscapeSectionOffset;
     int32_t MaxLODLevel;
     float LOD0ScreenSize;
     uint32_t LODGroupKey;
@@ -72536,6 +74121,7 @@ class ALandscapeProxy : public APartitionActor {
     bool bStripGrassWhenCookedServer;
     TArray<UAssetUserData*> UWECollisionComponentAssetUserData;
     TMap<FName, FLandscapeTargetLayerSettings> TargetLayers;
+    FIntPoint SectionBase;
 
     void ChangeComponentScreenSizeToUseSubSections(float InComponentScreenSizeToUseSubSections);
     void ChangeLODDistanceFactor(float InLODDistanceFactor);
@@ -72578,6 +74164,7 @@ class ULandscapeSettings : public UDeveloperSettings {
     float SplineIconScale;
     bool bDisplayTargetLayerThumbnails;
     bool bDisableTemporalAntiAliasingInLandscapeMode;
+    ELandscapeTargetLayerBlendMethod TargetLayerDefaultBlendMethod;
 };
 
 class ALandscapeSplineActor : public AActor {
@@ -72845,15 +74432,17 @@ class ULandscapePatchComponent : public USceneComponent {
     ELandscapePatchPriorityInitialization PriorityInitialization;
     double Priority;
     TSoftObjectPtr<ALandscape> Landscape;
-    TSoftObjectPtr<ALandscapePatchManager> PatchManager;
     bool bIsEnabled;
 
+    FGuid GetEditLayerGuid() const;
+    ALandscape* GetLandscape() const;
     FTransform GetLandscapeHeightmapCoordsToWorld() const;
     TArray<FString> GetLayerOptions();
     ALandscapePatchManager* GetPatchManager() const;
     double GetPriority() const;
     bool IsEnabled() const;
     void RequestLandscapeUpdate(bool bInUserTriggeredUpdate);
+    void SetEditLayerGuid(const FGuid& GuidIn);
     void SetIsEnabled(bool bEnabledIn);
     void SetLandscape(ALandscape* NewLandscape);
     void SetPatchManager(ALandscapePatchManager* NewPatchManager);
@@ -72868,8 +74457,6 @@ class ULandscapePatchEditLayer : public ULandscapeEditLayerProcedural {
 
 class ALandscapePatchManager : public ALandscapeBlueprintBrushBase {
     TArray<TSoftObjectPtr<ULandscapePatchComponent>> PatchComponents;
-    FTransform HeightmapCoordsToWorld;
-    TMap<TSoftObjectPtr<ULandscapePatchComponent>, int32_t> PatchToIndex;
 
     void AddPatch(ULandscapePatchComponent* Patch);
     bool ContainsPatch(ULandscapePatchComponent* Patch) const;
@@ -72914,6 +74501,9 @@ class ULandscapeTexturePatch : public ULandscapePatchComponent {
     void ClearWeightPatchBlendModeOverride(const FName& InWeightmapLayerName);
     void DisableAllWeightPatches();
     TArray<FName> GetAllWeightPatchLayerNames();
+    ELandscapeTexturePatchBlendMode GetBlendMode() const;
+    float GetFalloff() const;
+    ELandscapeTexturePatchFalloffMode GetFalloffMode() const;
     FVector2D GetFullUnscaledWorldSize() const;
     UTextureRenderTarget2D* GetHeightRenderTarget(bool bMarkDirty);
     ELandscapeTexturePatchSourceMode GetHeightSourceMode() const;
@@ -73116,8 +74706,10 @@ class ULevelSequenceDirector : public UObject {
     UObject* GetBoundObject(FMovieSceneObjectBindingID ObjectBinding);
     TArray<UObject*> GetBoundObjects(FMovieSceneObjectBindingID ObjectBinding);
     FQualifiedFrameTime GetCurrentTime() const;
+    UMovieSceneClock* GetRootSequenceCustomClock() const;
     FQualifiedFrameTime GetRootSequenceTime() const;
     UMovieSceneSequence* GetSequence();
+    UMovieSceneClock* GetSequenceCustomClock() const;
     void OnCreated();
 };
 
@@ -73217,403 +74809,6 @@ class AReplicatedLevelSequenceActor : public ALevelSequenceActor {
 struct FUpgradedLevelSequenceBindingReferences : public FMovieSceneBindingReferences {
 };
 
-struct FCachedSubjectFrame {
-};
-
-enum class ELiveLinkCameraProjectionMode {
-    Perspective = 0,
-    Orthographic = 1,
-    ELiveLinkCameraProjectionMode_MAX = 2,
-};
-
-enum class ELiveLinkSourceMode {
-    Latest = 0,
-    EngineTime = 1,
-    Timecode = 2,
-    ELiveLinkSourceMode_MAX = 3,
-};
-
-enum class ELiveLinkSubjectState {
-    Connected = 0,
-    Unresponsive = 1,
-    Disconnected = 2,
-    InvalidOrDisabled = 3,
-    Paused = 4,
-    Unknown = 5,
-    ELiveLinkSubjectState_MAX = 6,
-};
-
-struct FLiveLinkAnimationFrameData : public FLiveLinkBaseFrameData {
-    TArray<FTransform> Transforms;
-};
-
-class ULiveLinkAnimationRole : public ULiveLinkBasicRole {
-};
-
-struct FLiveLinkBaseBlueprintData {
-};
-
-struct FLiveLinkBaseFrameData {
-    FLiveLinkWorldTime WorldTime;
-    FLiveLinkMetaData MetaData;
-    TArray<float> PropertyValues;
-};
-
-struct FLiveLinkBaseStaticData {
-    TArray<FName> PropertyNames;
-};
-
-struct FLiveLinkBasicBlueprintData : public FLiveLinkBaseBlueprintData {
-    FLiveLinkBaseStaticData StaticData;
-    FLiveLinkBaseFrameData FrameData;
-};
-
-class ULiveLinkBasicRole : public ULiveLinkRole {
-};
-
-struct FLiveLinkCameraBlueprintData : public FLiveLinkBaseBlueprintData {
-    FLiveLinkCameraStaticData StaticData;
-    FLiveLinkCameraFrameData FrameData;
-};
-
-struct FLiveLinkCameraFrameData : public FLiveLinkTransformFrameData {
-    float FieldOfView;
-    float AspectRatio;
-    float FocalLength;
-    float Aperture;
-    float FocusDistance;
-    ELiveLinkCameraProjectionMode ProjectionMode;
-    float FilmBackWidth;
-    float FilmBackHeight;
-};
-
-class ULiveLinkCameraRole : public ULiveLinkTransformRole {
-};
-
-struct FLiveLinkCameraStaticData : public FLiveLinkTransformStaticData {
-    bool bIsFieldOfViewSupported;
-    bool bIsAspectRatioSupported;
-    bool bIsFocalLengthSupported;
-    bool bIsProjectionModeSupported;
-    float FilmBackWidth;
-    float FilmBackHeight;
-    bool bIsApertureSupported;
-    bool bIsFocusDistanceSupported;
-    bool bIsDepthOfFieldSupported;
-    bool bIsDynamicFilmbackSupported;
-};
-
-class ULiveLinkController : public UObject {
-};
-
-struct FLiveLinkCurveConversionSettings {
-    TMap<FString, FSoftObjectPath> CurveConversionAssetMap;
-};
-
-struct FLiveLinkCurveElement {
-    FName CurveName;
-    float CurveValue;
-};
-
-class ULiveLinkCurveRemapSettings : public ULiveLinkSourceSettings {
-    FLiveLinkCurveConversionSettings CurveConversionSettings;
-};
-
-class ULiveLinkDefaultSourceSettings : public UObject {
-    int32_t DefaultSourceFrameBufferSize;
-};
-
-class ULiveLinkDefaultSubjectSettings : public UObject {
-    bool bRebroadcastSubjectsByDefault;
-    bool bAllowEditingRebroadcastProperty;
-};
-
-struct FLiveLinkFloatAnimationFrameData : public FLiveLinkBaseFrameData {
-    TArray<FTransform3f> Transforms;
-};
-
-struct FLiveLinkFrameData {
-    TArray<FTransform> Transforms;
-    TArray<FLiveLinkCurveElement> CurveElements;
-    FLiveLinkWorldTime WorldTime;
-    FLiveLinkMetaData MetaData;
-};
-
-class ULiveLinkFrameInterpolationProcessor : public UObject {
-};
-
-class ULiveLinkFramePreProcessor : public UObject {
-};
-
-struct FLiveLinkFrameRate : public FFrameRate {
-};
-
-class ULiveLinkFrameTranslator : public UObject {
-};
-
-struct FLiveLinkGamepadInputDeviceBlueprintData : public FLiveLinkBaseBlueprintData {
-    FLiveLinkGamepadInputDeviceStaticData StaticData;
-    FLiveLinkGamepadInputDeviceFrameData FrameData;
-};
-
-struct FLiveLinkGamepadInputDeviceFrameData : public FLiveLinkBaseFrameData {
-    float LeftAnalogX;
-    float LeftAnalogY;
-    float RightAnalogX;
-    float RightAnalogY;
-    float LeftTriggerAnalog;
-    float RightTriggerAnalog;
-    float LeftThumb;
-    float RightThumb;
-    float SpecialLeft;
-    float SpecialLeft_X;
-    float SpecialLeft_Y;
-    float SpecialRight;
-    float FaceButtonBottom;
-    float FaceButtonRight;
-    float FaceButtonLeft;
-    float FaceButtonTop;
-    float LeftShoulder;
-    float RightShoulder;
-    float LeftTriggerThreshold;
-    float RightTriggerThreshold;
-    float DPadUp;
-    float DPadDown;
-    float DPadRight;
-    float DPadLeft;
-    float LeftStickUp;
-    float LeftStickDown;
-    float LeftStickRight;
-    float LeftStickLeft;
-    float RightStickUp;
-    float RightStickDown;
-    float RightStickRight;
-    float RightStickLeft;
-};
-
-struct FLiveLinkGamepadInputDeviceStaticData : public FLiveLinkBaseStaticData {
-};
-
-class ULiveLinkInputDeviceRole : public ULiveLinkBasicRole {
-};
-
-struct FLiveLinkInterpolationSettings {
-    bool bUseInterpolation;
-    float InterpolationOffset;
-};
-
-struct FLiveLinkLightBlueprintData : public FLiveLinkBaseBlueprintData {
-    FLiveLinkLightStaticData StaticData;
-    FLiveLinkLightFrameData FrameData;
-};
-
-struct FLiveLinkLightFrameData : public FLiveLinkTransformFrameData {
-    float Temperature;
-    float Intensity;
-    FColor LightColor;
-    float InnerConeAngle;
-    float OuterConeAngle;
-    float AttenuationRadius;
-    float SourceRadius;
-    float SoftSourceRadius;
-    float SourceLength;
-};
-
-class ULiveLinkLightRole : public ULiveLinkTransformRole {
-};
-
-struct FLiveLinkLightStaticData : public FLiveLinkTransformStaticData {
-    bool bIsTemperatureSupported;
-    bool bIsIntensitySupported;
-    bool bIsLightColorSupported;
-    bool bIsInnerConeAngleSupported;
-    bool bIsOuterConeAngleSupported;
-    bool bIsAttenuationRadiusSupported;
-    bool bIsSourceLenghtSupported;
-    bool bIsSourceRadiusSupported;
-    bool bIsSoftSourceRadiusSupported;
-};
-
-struct FLiveLinkLocatorBlueprintData : public FLiveLinkBaseBlueprintData {
-    FLiveLinkLocatorStaticData StaticData;
-    FLiveLinkLocatorFrameData FrameData;
-};
-
-struct FLiveLinkLocatorFrameData : public FLiveLinkBaseFrameData {
-    TArray<FVector> Locators;
-};
-
-class ULiveLinkLocatorRole : public ULiveLinkBasicRole {
-};
-
-struct FLiveLinkLocatorStaticData : public FLiveLinkBaseStaticData {
-    TArray<FName> LocatorNames;
-    bool bUnlabelledData;
-};
-
-struct FLiveLinkMetaData {
-    TMap<FName, FString> StringMetaData;
-    FQualifiedFrameTime SceneTime;
-};
-
-struct FLiveLinkRefSkeleton {
-    TArray<FName> BoneNames;
-    TArray<int32_t> BoneParents;
-};
-
-class ULiveLinkRole : public UObject {
-};
-
-struct FLiveLinkSkeletonStaticData : public FLiveLinkBaseStaticData {
-    TArray<FName> BoneNames;
-    TArray<int32_t> BoneParents;
-};
-
-struct FLiveLinkSourceBufferManagementSettings {
-    bool bValidEngineTimeEnabled;
-    float ValidEngineTime;
-    float EngineTimeOffset;
-    double EngineTimeClockOffset;
-    double SmoothEngineTimeOffset;
-    bool bGenerateSubFrame;
-    FFrameRate DetectedFrameRate;
-    bool bUseTimecodeSmoothLatest;
-    FFrameRate SourceTimecodeFrameRate;
-    bool bValidTimecodeFrameEnabled;
-    int32_t ValidTimecodeFrame;
-    float TimecodeFrameOffset;
-    double TimecodeClockOffset;
-    int32_t LatestOffset;
-    int32_t MaxNumberOfFrameToBuffered;
-    bool bKeepAtLeastOneFrame;
-};
-
-struct FLiveLinkSourceDebugInfo {
-    FLiveLinkSubjectName SubjectName;
-    int32_t SnapshotIndex;
-    int32_t NumberOfBufferAtSnapshot;
-};
-
-class ULiveLinkSourceFactory : public UObject {
-};
-
-struct FLiveLinkSourceHandle {
-};
-
-struct FLiveLinkSourcePreset {
-    FGuid Guid;
-    ULiveLinkSourceSettings* Settings;
-    FText SourceType;
-};
-
-class ULiveLinkSourceSettings : public UObject {
-    ELiveLinkSourceMode Mode;
-    FLiveLinkSourceBufferManagementSettings BufferSettings;
-    FString ConnectionString;
-    UClass* Factory;
-    FLiveLinkSubjectName ParentSubject;
-};
-
-struct FLiveLinkSubjectKey {
-    FGuid Source;
-    FLiveLinkSubjectName SubjectName;
-};
-
-struct FLiveLinkSubjectName {
-    FName Name;
-};
-
-struct FLiveLinkSubjectPreset {
-    FLiveLinkSubjectKey Key;
-    UClass* Role;
-    ULiveLinkSubjectSettings* Settings;
-    ULiveLinkVirtualSubject* VirtualSubject;
-    bool bEnabled;
-};
-
-class ULiveLinkSubjectRemapper : public UObject {
-    TMap<FName, FName> BoneNameMap;
-};
-
-struct FLiveLinkSubjectRepresentation {
-    FLiveLinkSubjectName Subject;
-    UClass* Role;
-};
-
-class ULiveLinkSubjectSettings : public UObject {
-    TArray<ULiveLinkFramePreProcessor*> PreProcessors;
-    ULiveLinkFrameInterpolationProcessor* InterpolationProcessor;
-    TArray<ULiveLinkFrameTranslator*> Translators;
-    ULiveLinkSubjectRemapper* Remapper;
-    UClass* Role;
-    FFrameRate FrameRate;
-    bool bRebroadcastSubject;
-    FName OriginalSourceName;
-    FLiveLinkSubjectKey Key;
-    bool bAllowModifyingRebroadcast;
-};
-
-struct FLiveLinkTime {
-    double WorldTime;
-    FQualifiedFrameTime SceneTime;
-};
-
-struct FLiveLinkTimeCode : public FLiveLinkTimeCode_Base_DEPRECATED {
-};
-
-struct FLiveLinkTimeCode_Base_DEPRECATED {
-    int32_t Seconds;
-    int32_t Frames;
-    FLiveLinkFrameRate FrameRate;
-};
-
-struct FLiveLinkTimeSynchronizationSettings {
-    FFrameRate FrameRate;
-    FFrameNumber FrameOffset;
-};
-
-struct FLiveLinkTransform {
-};
-
-struct FLiveLinkTransformBlueprintData : public FLiveLinkBaseBlueprintData {
-    FLiveLinkTransformStaticData StaticData;
-    FLiveLinkTransformFrameData FrameData;
-};
-
-struct FLiveLinkTransformFrameData : public FLiveLinkBaseFrameData {
-    FTransform Transform;
-};
-
-class ULiveLinkTransformRole : public ULiveLinkBasicRole {
-};
-
-struct FLiveLinkTransformStaticData : public FLiveLinkBaseStaticData {
-    bool bIsLocationSupported;
-    bool bIsRotationSupported;
-    bool bIsScaleSupported;
-};
-
-class ULiveLinkVirtualSubject : public UObject {
-    UClass* Role;
-    TArray<FLiveLinkSubjectName> Subjects;
-    TArray<ULiveLinkFrameTranslator*> FrameTranslators;
-    bool bRebroadcastSubject;
-};
-
-struct FLiveLinkWorldTime {
-    double Time;
-    double Offset;
-};
-
-struct FSubjectFrameHandle : public FLiveLinkBaseBlueprintData {
-};
-
-struct FSubjectMetadata {
-    TMap<FName, FString> StringMetaData;
-    FTimecode SceneTimecode;
-    FFrameRate SceneFramerate;
-};
-
 enum class ELocalFileReplayResult {
     Success = 0,
     InvalidReplayInfo = 1,
@@ -73660,6 +74855,7 @@ struct FLocalizableMessageParameterString {
 class ULocalizableMessageLibrary : public UBlueprintFunctionLibrary {
 
     static FText Conv_LocalizableMessageToText(UObject* WorldContextObject, const FLocalizableMessage& Message);
+    static bool EqualEqual_LocalizableMessage(const FLocalizableMessage& A, const FLocalizableMessage& B);
     static bool IsEmpty_LocalizableMessage(const FLocalizableMessage& Message);
     static void Reset_LocalizableMessage(FLocalizableMessage& Message);
 };
@@ -73796,9 +74992,13 @@ enum class EMassFragmentPresence {
 };
 
 enum class EMassObservedOperation {
-    Add = 0,
-    Remove = 1,
-    MAX = 2,
+    AddElement = 0,
+    RemoveElement = 1,
+    DestroyEntity = 2,
+    CreateEntity = 3,
+    MAX = 4,
+    Add = 5,
+    Remove = 6,
 };
 
 enum class EMassProcessingPhase {
@@ -73831,6 +75031,16 @@ enum class EProcessorExecutionFlags {
     EProcessorExecutionFlags_MAX = 32,
 };
 
+struct FMassChildOfFragment : public FMassFragment {
+    FMassEntityHandle Parent;
+};
+
+struct FMassChildOfRelation : public FMassRelation {
+};
+
+class UMassChildOfRelationEntityCreation : public UMassRelationEntityCreation {
+};
+
 struct FMassChunkFragment {
 };
 
@@ -73855,11 +75065,8 @@ struct FMassEntityObserverClassesMap {
     TMap<UScriptStruct*, FMassProcessorClassCollection> Container;
 };
 
-struct FMassEntityQuery : public FMassFragmentRequirements {
-};
-
 class UMassEntitySettings : public UMassModuleSettings {
-    int32_t ChunkMemorySize;
+    uint32_t ChunkMemorySize;
     FString DumpDependencyGraphFileName;
     FMassProcessingPhaseConfig ProcessingPhasesConfig[6];
     TArray<UMassProcessor*> ProcessorCDOs;
@@ -73874,18 +75081,18 @@ struct FMassEntityView {
 struct FMassFragment {
 };
 
-struct FMassFragmentRequirements {
-};
-
 struct FMassGenericDebugEvent {
 };
 
 class UMassModuleSettings : public UObject {
 };
 
+struct FMassObserverExecutionContext {
+};
+
 struct FMassObserverManager {
-    FMassObserversMap FragmentObservers[2];
-    FMassObserversMap TagObservers[2];
+    FMassObserversMap FragmentObservers[4];
+    FMassObserversMap TagObservers[4];
 };
 
 class UMassObserverProcessor : public UMassProcessor {
@@ -73894,8 +75101,8 @@ class UMassObserverProcessor : public UMassProcessor {
 };
 
 class UMassObserverRegistry : public UObject {
-    FMassEntityObserverClassesMap FragmentObservers[2];
-    FMassEntityObserverClassesMap TagObservers[2];
+    FMassEntityObserverClassesMap FragmentObservers[4];
+    FMassEntityObserverClassesMap TagObservers[4];
 };
 
 struct FMassObserversMap {
@@ -73934,6 +75141,30 @@ struct FMassProcessorExecutionOrder {
     TArray<FName> ExecuteAfter;
 };
 
+struct FMassRelation : public FMassTag {
+};
+
+class UMassRelationEntityCreation : public UMassRelationObserver {
+};
+
+class UMassRelationEntityDestruction : public UMassRelationObserver {
+};
+
+class UMassRelationEntityGuardDog : public UMassRelationObserver {
+};
+
+struct FMassRelationFragment : public FMassFragment {
+};
+
+struct FMassRelationMappingFragment : public FMassFragment {
+};
+
+class UMassRelationObserver : public UMassObserverProcessor {
+};
+
+class UMassRelationRoleDestruction : public UMassRelationObserver {
+};
+
 struct FMassRuntimePipeline {
     TArray<UMassProcessor*> Processors;
 };
@@ -73946,9 +75177,6 @@ struct FMassSharedFragment {
 };
 
 class UMassSubsystemBase : public UWorldSubsystem {
-};
-
-struct FMassSubsystemRequirements {
 };
 
 struct FMassTag {
@@ -74338,6 +75566,8 @@ class UMovieSceneMediaSection : public UMovieSceneSection {
     UMediaPlayer* ExternalMediaPlayer;
     FMediaSourceCacheSettings CacheSettings;
     int32_t TextureIndex;
+    bool bManualFrameRateAlignment;
+    FFrameRate FrameRateAlignment;
     bool bHasMediaPlayerProxy;
     FMovieSceneBoolChannel ChannelCanPlayerBeOpen;
     FMovieSceneObjectBindingID MediaSourceProxyBindingID;
@@ -74433,8 +75663,10 @@ class UMediaPlateComponent : public UActorComponent {
     float GetLetterboxAspectRatio();
     bool GetLoop();
     UMediaPlayer* GetMediaPlayer();
+    UMediaPlaylist* GetMediaPlaylist() const;
     UMediaTexture* GetMediaTexture(int32_t Index);
     FVector2D GetMeshRange() const;
+    UMediaSource* GetSelectedMediaSource() const;
     bool IsEventStateChangeAllowed(EMediaPlateEventState InRequestEventState) const;
     bool IsMediaPlatePlaying() const;
     bool Next();
@@ -74554,7 +75786,8 @@ enum class EMerGridDebugDrawMode {
     GRID = 1,
     POLYMESH = 2,
     QUERY = 3,
-    EMerGridDebugDrawMode_MAX = 4,
+    BUILD = 4,
+    EMerGridDebugDrawMode_MAX = 5,
 };
 
 enum class EMerGridDebugDrawSubmode {
@@ -74570,7 +75803,11 @@ enum class EMerGridDebugDrawSubmode {
     QUERY_HEURISTIC = 9,
     QUERY_TOTAL = 10,
     QUERY_DISTANCE_FIELD = 11,
-    EMerGridDebugDrawSubmode_MAX = 12,
+    BUILD_COLLISION_TRIANGLES = 12,
+    BUILD_HEIGHTFIELD = 13,
+    BUILD_COMPACT_HEIGHTFIELD = 14,
+    BUILD_LAYERS_AND_CONTOURS = 15,
+    EMerGridDebugDrawSubmode_MAX = 16,
 };
 
 enum class EMerNavigationTrajectory {
@@ -74706,6 +75943,14 @@ enum class EMercunaNavLinkTraversalType {
     OneWay = 0,
     Bidirectional = 1,
     EMercunaNavLinkTraversalType_MAX = 2,
+};
+
+enum class EMercunaNavLinkType {
+    Manual = 0,
+    Jump = 1,
+    Drop = 2,
+    Mantle = 3,
+    EMercunaNavLinkType_MAX = 4,
 };
 
 enum class EMercunaNavigationExclusionType {
@@ -74980,7 +76225,8 @@ class UMerEntitySubsystem : public UTickableWorldSubsystem {
 
 struct FMerGridEditorSettings {
     FLinearColor NavigableColor;
-    FLinearColor AutoGeneratedLinkColor;
+    FLinearColor AutoGeneratedJumpColor;
+    FLinearColor AutoGeneratedDropColor;
     float VerticalOffset;
     float LineThickness;
 };
@@ -75000,6 +76246,7 @@ class UMerNavGridRenderingComponent : public UMerNavGraphRenderingComponent {
     bool bDrawPolygonLabels;
     bool bDrawGenerationBoxes;
     bool bDrawAutoGeneratedLinks;
+    int32_t DrawNavLinkTypes;
     int32_t DrawDistance;
 };
 
@@ -75043,10 +76290,12 @@ struct FMercuna2DAgentProperties {
 };
 
 class UMercuna2DNavigationComponent : public UMercunaNavigationComponent {
-    FMulticastInlineDelegate OnAutoGenLinkTraversalStarted;
+    FMulticastInlineDelegate OnJumpLinkStarted;
+    FMulticastInlineDelegate OnDropLinkStarted;
     FInstancedStruct QueryFilter;
 
-    void OnAutoGenLinkTraversalStarted__DelegateSignature(FVector StartPosition, FVector EndPosition, FVector SuggestedLaunchVelocity);
+    void OnDropLinkStarted__DelegateSignature(FVector StartPosition, FVector EndPosition, float SuggestedHorizontalSpeed);
+    void OnJumpLinkStarted__DelegateSignature(FVector StartPosition, FVector EndPosition, FVector SuggestedLaunchVelocity);
 };
 
 class UMercuna2DQueryGenerator : public UEnvQueryGenerator {
@@ -75062,8 +76311,8 @@ class UMercuna3DMoveToProxy : public UBlueprintAsyncActionBase {
     APawn* Pawn;
 
     static UMercuna3DMoveToProxy* MoveToActor(UObject* WorldContextObject, APawn* Pawn, AActor* Actor, float EndDistance, float Speed, bool UsePartialPath);
-    static UMercuna3DMoveToProxy* MoveToLocation(UObject* WorldContextObject, APawn* Pawn, const FVector& Destination, float EndDistance, float Speed, bool UsePartialPath);
-    static UMercuna3DMoveToProxy* MoveToLocations(UObject* WorldContextObject, APawn* Pawn, const TArray<FVector>& Destinations, float EndDistance, float Speed, bool UsePartialPath);
+    static UMercuna3DMoveToProxy* MoveToLocation(UObject* WorldContextObject, APawn* Pawn, const FVector& Destination, const FVector EndDirection, float EndDistance, float Speed, bool UsePartialPath);
+    static UMercuna3DMoveToProxy* MoveToLocations(UObject* WorldContextObject, APawn* Pawn, const TArray<FVector>& Destinations, const FVector EndDirection, float EndDistance, float Speed, bool UsePartialPath);
     void OnMoveComplete(FAIRequestID RequestID, uint8_t Result);
 };
 
@@ -75074,7 +76323,7 @@ class UMercuna3DNavigationComponent : public UMercunaNavigationComponent {
     float NavigationRadius;
     bool Pathfinding;
 
-    void AddDestinationLocation(FVector NextDestination);
+    void AddDestinationLocation(const FVector& NextDestination, const FVector EndDirection);
     void CancelLookAt();
     void CancelMovement();
     void ClearAvoidanceExclusions();
@@ -75092,8 +76341,8 @@ class UMercuna3DNavigationComponent : public UMercunaNavigationComponent {
     void LookAt(AActor* Actor, float MaxPitch);
     void LookInDirection(FVector Direction, float MaxPitch);
     void MoveToActor(AActor* Actor, float EndDistance, float Speed, bool UsePartialPath);
-    void MoveToLocation(const FVector& Destination, float EndDistance, float Speed, bool UsePartialPath);
-    void MoveToLocations(const TArray<FVector>& Destinations, float EndDistance, float Speed, bool UsePartialPath);
+    void MoveToLocation(const FVector& Destination, const FVector EndDirection, float EndDistance, float Speed, bool UsePartialPath);
+    void MoveToLocations(const TArray<FVector>& Destinations, const FVector EndDirection, float EndDistance, float Speed, bool UsePartialPath);
     bool OverrideSpeedMultiplier(const float NewSpeedMultiplier);
     void PauseNavigation();
     void ResumeNavigation();
@@ -75104,6 +76353,7 @@ class UMercuna3DNavigationComponent : public UMercunaNavigationComponent {
     void SteeringParametersChanged();
     void Stop();
     void TrackActor(AActor* Actor, float Distance, float Speed, FVector Offset);
+    bool UpdateDestinationLocation(const FVector& Destination, const FVector EndDirection);
 };
 
 struct FMercuna3DNavigationConfiguration {
@@ -75146,12 +76396,40 @@ struct FMercunaAgentType {
 struct FMercunaAllRequiredUsageTypesQueryFilter : public FMercunaNavigation2DQueryFilter {
 };
 
+struct FMercunaAutoNavLinkConfig {
+    EMercunaNavLinkType Type;
+    FGameplayTagContainer Tags;
+    float CostMultiplier;
+};
+
+struct FMercunaAutoNavLinkDropConfig : public FMercunaAutoNavLinkConfig {
+    float MinDropDistance;
+    float MaxDropDistance;
+    float MaxHorizontalSpeed;
+    float MaxPerpendicularDropAngle;
+    float MaxGapDistance;
+    float MinApproachDistance;
+};
+
 struct FMercunaAutoNavLinkForUpdate {
     FMercunaNavLinkIdentifier Identifier;
     bool bEnabled;
     EMercunaNavLinkTraversalType TraversalType;
     FMercunaUsageTypes UsageTypes;
     float Cost;
+};
+
+struct FMercunaAutoNavLinkJumpConfig : public FMercunaAutoNavLinkConfig {
+    float MaxLaunchSpeed;
+    float MaxImpactSpeed;
+    float MinLaunchAngle;
+    float MaxLaunchOrLandAngle;
+    float MaxPerpendicularLaunchAngle;
+};
+
+struct FMercunaAutoNavLinkMantleConfig : public FMercunaAutoNavLinkConfig {
+    float MinMantleHeight;
+    float MaxMantleHeight;
 };
 
 class UMercunaBlueprintLibrary : public UBlueprintFunctionLibrary {
@@ -75161,6 +76439,12 @@ class UMercunaBlueprintLibrary : public UBlueprintFunctionLibrary {
     static void MercunaFlushLog();
     static void MercunaLog(FString Message);
     static void SetDebugActor(AActor* Actor);
+};
+
+class UMercunaBlueprintLibrary2D : public UBlueprintFunctionLibrary {
+
+    static FGameplayTagContainer GetAllTags(const FMercunaNavLinkInfo& LinkInfo);
+    static bool HasTag(const FMercunaNavLinkInfo& LinkInfo, const FGameplayTag& Tag);
 };
 
 struct FMercunaContextualSteeringActorParameters {
@@ -75187,6 +76471,7 @@ struct FMercunaGroundAgentProperties : public FMercuna2DAgentProperties {
     float MaxLaunchOrLandAngle;
     float MaxPerpendicularLaunchAngle;
     float JumpCostMultiplier;
+    TArray<FInstancedStruct> AutoGeneratedNavLinks;
     FMercunaWaterProperties WaterProperties;
 };
 
@@ -75198,7 +76483,7 @@ class UMercunaGroundClampToNavigableProxy : public UBlueprintAsyncActionBase {
     FMulticastInlineDelegate OnFailure;
     UObject* WorldContextObject;
 
-    static UMercunaGroundClampToNavigableProxy* ClampToNavigable(UObject* WorldContextObject, FVector position, float SearchRadius, float HeightRange, const FMercunaGroundAgentType& AgentType, FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles);
+    static UMercunaGroundClampToNavigableProxy* ClampToNavigable(UObject* WorldContextObject, FVector Position, float SearchRadius, float HeightRange, const FMercunaGroundAgentType& AgentType, FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles);
 };
 
 class UMercunaGroundIsNavigableProxy : public UBlueprintAsyncActionBase {
@@ -75245,12 +76530,13 @@ class UMercunaGroundNavigationComponent : public UMercuna2DNavigationComponent {
     FMercunaGroundNavigationSteeringParameters SteeringParameters;
     FMercunaGroundNavigationConfiguration Configuration;
 
-    void AddDestinationLocation(FVector NextDestination, bool bSmoothTransition);
+    void AddDestinationLocation(const FVector& NextDestination, const FVector EndDirection, const bool bSmoothTransition);
     void CancelMovement();
     void ClearAvoidanceExclusions();
     void Configure(const FMercunaGroundNavigationConfiguration& NewConfiguration);
     void ConfigureMovement(EMercunaAvoidanceMode NewAvoidanceMode);
     void ConfigureSteering(const FMercunaGroundNavigationSteeringParameters& NewSteering);
+    bool GetAllNavLinks(TArray<FMercunaPathNavLinkInfo>& NavLinks) const;
     FMercunaGroundNavigationConfiguration GetConfiguration() const;
     UMercunaPath* GetCurrentPath();
     FMercunaGroundNavigationDynamicSteeringParameters GetDynamicSteeringParameters() const;
@@ -75283,10 +76569,13 @@ class UMercunaGroundNavigationComponent : public UMercuna2DNavigationComponent {
     void SteeringParametersChanged();
     void Stop();
     void TrackActor(AActor* Actor, float Distance, float Speed, FVector Offset, bool UsePartialPath);
+    bool UpdateDestinationLocation(const FVector& Destination, FVector EndDirection);
     void UpdateDynamicSteeringParams(const FMercunaGroundNavigationDynamicSteeringParameters& NewDynamicSteeringParams);
 };
 
 struct FMercunaGroundNavigationConfiguration {
+    bool bKinematicPathfinding;
+    EMercunaTurnInPlace TurnInPlace;
     bool StopAtDestination;
     float MinAvoidanceTime;
     EMercunaAvoidanceWhenStationary AvoidanceWhenStationary;
@@ -75306,7 +76595,6 @@ struct FMercunaGroundNavigationDynamicSteeringParameters {
 };
 
 struct FMercunaGroundNavigationSteeringParameters {
-    bool bKinematicPathfinding;
     float MaxSpeed;
     float MaxAcceleration;
     float MaxAngularSpeed;
@@ -75315,6 +76603,7 @@ struct FMercunaGroundNavigationSteeringParameters {
     float PowerToWeightRatio;
     float MaxBrakeDeceleration;
     float GroundFriction;
+    bool bKinematicPathfinding;
 };
 
 class UMercunaGroundRaycastProxy : public UBlueprintAsyncActionBase {
@@ -75376,6 +76665,9 @@ class AMercunaNavDataChunk : public AActor {
     FIntVector DataChunkCoords;
     FVector RelativePosition;
     uint64_t CRC;
+    FMercunaVolumeId VolumeId;
+
+    bool CheckCRC();
 };
 
 struct FMercunaNavEdge {
@@ -75403,6 +76695,7 @@ class AMercunaNavGraph : public AActor {
     bool bNeverSave;
     bool bAllowNavGraphMerging;
     bool bDisablePartitionOfNavData;
+    bool bRetainRebuiltVolumes;
     FIntVector GenerationBoxesPerChunk;
     FGameplayTagContainer GameplayTags;
     bool bRecordGeometryCollectionStatistics;
@@ -75438,6 +76731,8 @@ class AMercunaNavGraph2D : public AMercunaNavGraph {
     bool bUseNavSeeds;
     bool bRemoveUnseeded;
     FName UnnavigableTag;
+    bool bRecordBuildDebug;
+    FIntVector GenerationBoxToDebug;
     FMulticastInlineDelegate OnBuildComplete;
     FMulticastInlineDelegate OnRebuildComplete;
     FMulticastInlineDelegate OnLoadComplete;
@@ -75449,11 +76744,18 @@ class AMercunaNavGraph2D : public AMercunaNavGraph {
     FVector NavLinkBorder;
 };
 
+struct FMercunaNavGraph2DReference : public FMercunaNavGraphReference {
+};
+
+struct FMercunaNavGraphReference {
+};
+
 class UMercunaNavGridModifierComponent : public UMercunaNavModifierComponent {
     bool bApplyToAllNavGrids;
     TSoftObjectPtr<AMercunaNavGraph2D> NavGrid;
     FGameplayTagQuery GridTagQuery;
     EMercunaModifierVolumeShape Shape;
+    bool bSupportsFastPropertyUpdates;
     TArray<FVector2D> PrismVertices;
     TMap<FMercunaAgentType, FMercunaModifier> PerAgentTypeModifiers;
 
@@ -75465,6 +76767,8 @@ class UMercunaNavGridModifierComponent : public UMercunaNavModifierComponent {
     void RemoveFromGrid();
     void SetPrismVertices(const TArray<FVector2D>& NewVertices);
     void SetShape(EMercunaModifierVolumeShape NewShape);
+    void SetSupportsFastPropertyUpdates(bool bInSupportsFastPropertyUpdates);
+    bool SupportsFastPropertyUpdates() const;
 };
 
 class AMercunaNavGridModifierVolume : public AActor {
@@ -75482,6 +76786,7 @@ class AMercunaNavGridModifierVolume : public AActor {
     void SetPrismVertices(const TArray<FVector2D>& NewVertices);
     void SetShape(EMercunaModifierVolumeShape NewShape);
     void SetSize(FVector Size);
+    void SetSupportsFastPropertyUpdates(bool bInSupportsFastPropertyUpdates);
     void SetUsageTypes(const FMercunaUsageTypes& NewUsageTypes);
 };
 
@@ -75496,6 +76801,7 @@ class AMercunaNavGridTestingActor : public AMercunaNavTestingActor {
     float InitialSpeed;
     float SlopePenalty;
     bool bUseEndDirection;
+    bool bProjectEnd;
     FMulticastInlineDelegate OnPathUpdated;
 };
 
@@ -75519,8 +76825,13 @@ class AMercunaNavGroundGrid : public AMercunaNavGraph2D {
     TArray<FMercunaNavInvoker> NavInvokers;
     TArray<AMercunaNavInvokerVolume*> NavInvokerVolumes;
 
+    FMercunaVolumeId AddBoxModifierVolume(const FTransform& Transform, const FVector& BoxExtents, const FMercunaModifier& Modifier, bool bEnabled, bool bSupportsFastPropertyUpdates);
+    FMercunaVolumeId AddCylindricalModifierVolume(const FTransform& Transform, float Radius, float HalfHeight, const FMercunaModifier& Modifier, bool bEnabled, bool bSupportsFastPropertyUpdates);
+    FMercunaVolumeId AddPrismModifierVolume(const FTransform& Transform, const TArray<FVector2D>& Vertices, const float HalfHeight, const FMercunaModifier& Modifier, bool bEnabled, bool bSupportsFastPropertyUpdates);
+    FMercunaVolumeId AddSphericalModifierVolume(const FVector& Position, float Radius, const FMercunaModifier& Modifier, bool bEnabled, bool bSupportsFastPropertyUpdates);
     void Build(const TArray<FVector>& PriorityPositions);
-    void ClampToNavigable(const FMercunaGroundAgentType& AgentType, const FVector position, float SearchRadius, float HeightRange, bool& bResult, FVector& ClampedPosition, FMercunaUsageTypes& ClampedUsageTypes, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
+    void ClampToNavigable(const FMercunaGroundAgentType& AgentType, const FVector Position, float SearchRadius, float HeightRange, bool& bResult, FVector& ClampedPosition, FMercunaUsageTypes& ClampedUsageTypes, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
+    static bool ClampToNavigableAnyGrid(UObject* WorldContextObject, const FMercunaGroundAgentType& AgentType, FVector Pos, float SearchRadius, float HeightRange, AMercunaNavGroundGrid*& ClampedNavGraph, FVector& ClampedPos, FMercunaUsageTypes& ClampedUsageTypes, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles);
     void Create();
     void DisableAutoGenNavLinksByIdentifier(const TArray<FMercunaNavLinkIdentifier>& Identifiers);
     void DisableAutoGenNavLinksInVolume(const FMercunaGroundAgentType& AgentType, const FBox& Volume);
@@ -75536,34 +76847,36 @@ class AMercunaNavGroundGrid : public AMercunaNavGraph2D {
     UMercunaSmoothPath* FindSmoothPathFromLocationToActor(const FMercunaGroundAgentType& AgentType, const FDelegate& OnPathUpdated, FVector Start, FVector StartDir, AActor* EndActor, float MinTurnRadius, float IdealTurnRadius, float MaxSpeed, float MaxReverseSpeed, bool AllowPartial, float MaxPathLength, float SlopePenalty, const FMercunaUsageSpec UsageSpec);
     UMercunaSmoothPath* FindSmoothPathFromLocationToLocation(const FMercunaGroundAgentType& AgentType, const FDelegate& OnPathUpdated, FVector Start, FVector StartDir, FVector End, float MinTurnRadius, float IdealTurnRadius, float MaxSpeed, float MaxSpeedReverse, bool AllowPartial, float MaxPathLength, float SlopePenalty, const FMercunaUsageSpec UsageSpec);
     UMercunaSmoothPath* FindSmoothPathFromLocationToLocations(const FMercunaGroundAgentType& AgentType, const FDelegate& OnPathUpdated, FVector Start, FVector StartDir, const TArray<FVector>& Destinations, float MinTurnRadius, float IdealTurnRadius, float MaxSpeed, float MaxSpeedReverse, bool AllowPartial, float MaxPathLength, float SlopePenalty, const FMercunaUsageSpec UsageSpec);
-    void GenerateGridOfPoints(const FMercunaGroundAgentType& AgentType, FVector position, float MaxDistance, float SpaceBetween, TArray<FVector>& Results, bool MaxDistanceIsPathDistance, bool AlignPointsToCentre, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
-    void GenerateRandomPoints(const FMercunaGroundAgentType& AgentType, const FVector position, float MaxDistance, int32_t NumPoints, TArray<FVector>& Results, bool MaxDistanceIsPathDistance, int32_t RandomSeed, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
+    void GenerateGridOfPoints(const FMercunaGroundAgentType& AgentType, FVector Position, float MaxDistance, float SpaceBetween, TArray<FVector>& Results, bool MaxDistanceIsPathDistance, bool AlignPointsToCentre, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
+    void GenerateRandomPoints(const FMercunaGroundAgentType& AgentType, const FVector Position, float MaxDistance, int32_t NumPoints, TArray<FVector>& Results, bool MaxDistanceIsPathDistance, int32_t RandomSeed, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
     void GenerateRandomPointsInBox(const FMercunaGroundAgentType& AgentType, const FBox& Volume, int32_t NumPoints, TArray<FVector>& Results, const FRotator& Rotator, int32_t RandomSeed, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
     void GetAutoGenNavLinksInVolume(const FMercunaGroundAgentType& AgentType, const FBox& Volume, TArray<FMercunaNavLinkInfo>& Results) const;
-    static AMercunaNavGroundGrid* GetBestNavGridInstance(UObject* WorldContext, const FVector& position, const FMercunaGroundAgentType& AgentType);
-    void GetClosestNavigableSpaceEdge(const FMercunaGroundAgentType& AgentType, const FVector position, bool& bResult, FMercunaNavMeshEdge& ClosestEdge, FVector& ClosestPoint, const float MaxDistance, bool MaxDistanceIsPathDistance, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
-    void GetClosestPosInWater(const FMercunaGroundAgentType& AgentType, FVector position, bool& bResult, FVector& ClosestPosition, float MaxDistance, bool DistanceIsPathDistance, EMercunaNavLinkQueryMode FollowNavLinks, FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
-    void GetClosestPosOutOfWater(const FMercunaGroundAgentType& AgentType, FVector position, bool& bResult, FVector& ClosestPosition, float MaxDistance, bool DistanceIsPathDistance, EMercunaNavLinkQueryMode FollowNavLinks, FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
-    void GetNavigableSpaceEdges(const FMercunaGroundAgentType& AgentType, const FVector& position, TArray<FMercunaNavMeshEdge>& NavMeshEdges, float MaxDistance, bool MaxDistanceIsPathDistance, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
+    static AMercunaNavGroundGrid* GetBestNavGridInstance(UObject* WorldContext, const FVector& Position, const FMercunaGroundAgentType& AgentType);
+    void GetClosestNavigableSpaceEdge(const FMercunaGroundAgentType& AgentType, const FVector Position, bool& bResult, FMercunaNavMeshEdge& ClosestEdge, FVector& ClosestPoint, const float MaxDistance, bool MaxDistanceIsPathDistance, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
+    void GetClosestPosInWater(const FMercunaGroundAgentType& AgentType, FVector Position, bool& bResult, FVector& ClosestPosition, float MaxDistance, bool DistanceIsPathDistance, EMercunaNavLinkQueryMode FollowNavLinks, FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
+    void GetClosestPosOutOfWater(const FMercunaGroundAgentType& AgentType, FVector Position, bool& bResult, FVector& ClosestPosition, float MaxDistance, bool DistanceIsPathDistance, EMercunaNavLinkQueryMode FollowNavLinks, FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
+    void GetNavigableSpaceEdges(const FMercunaGroundAgentType& AgentType, const FVector& Position, TArray<FMercunaNavMeshEdge>& NavMeshEdges, float MaxDistance, bool MaxDistanceIsPathDistance, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
     int32_t GetNumBoxesBuilding() const;
-    void GetWaterEdges(const FMercunaGroundAgentType& AgentType, FVector position, float MaxPathDistance, TArray<FMercunaNavEdge>& Edges, bool MaxDistanceIsPathDistance, EMercunaNavLinkQueryMode FollowNavLinks, FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
+    void GetWaterEdges(const FMercunaGroundAgentType& AgentType, FVector Position, float MaxPathDistance, TArray<FMercunaNavEdge>& Edges, bool MaxDistanceIsPathDistance, EMercunaNavLinkQueryMode FollowNavLinks, FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
     bool IsAnyWorkInProgress() const;
     bool IsBuilding() const;
     bool IsBuilt(const FMercunaGroundAgentType& AgentType, const FVector& Pos) const;
     bool IsBuiltWithinBox(const FMercunaGroundAgentType& AgentType, const FBox& Box) const;
-    void IsNavigable(const FMercunaGroundAgentType& AgentType, const FVector position, bool& bResult, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
+    void IsNavigable(const FMercunaGroundAgentType& AgentType, const FVector Position, bool& bResult, FMercunaUsageTypes& NavigableUsageTypes, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
     void IsNavigableMulti(const FMercunaGroundAgentType& AgentType, const TArray<FVector>& Positions, TArray<bool>& Results, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
     bool IsReachable(const FMercunaGroundAgentType& AgentType, const FVector From, const FVector To, float& PathLength, float MaxPathLength, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
     void IsReachableLatent(const FMercunaGroundAgentType& AgentType, FVector From, const TArray<FVector>& To, TArray<bool>& Result, TArray<float>& PathLengths, TArray<FVector>& ClampedTo, UObject* WorldContextObject, FLatentActionInfo LatentInfo, float MaxPathLength, float FromSearchRadius, float ToSearchRadius, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
-    void ProjectToNavigable(const FMercunaGroundAgentType& AgentType, FVector position, EMercunaProjectionDirection Direction, bool& bResult, FVector& ProjectedPosition, float SearchHeight, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
-    void Raycast(const FMercunaGroundAgentType& AgentType, const FVector From, const FVector To, bool& bRayHit, FVector& HitPosition, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
+    void ProjectToNavigable(const FMercunaGroundAgentType& AgentType, FVector Position, EMercunaProjectionDirection Direction, bool& bResult, FVector& ProjectedPosition, float SearchHeight, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
+    void Raycast(const FMercunaGroundAgentType& AgentType, const FVector From, const FVector To, bool& bRayHit, FVector& HitPosition, const float ToClampHeight, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
     void RebuildChanges();
     void RebuildVolume(const AActor* Volume, bool bApplyNavSeeds);
     void RebuildVolumes(const TArray<FBox>& Volumes, bool bMergeVolumes, bool bOnlyUnbuilt, bool bApplyNavSeeds);
     void RegisterNavInvoker(AActor* Actor, FName AgentType, float GenerationRadius, float RemovalRadius);
+    void RemoveModifierVolume(const FMercunaVolumeId& ID);
     void SaveToObjFile(FMercunaGroundAgentType AgentType, bool bDrawPolyMesh) const;
     void UnregisterNavInvoker(AActor* Actor);
     void UpdateAutoGenNavLinks(const TArray<FMercunaAutoNavLinkForUpdate>& LinksToUpdate);
+    void UpdateModifierVolume(const FMercunaVolumeId& ID, const FMercunaModifier& Modifier, bool bEnabled);
 };
 
 struct FMercunaNavInvoker {
@@ -75642,21 +76955,33 @@ struct FMercunaNavLinkIdentifier {
 };
 
 struct FMercunaNavLinkInfo {
+    EMercunaNavLinkType Type;
     FMercunaNavLinkIdentifier Identifier;
     bool bIsAutoGenerated;
     bool bEnabled;
     EMercunaNavLinkTraversalType TraversalType;
     FMercunaUsageTypes UsageTypes;
-    FGameplayTagContainer Tags;
     FVector Start;
     FVector End;
     float Cost;
-    TSoftObjectPtr<AMercunaNavGraph> StartNavGrid;
-    TSoftObjectPtr<AMercunaNavGraph> EndNavGrid;
+    FMercunaNavGraph2DReference StartNavGrid;
+    FMercunaNavGraph2DReference EndNavGrid;
+    EMercunaNavigationLinkDirection Direction;
     TWeakObjectPtr<AActor> NavLinkActor;
     TWeakObjectPtr<UMercunaNavLinkComponent> NavLinkComponent;
+    FName NavLinkComponentName;
     FVector StartHalfRail;
     FVector EndHalfRail;
+    FMercunaNavLinkInfoJump JumpProperties;
+    FMercunaNavLinkInfoDrop DropProperties;
+};
+
+struct FMercunaNavLinkInfoDrop {
+    float DistanceToEdge;
+    float LandingZoneLength;
+};
+
+struct FMercunaNavLinkInfoJump {
     float HeightMin;
     float HeightMax;
 };
@@ -75712,7 +77037,8 @@ class AMercunaNavOctree : public AMercunaNavGraph {
     EMerOctreeDebugDrawMode DebugDrawMode;
 
     void Build(const TArray<FVector>& PriorityPositions);
-    void ClampToNavigable(FVector position, float NavigationRadius, float SearchRadius, FVector& ClampedPosition, bool& Result);
+    void ClampToNavigable(FVector Position, float NavigationRadius, float SearchRadius, FVector& ClampedPosition, bool& Result);
+    void FindNavigableBoxAroundPos(FVector Position, float NavigationRadius, float MaxDistance, FBox& Box, FRotator& BoxRotation, bool& Result, FMercunaUsageSpec UsageSpec);
     UMercunaPath* FindPathFromActorToActor(const FDelegate& OnPathUpdated, AActor* StartActor, AActor* EndActor, float NavigationRadius, bool AllowPartial, float MaxPathLength, float HeightChangePenalty);
     UMercunaPath* FindPathFromActorToLocation(const FDelegate& OnPathUpdated, AActor* StartActor, FVector End, float NavigationRadius, bool AllowPartial, float MaxPathLength, float HeightChangePenalty);
     UMercunaPath* FindPathFromLocationToActor(const FDelegate& OnPathUpdated, FVector Start, AActor* EndActor, float NavigationRadius, bool AllowPartial, float MaxPathLength, float HeightChangePenalty);
@@ -75724,7 +77050,7 @@ class AMercunaNavOctree : public AMercunaNavGraph {
     UMercunaSmoothPath* FindSmoothPathFromLocationToLocation(const FDelegate& OnPathUpdated, FVector Start, FVector End, float NavigationRadius, float MaxSpeed, float MaxAcceleration, bool AllowPartial, float MaxPathLength);
     UMercunaSmoothPath* FindSmoothPathFromLocationToLocations(const FDelegate& OnPathUpdated, FVector Start, const TArray<FVector>& Destinations, float NavigationRadius, float MaxSpeed, float MaxAcceleration, bool AllowPartial, float MaxPathLength);
     bool IsBuilding() const;
-    void IsNavigable(FVector position, float NavigationRadius, bool& Result);
+    void IsNavigable(FVector Position, float NavigationRadius, bool& Result);
     void IsNavigableMulti(const TArray<FVector>& Positions, float NavigationRadius, TArray<bool>& Results);
     bool IsReachable(FVector Start, FVector End, float NavigationRadius, float MaxPathLength);
     void IsReachableLatent(FVector Start, const TArray<FVector>& EndPos, float NavigationRadius, TArray<bool>& Result, TArray<FVector>& ClampedPos, UObject* WorldContextObject, FLatentActionInfo LatentInfo, float MaxPathLength, bool AccuratePathLength, float StartSearchRadius, float EndSearchRadius);
@@ -75777,6 +77103,13 @@ class AMercunaNavOctreeVolume : public AMercunaNavVolume {
 };
 
 class AMercunaNavSeed : public AActor {
+    UMercunaNavSeedComponent* NavSeedComponent;
+    bool bApplyToAllNavGraphs;
+    TSoftObjectPtr<AMercunaNavGraph> NavGraph;
+    FGameplayTagQuery GraphTagQuery;
+};
+
+class UMercunaNavSeedComponent : public USceneComponent {
     bool bApplyToAllNavGraphs;
     TSoftObjectPtr<AMercunaNavGraph> NavGraph;
     FGameplayTagQuery GraphTagQuery;
@@ -75784,8 +77117,13 @@ class AMercunaNavSeed : public AActor {
 
 class AMercunaNavSurfaceGrid : public AMercunaNavGraph2D {
 
+    FMercunaVolumeId AddBoxModifierVolume(const FTransform& Transform, const FVector& BoxExtents, const FMercunaModifier& Modifier, bool bEnabled, bool bSupportsFastPropertyUpdates);
+    FMercunaVolumeId AddCylindricalModifierVolume(const FTransform& Transform, float Radius, float HalfHeight, const FMercunaModifier& Modifier, bool bEnabled, bool bSupportsFastPropertyUpdates);
+    FMercunaVolumeId AddPrismModifierVolume(const FTransform& Transform, const TArray<FVector2D>& Vertices, const float HalfHeight, const FMercunaModifier& Modifier, bool bEnabled, bool bSupportsFastPropertyUpdates);
+    FMercunaVolumeId AddSphericalModifierVolume(const FVector& Position, float Radius, const FMercunaModifier& Modifier, bool bEnabled, bool bSupportsFastPropertyUpdates);
     void Build(const TArray<FVector>& PriorityPositions);
-    void ClampToNavigable(const FMercunaSurfaceAgentType& AgentType, const FVector position, const FVector Up, float SearchRadius, float HeightRange, bool& bResult, FVector& ClampedPosition, FVector& ClampedUp, FMercunaUsageTypes& ClampedUsageTypes, const FMercunaUsageSpec UsageSpec) const;
+    void ClampToNavigable(const FMercunaSurfaceAgentType& AgentType, const FVector Position, const FVector Up, float SearchRadius, float HeightRange, bool& bResult, FVector& ClampedPosition, FVector& ClampedUp, FMercunaUsageTypes& ClampedUsageTypes, const FMercunaUsageSpec UsageSpec) const;
+    static bool ClampToNavigableAnyGrid(UObject* WorldContextObject, const FMercunaSurfaceAgentType& AgentType, FVector Pos, FVector Up, float SearchRadius, float HeightRange, AMercunaNavSurfaceGrid*& ClampedNavGraph, FVector& ClampedPos, FVector& ClampedUp, FMercunaUsageTypes& ClampedUsageTypes, const FMercunaUsageSpec UsageSpec);
     UMercunaPath* FindPathFromActorToActor(const FMercunaSurfaceAgentType& AgentType, const FDelegate& OnPathUpdated, AActor* StartActor, AActor* EndActor, float IdealTurnRadius, float MaxSpeed, bool AllowPartial, float MaxPathLength, const FMercunaUsageSpec& UsageSpec);
     UMercunaPath* FindPathFromActorToLocation(const FMercunaSurfaceAgentType& AgentType, const FDelegate& OnPathUpdated, AActor* StartActor, FVector End, FVector EndUp, float IdealTurnRadius, float MaxSpeed, bool AllowPartial, float MaxPathLength, const FMercunaUsageSpec& UsageSpec);
     UMercunaPath* FindPathFromLocationToActor(const FMercunaSurfaceAgentType& AgentType, const FDelegate& OnPathUpdated, FVector Start, FVector StartUp, AActor* EndActor, float IdealTurnRadius, float MaxSpeed, bool AllowPartial, float MaxPathLength, const FMercunaUsageSpec UsageSpec);
@@ -75796,26 +77134,28 @@ class AMercunaNavSurfaceGrid : public AMercunaNavGraph2D {
     UMercunaSmoothPath* FindSmoothPathFromLocationToActor(const FMercunaSurfaceAgentType& AgentType, const FDelegate& OnPathUpdated, FVector Start, FVector StartUp, AActor* EndActor, float IdealTurnRadius, float MaxSpeed, bool AllowPartial, float MaxPathLength, const FMercunaUsageSpec& UsageSpec);
     UMercunaSmoothPath* FindSmoothPathFromLocationToLocation(const FMercunaSurfaceAgentType& AgentType, const FDelegate& OnPathUpdated, FVector Start, FVector StartUp, FVector End, float IdealTurnRadius, float MaxSpeed, bool AllowPartial, float MaxPathLength, const FMercunaUsageSpec UsageSpec);
     UMercunaSmoothPath* FindSmoothPathFromLocationToLocations(const FMercunaSurfaceAgentType& AgentType, const FDelegate& OnPathUpdated, FVector Start, FVector StartUp, const TArray<FVector>& Destinations, float IdealTurnRadius, float MaxSpeed, bool AllowPartial, float MaxPathLength, const FMercunaUsageSpec UsageSpec);
-    void GenerateGridOfPoints(const FMercunaSurfaceAgentType& AgentType, FVector position, FVector Up, float MaxDistance, float SpaceBetween, TArray<FVector>& Results, bool MaxDistanceIsPathDistance, bool AlignPointsToCentre, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec) const;
-    void GenerateRandomPoints(const FMercunaSurfaceAgentType& AgentType, FVector position, FVector Up, float MaxDistance, int32_t NumPoints, TArray<FVector>& Results, bool MaxDistanceIsPathDistance, int32_t RandomSeed, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec) const;
+    void GenerateGridOfPoints(const FMercunaSurfaceAgentType& AgentType, FVector Position, FVector Up, float MaxDistance, float SpaceBetween, TArray<FVector>& Results, bool MaxDistanceIsPathDistance, bool AlignPointsToCentre, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec) const;
+    void GenerateRandomPoints(const FMercunaSurfaceAgentType& AgentType, FVector Position, FVector Up, float MaxDistance, int32_t NumPoints, TArray<FVector>& Results, bool MaxDistanceIsPathDistance, int32_t RandomSeed, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec) const;
     void GenerateRandomPointsInBox(const FMercunaSurfaceAgentType& AgentType, const FBox& Volume, int32_t NumPoints, TArray<FVector>& Results, const FRotator& Rotator, int32_t RandomSeed, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
-    static AMercunaNavSurfaceGrid* GetBestNavGridInstance(UObject* WorldContext, const FVector& position, const FMercunaSurfaceAgentType& AgentType);
-    void GetClosestNavigableSpaceEdge(const FMercunaSurfaceAgentType& AgentType, const FVector position, const FVector Up, bool& bResult, FMercunaNavMeshEdge& ClosestEdge, FVector& ClosestPoint, float MaxDistance, bool MaxDistanceIsPathDistance, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
-    void GetNavigableSpaceEdges(const FMercunaSurfaceAgentType& AgentType, const FVector position, const FVector Up, TArray<FMercunaNavMeshEdge>& NavMeshEdges, float MaxDistance, bool MaxDistanceIsPathDistance, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
+    static AMercunaNavSurfaceGrid* GetBestNavGridInstance(UObject* WorldContext, const FVector& Position, const FMercunaSurfaceAgentType& AgentType);
+    void GetClosestNavigableSpaceEdge(const FMercunaSurfaceAgentType& AgentType, const FVector Position, const FVector Up, bool& bResult, FMercunaNavMeshEdge& ClosestEdge, FVector& ClosestPoint, float MaxDistance, bool MaxDistanceIsPathDistance, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
+    void GetNavigableSpaceEdges(const FMercunaSurfaceAgentType& AgentType, const FVector Position, const FVector Up, TArray<FMercunaNavMeshEdge>& NavMeshEdges, float MaxDistance, bool MaxDistanceIsPathDistance, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec, bool bIgnoreStationaryObstacles) const;
     int32_t GetNumBoxesBuilding() const;
     bool IsAnyWorkInProgress() const;
     bool IsBuilding() const;
     bool IsBuilt(const FMercunaSurfaceAgentType& AgentType, const FVector& Pos) const;
     bool IsBuiltWithinBox(const FMercunaSurfaceAgentType& AgentType, const FBox& Box) const;
-    void IsNavigable(const FMercunaSurfaceAgentType& AgentType, const FVector position, const FVector Up, bool& bResult, const FMercunaUsageSpec UsageSpec) const;
+    void IsNavigable(const FMercunaSurfaceAgentType& AgentType, const FVector Position, const FVector Up, bool& bResult, FMercunaUsageTypes& NavigableUsageTypes, const FMercunaUsageSpec UsageSpec) const;
     bool IsReachable(const FMercunaSurfaceAgentType& AgentType, FVector From, FVector FromUp, const FVector To, float& PathLength, float MaxPathLength, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec) const;
     void IsReachableLatent(const FMercunaSurfaceAgentType& AgentType, FVector From, FVector FromUp, const TArray<FVector>& To, TArray<bool>& Result, TArray<float>& PathLengths, TArray<FVector>& ClampedTo, UObject* WorldContextObject, FLatentActionInfo LatentInfo, float MaxPathLength, float FromSearchRadius, float ToSearchRadius, EMercunaNavLinkQueryMode FollowNavLinks, const FMercunaUsageSpec UsageSpec) const;
-    void ProjectToNavigable(const FMercunaSurfaceAgentType& AgentType, FVector position, FVector Up, EMercunaProjectionDirection Direction, bool& bResult, FVector& ProjectedPosition, float SearchDistance, const FMercunaUsageSpec UsageSpec) const;
-    void Raycast(const FMercunaSurfaceAgentType& AgentType, FVector From, FVector FromUp, const FVector To, bool& bRayHit, FVector& HitPosition, const FMercunaUsageSpec UsageSpec) const;
+    void ProjectToNavigable(const FMercunaSurfaceAgentType& AgentType, FVector Position, FVector Up, EMercunaProjectionDirection Direction, bool& bResult, FVector& ProjectedPosition, float SearchDistance, const FMercunaUsageSpec UsageSpec) const;
+    void Raycast(const FMercunaSurfaceAgentType& AgentType, FVector From, FVector FromUp, const FVector To, bool& bRayHit, FVector& HitPosition, const float ToClampHeight, const FMercunaUsageSpec UsageSpec) const;
     void RebuildChanges();
     void RebuildVolume(const AActor* Volume, bool bApplyNavSeeds);
     void RebuildVolumes(const TArray<FBox>& Volumes, bool bMergeVolumes, bool bOnlyUnbuilt, bool bApplyNavSeeds);
+    void RemoveModifierVolume(const FMercunaVolumeId& ID);
     void SaveToObjFile(FMercunaSurfaceAgentType AgentType, bool bDrawPolyMesh) const;
+    void UpdateModifierVolume(const FMercunaVolumeId& ID, const FMercunaModifier& Modifier, bool bEnabled);
 };
 
 class AMercunaNavTestingActor : public AActor {
@@ -75834,6 +77174,7 @@ class AMercunaNavTestingActor : public AActor {
     int32_t PathSections;
     float PathFindTime;
     int32_t PathNodesUsed;
+    FVector RaycastEndPosition;
     int32_t PathFindRepeats;
     bool bDisplayAverageTime;
     USphereComponent* SphereComponent;
@@ -75854,6 +77195,7 @@ class AMercunaNavVolume : public AActor {
 
     FVector GetSize() const;
     void SetNavigationRotation(const FRotator& Rotation);
+    void SetPreciseBoundaries(bool bEnable);
     void SetSize(FVector Size);
 };
 
@@ -75914,7 +77256,7 @@ class UMercunaOctreeClampToNavigableProxy : public UBlueprintAsyncActionBase {
     FMulticastInlineDelegate OnFailure;
     UObject* WorldContextObject;
 
-    static UMercunaOctreeClampToNavigableProxy* ClampToNavigable(UObject* WorldContextObject, FVector position, float NavigationRadius, float SearchRadius);
+    static UMercunaOctreeClampToNavigableProxy* ClampToNavigable(UObject* WorldContextObject, FVector Position, float NavigationRadius, float SearchRadius);
 };
 
 class UMercunaOctreeIsNavigableProxy : public UBlueprintAsyncActionBase {
@@ -75922,7 +77264,7 @@ class UMercunaOctreeIsNavigableProxy : public UBlueprintAsyncActionBase {
     FMulticastInlineDelegate OnFailure;
     UObject* WorldContextObject;
 
-    static UMercunaOctreeIsNavigableProxy* IsNavigable(UObject* WorldContextObject, FVector position, float NavigationRadius);
+    static UMercunaOctreeIsNavigableProxy* IsNavigable(UObject* WorldContextObject, FVector Position, float NavigationRadius);
 };
 
 class UMercunaOctreeIsReachableProxy : public UBlueprintAsyncActionBase {
@@ -75951,7 +77293,7 @@ class UMercunaPath : public UObject {
 
     bool GetAllNavLinks(TArray<FMercunaPathNavLinkInfo>& NavLinks) const;
     bool GetAllPathPoints(TArray<FMercunaPathPointInfo>& PathPoints) const;
-    void GetDebugInfo(int32_t& nodesUsed, bool& bOutOfNodes, float& queryTime) const;
+    void GetDebugInfo(int32_t& NodesUsed, bool& bOutOfNodes, float& QueryTime) const;
     bool GetNextNavLink(float Length, FMercunaPathNavLinkInfo& NextNavLink) const;
     bool GetNextPathPoint(float Length, FMercunaPathPointInfo& NextPathPoint) const;
     int32_t GetNumPoints() const;
@@ -75969,14 +77311,13 @@ class UMercunaPath : public UObject {
 struct FMercunaPathNavLinkInfo {
     FVector TraversalStart;
     FVector TraversalEnd;
-    EMercunaNavigationLinkDirection Direction;
     FMercunaNavLinkPathSectionId PathSectionId;
     FMercunaNavLinkInfo GridNavLink;
 };
 
 struct FMercunaPathPointInfo {
     uint8_t Type;
-    FVector position;
+    FVector Position;
     FVector Tangent;
     FMercunaPathNavLinkInfo NavLinkInfo;
 };
@@ -75999,7 +77340,8 @@ struct FMercunaRestrictToWaterQueryFilter : public FMercunaNavigation2DQueryFilt
 
 class UMercunaSmoothPath : public UMercunaPath {
 
-    bool GetPoseTrajectory(FPoseSearchQueryTrajectory& TrajectorySampleRange, float LookAhead, int32_t SampleRate, bool ReturnAbsoluteTimes) const;
+    bool GetPathAndSplinePoints(TArray<FMercunaPathPointInfo>& PathPoints, TArray<FSplinePoint>& SplinePoints) const;
+    bool GetPoseTrajectory(FPoseSearchQueryTrajectory& TrajectorySampleRange, float LookAhead, int32_t SampleRate, bool ReturnAbsoluteTimes, float SpeedMultiplier) const;
     FVector GetPosition(const float Length) const;
     TArray<FSplinePoint> GetSplinePoints(const FTransform& RelativeTo) const;
     FVector GetTangent(const float Length) const;
@@ -76023,7 +77365,7 @@ class UMercunaSurfaceClampToNavigableProxy : public UBlueprintAsyncActionBase {
     FMulticastInlineDelegate OnFailure;
     UObject* WorldContextObject;
 
-    static UMercunaSurfaceClampToNavigableProxy* ClampToNavigable(UObject* WorldContextObject, FVector position, FVector Up, float SearchRadius, float HeightRange, const FMercunaSurfaceAgentType& AgentType, FMercunaUsageSpec UsageSpec);
+    static UMercunaSurfaceClampToNavigableProxy* ClampToNavigable(UObject* WorldContextObject, FVector Position, FVector Up, float SearchRadius, float HeightRange, const FMercunaSurfaceAgentType& AgentType, FMercunaUsageSpec UsageSpec);
 };
 
 class UMercunaSurfaceIsNavigableProxy : public UBlueprintAsyncActionBase {
@@ -76060,12 +77402,13 @@ class UMercunaSurfaceNavigationComponent : public UMercuna2DNavigationComponent 
     FMercunaSurfaceNavigationSteeringParameters SteeringParameters;
     FMercunaSurfaceNavigationConfiguration Configuration;
 
-    void AddDestinationLocation(FVector NextDestination, bool bSmoothTransition);
+    void AddDestinationLocation(const FVector& NextDestination, const FVector EndDirection, const bool bSmoothTransition);
     void CancelMovement();
     void ClearAvoidanceExclusions();
     void Configure(const FMercunaSurfaceNavigationConfiguration& NewConfiguration);
     void ConfigureMovement(EMercunaAvoidanceMode NewAvoidanceMode);
     void ConfigureSteering(const FMercunaSurfaceNavigationSteeringParameters& NewSteering);
+    bool GetAllNavLinks(TArray<FMercunaPathNavLinkInfo>& NavLinks) const;
     FMercunaSurfaceNavigationConfiguration GetConfiguration() const;
     UMercunaPath* GetCurrentPath();
     FMercunaSurfaceNavigationDynamicSteeringParameters GetDynamicSteeringParameters() const;
@@ -76095,6 +77438,7 @@ class UMercunaSurfaceNavigationComponent : public UMercuna2DNavigationComponent 
     void SteeringParametersChanged();
     void Stop();
     void TrackActor(AActor* Actor, float Distance, float Speed, FVector Offset, bool UsePartialPath, bool bUseEndActorOrientation);
+    bool UpdateDestinationLocation(const FVector& Destination, const FVector EndDirection);
     void UpdateDynamicSteeringParams(const FMercunaSurfaceNavigationDynamicSteeringParameters& NewDynamicSteeringParams);
 };
 
@@ -76153,6 +77497,12 @@ struct FMercunaTrackRequest {
 struct FMercunaTrackRequestSurface : public FMercunaTrackRequest {
 };
 
+class UMercunaTrajectoryPredictor : public UObject {
+    UMercunaGroundNavigationComponent* NavigationComponent;
+
+    void Setup(UMercunaGroundNavigationComponent* InNavigationComponent);
+};
+
 struct FMercunaUsageSpec {
     FMercunaUsageTypes RequiredUsageTypes;
     FMercunaUsageTypes AllowedUsageTypes;
@@ -76195,6 +77545,10 @@ struct FMercunaUsageTypes {
 
 class UMercunaVolumeComponent : public UPrimitiveComponent {
     FVector Size;
+};
+
+struct FMercunaVolumeId {
+    FGuid Guid;
 };
 
 struct FMercunaWaterProperties {
@@ -76502,7 +77856,7 @@ class UMeshDescriptionBase : public UObject {
     void ReversePolygonFacing(FPolygonID PolygonID);
     void SetPolygonPolygonGroup(FPolygonID PolygonID, FPolygonGroupID PolygonGroupID);
     void SetPolygonVertexInstances(FPolygonID PolygonID, const TArray<FVertexInstanceID>& VertexInstanceIDs);
-    void SetVertexPosition(FVertexID VertexID, const FVector& position);
+    void SetVertexPosition(FVertexID VertexID, const FVector& Position);
 };
 
 class UMeshDescriptionBaseBulkData : public UObject {
@@ -76881,7 +78235,9 @@ class UDynamicSculptToolActions : public UInteractiveToolPropertySet {
 enum class EBrushActionMode {
     Paint = 0,
     FloodFill = 1,
-    EBrushActionMode_MAX = 2,
+    Erase = 2,
+    Smooth = 3,
+    EBrushActionMode_MAX = 4,
 };
 
 enum class EBrushToolSizeType {
@@ -77076,12 +78432,6 @@ enum class ELatticeDeformerToolAction {
     ELatticeDeformerToolAction_MAX = 3,
 };
 
-enum class ELatticeInterpolationType {
-    Linear = 0,
-    Cubic = 1,
-    ELatticeInterpolationType_MAX = 2,
-};
-
 enum class ELocalFrameMode {
     FromObject = 0,
     FromGeometry = 1,
@@ -77115,6 +78465,12 @@ enum class EMaterialBoundaryConstraint {
     Free = 1,
     Ignore = 0,
     EMaterialBoundaryConstraint_MAX = 8,
+};
+
+enum class EMeshAttributePaintMaterialMode {
+    Shaded = 0,
+    ColorOnly = 1,
+    EMeshAttributePaintMaterialMode_MAX = 2,
 };
 
 enum class EMeshAttributePaintToolActions {
@@ -77195,6 +78551,14 @@ enum class EMeshSculptFalloffType {
     BoxRound = 7,
     LastValue = 8,
     EMeshSculptFalloffType_MAX = 9,
+};
+
+enum class EMeshSculptStrokeType {
+    Spacing = 0,
+    Airbrush = 1,
+    Dots = 2,
+    LastValue = 3,
+    EMeshSculptStrokeType_MAX = 4,
 };
 
 enum class EMeshSpaceDeformerToolAction {
@@ -77303,16 +78667,18 @@ enum class EMeshVertexSculptBrushType {
     SculptView = 6,
     SculptMax = 7,
     Inflate = 8,
-    ScaleKelvin = 9,
-    Pinch = 10,
-    TwistKelvin = 11,
-    Flatten = 12,
-    Plane = 13,
-    PlaneViewAligned = 14,
-    FixedPlane = 15,
-    EraseSculptLayer = 16,
-    LastValue = 17,
-    EMeshVertexSculptBrushType_MAX = 18,
+    InflateStroke = 9,
+    InflateMax = 10,
+    ScaleKelvin = 11,
+    Pinch = 12,
+    TwistKelvin = 13,
+    Flatten = 14,
+    Plane = 15,
+    PlaneViewAligned = 16,
+    FixedPlane = 17,
+    EraseSculptLayer = 18,
+    LastValue = 19,
+    EMeshVertexSculptBrushType_MAX = 20,
 };
 
 enum class ENonlinearOperationType {
@@ -77667,7 +79033,7 @@ class UFixedPlaneBrushOpProps : public UBasePlaneBrushOpProps {
 class UFixedPlaneBrushProperties : public UInteractiveToolPropertySet {
     bool bPropertySetEnabled;
     bool bShowGizmo;
-    FVector position;
+    FVector Position;
     FQuat Rotation;
 };
 
@@ -77795,6 +79161,7 @@ class ULatticeDeformerTool : public UMultiTargetWithSelectionTool {
     ULatticeDeformerToolProperties* Settings;
     UMeshOpPreviewWithBackgroundCompute* Preview;
     UMeshSculptLayerProperties* SculptLayerProperties;
+    TScriptInterface<ILatticeStateStorage> LatticeStorage;
     bool bLatticeDeformed;
 };
 
@@ -77821,6 +79188,7 @@ class UMeshAttributePaintBrushOperationProperties : public UInteractiveToolPrope
     bool bIsolateGeometrySelection;
     bool bToolHasSelection;
     EBrushActionMode BrushAction;
+    float BrushValue;
 };
 
 class UMeshAttributePaintEditActions : public UInteractiveToolPropertySet {
@@ -77829,6 +79197,8 @@ class UMeshAttributePaintEditActions : public UInteractiveToolPropertySet {
 class UMeshAttributePaintTool : public UDynamicMeshBrushTool {
     UMeshAttributePaintBrushOperationProperties* BrushActionProps;
     UMeshAttributePaintToolProperties* AttribProps;
+    UMeshAttributePaintToolVisualizationProperties* ViewProperties;
+    UMaterialInstanceDynamic* ActiveOverrideMaterial;
 };
 
 class UMeshAttributePaintToolBuilder : public UMeshSurfacePointMeshEditingToolBuilder {
@@ -77838,6 +79208,11 @@ class UMeshAttributePaintToolProperties : public UInteractiveToolPropertySet {
     FString Attribute;
 
     TArray<FString> GetAttributeNames();
+};
+
+class UMeshAttributePaintToolVisualizationProperties : public UInteractiveToolPropertySet {
+    EMeshAttributePaintMaterialMode MaterialMode;
+    bool bFlatShading;
 };
 
 class UMeshConstraintProperties : public UInteractiveToolPropertySet {
@@ -77903,8 +79278,12 @@ class UMeshSculptLayerProperties : public UObject {
     TArray<double> LayerWeights;
     bool bCanEditLayers;
 
-    void AddLayer();
-    void RemoveLayer();
+    FName GetLayerName(const int32_t InIndex);
+    void MoveLayer(const int32_t InInitIndex, int32_t InTargetIndex);
+    bool RemoveLayerAtIndex(const int32_t IndexOfLayerToRemove);
+    void SetActiveLayer(const int32_t InIndex);
+    void SetLayerName(const int32_t InIndex, const FName InLayerName);
+    void SetLayerWeight(const int32_t InIndex, double InWeight, const uint32_t ChangeType);
 };
 
 class UMeshSculptToolBase : public UMeshSurfacePointTool {
@@ -77912,6 +79291,7 @@ class UMeshSculptToolBase : public UMeshSurfacePointTool {
     UWorkPlaneProperties* GizmoProperties;
     TMap<int32_t, UMeshSculptBrushOpProps*> BrushOpPropSets;
     TMap<int32_t, UMeshSculptBrushOpProps*> SecondaryBrushOpPropSets;
+    UPreviewGeometry* StrokeGeometry;
     UMeshEditingViewProperties* ViewProperties;
     UMaterialInstanceDynamic* ActiveOverrideMaterial;
     UBrushStampIndicator* BrushIndicator;
@@ -77983,6 +79363,7 @@ class UMeshVertexPaintTool : public UMeshSculptToolBase {
     UPolygroupLayersProperties* PolygroupLayerProperties;
     UVertexPaintBasicProperties* BasicProperties;
     UVertexPaintBrushFilterProperties* FilterProperties;
+    UMeshSymmetryProperties* SymmetryProperties;
     UVertexColorPaintBrushOpProps* PaintBrushOpProperties;
     UVertexColorPaintBrushOpProps* EraseBrushOpProperties;
     UMeshVertexPaintToolQuickActions* QuickActions;
@@ -78032,6 +79413,7 @@ class UMeshVertexSculptTool : public UMeshSculptToolBase {
     UMeshSculptLayerProperties* SculptLayerProperties;
     AInternalToolFrameworkActor* PreviewMeshActor;
     UDynamicMeshComponent* DynamicMeshComponent;
+    UPreviewGeometry* OctreeGeometry;
 };
 
 class UMeshVertexSculptToolBuilder : public UMeshSurfacePointMeshEditingToolBuilder {
@@ -78484,12 +79866,14 @@ class UScaleKelvinletBrushOpProps : public UBaseKelvinletBrushOpProps {
 };
 
 class USculptBrushProperties : public UInteractiveToolPropertySet {
+    EMeshSculptStrokeType StrokeType;
     FBrushToolRadius BrushSize;
     float BrushFalloffAmount;
     bool bShowFalloff;
     float Depth;
     bool bHitBackFaces;
     float FlowRate;
+    float RayDensity;
     float Spacing;
     float Lazyness;
     bool bShowPerBrushProps;
@@ -78689,6 +80073,7 @@ class UVertexColorSoftenBrushOpProps : public UVertexColorBaseBrushOpProps {
 class UVertexPaintBasicProperties : public UInteractiveToolPropertySet {
     EMeshVertexPaintBrushType PrimaryBrushType;
     EMeshVertexPaintInteractionType SubToolType;
+    double Strength;
     FLinearColor PaintColor;
     bool bIsPaintPressureEnabled;
     EMeshVertexPaintColorBlendMode BlendMode;
@@ -78757,7 +80142,7 @@ class UWeldMeshEdgesToolProperties : public UInteractiveToolPropertySet {
 class UWorkPlaneProperties : public UInteractiveToolPropertySet {
     bool bPropertySetEnabled;
     bool bShowGizmo;
-    FVector position;
+    FVector Position;
     FQuat Rotation;
 };
 
@@ -79400,6 +80785,12 @@ enum class EMeshInspectorToolDrawIndexMode {
     EMeshInspectorToolDrawIndexMode_MAX = 5,
 };
 
+enum class EMeshMirrorWeldNormalMode {
+    MirrorNormals = 0,
+    AverageMirrorNormals = 1,
+    EMeshMirrorWeldNormalMode_MAX = 2,
+};
+
 enum class EMeshSelectionToolActions {
     NoAction = 0,
     SelectAll = 1,
@@ -79861,6 +81252,7 @@ class UMirrorToolProperties : public UInteractiveToolPropertySet {
     bool bCropAlongMirrorPlaneFirst;
     bool bSimplifyAlongCrop;
     bool bWeldVerticesOnMirrorPlane;
+    EMeshMirrorWeldNormalMode WeldVerticesNormalMode;
     double PlaneTolerance;
     bool bAllowBowtieVertexCreation;
     bool bShowPreview;
@@ -80307,7 +81699,6 @@ class UTriangulateSplinesToolProperties : public UInteractiveToolPropertySet {
 
 class UUVTransferTool : public UMultiTargetWithSelectionTool {
     UUVTransferToolProperties* Settings;
-    UMeshUVChannelProperties* UVChannelProperties;
     UExistingMeshMaterialProperties* DestinationMaterialSettings;
     UMeshOpPreviewWithBackgroundCompute* DestinationPreview;
     UPreviewMesh* SourcePreview;
@@ -80326,6 +81717,12 @@ class UUVTransferToolProperties : public UInteractiveToolPropertySet {
     bool bShowWireframes;
     bool bShowSeams;
     double VertexSearchDistance;
+    FString SourceUVChannel;
+    bool bSameDestinationChannel;
+    FString DestUVChannel;
+
+    TArray<FString> GetDestUVChannelNames() const;
+    TArray<FString> GetSourceUVChannelNames() const;
 };
 
 class UVolumeToMeshTool : public UInteractiveTool {
@@ -80549,6 +81946,8 @@ class UMetaSoundBuilderBase : public UObject {
     TScriptInterface<IMetaSoundDocumentInterface> Build(UObject* Parent, const FMetaSoundBuilderOptions& Options) const;
     void BuildAndOverwriteMetaSound(TScriptInterface<IMetaSoundDocumentInterface> ExistingMetaSound, bool bForceUniqueClassName);
     TScriptInterface<IMetaSoundDocumentInterface> BuildNewMetaSound(FName NameBase) const;
+    void ConnectNamedNodeOutputToGraphOutput(const FMetaSoundNodeHandle& SourceNode, const FName& NodeOutputName, const FMetaSoundBuilderNodeInputHandle& GraphOutput, EMetaSoundBuilderResult& OutResult);
+    void ConnectNamedNodeOutputToNamedGraphOutput(const FMetaSoundNodeHandle& SourceNode, const FName& NodeOutputName, const FName& GraphOutputName, EMetaSoundBuilderResult& OutResult);
     void ConnectNodeInputToGraphInput(FName GraphInputName, const FMetaSoundBuilderNodeInputHandle& NodeInputHandle, EMetaSoundBuilderResult& OutResult);
     TArray<FMetaSoundBuilderNodeOutputHandle> ConnectNodeInputsToMatchingGraphInterfaceInputs(const FMetaSoundNodeHandle& NodeHandle, EMetaSoundBuilderResult& OutResult);
     void ConnectNodeOutputToGraphOutput(FName GraphOutputName, const FMetaSoundBuilderNodeOutputHandle& NodeOutputHandle, EMetaSoundBuilderResult& OutResult);
@@ -80644,6 +82043,7 @@ class UMetaSoundBuilderSubsystem : public UEngineSubsystem {
     FMetasoundFrontendLiteral CreateStringMetaSoundLiteral(FString Value, FName& DataType);
     UMetaSoundBuilderBase* FindBuilder(FName BuilderName);
     UMetaSoundBuilderBase* FindBuilderOfDocument(TScriptInterface<IMetaSoundDocumentInterface> InMetaSound) const;
+    UMetaSoundBuilderBase* FindParentBuilderOfPreset(TScriptInterface<IMetaSoundDocumentInterface> InMetaSoundPreset, bool bFollowPresetChain);
     UMetaSoundPatchBuilder* FindPatchBuilder(FName BuilderName);
     UMetaSoundSourceBuilder* FindSourceBuilder(FName BuilderName);
     bool IsInterfaceRegistered(FName InInterfaceName) const;
@@ -80704,12 +82104,8 @@ struct FMetaSoundQualitySettings {
 };
 
 class UMetaSoundSettings : public UDeveloperSettings {
-    bool bAutoUpdateEnabled;
-    TArray<FMetasoundFrontendClassName> AutoUpdateDenylist;
-    TArray<FDefaultMetaSoundAssetAutoUpdateSettings> AutoUpdateAssetDenylist;
     bool bAutoUpdateLogWarningOnDroppedConnection;
     TArray<FDirectoryPath> DirectoriesToRegister;
-    int32_t DenyListCacheChangeID;
     FName TargetPageName;
     FMetaSoundPageSettings DefaultPageSettings;
     TArray<FMetaSoundPageSettings> PageSettings;
@@ -80746,17 +82142,39 @@ class UMetasoundFrontendLiteralBlueprintAccess : public UBlueprintFunctionLibrar
     static FMetasoundFrontendLiteral CreateFloatMetaSoundLiteral(float Value);
     static FMetasoundFrontendLiteral CreateIntArrayMetaSoundLiteral(const TArray<int32_t>& Value);
     static FMetasoundFrontendLiteral CreateIntMetaSoundLiteral(int32_t Value);
+    static FMetasoundFrontendLiteral CreateMetaSoundLiteralFromAudioParameter(const FAudioParameter& InAudioParameter);
+    static FMetasoundFrontendLiteral CreateMetaSoundLiteralFromBoolean(const bool InBoolean);
+    static FMetasoundFrontendLiteral CreateMetaSoundLiteralFromBooleanArray(const TArray<bool>& InBooleanArray);
+    static FMetasoundFrontendLiteral CreateMetaSoundLiteralFromFloat(const float InFloat);
+    static FMetasoundFrontendLiteral CreateMetaSoundLiteralFromFloatArray(const TArray<float>& InFloatArray);
+    static FMetasoundFrontendLiteral CreateMetaSoundLiteralFromInteger(const int32_t InInteger);
+    static FMetasoundFrontendLiteral CreateMetaSoundLiteralFromIntegerArray(const TArray<int32_t>& InIntegerArray);
+    static FMetasoundFrontendLiteral CreateMetaSoundLiteralFromObject(UObject* InObject);
+    static FMetasoundFrontendLiteral CreateMetaSoundLiteralFromObjectArray(const TArray<UObject*>& InObjectArray);
     static FMetasoundFrontendLiteral CreateMetaSoundLiteralFromParam(const FAudioParameter& Param);
+    static FMetasoundFrontendLiteral CreateMetaSoundLiteralFromString(FString InString);
+    static FMetasoundFrontendLiteral CreateMetaSoundLiteralFromStringArray(const TArray<FString>& InStringArray);
     static FMetasoundFrontendLiteral CreateObjectArrayMetaSoundLiteral(const TArray<UObject*>& Value);
     static FMetasoundFrontendLiteral CreateObjectMetaSoundLiteral(UObject* Value);
     static FMetasoundFrontendLiteral CreateStringArrayMetaSoundLiteral(const TArray<FString>& Value);
     static FMetasoundFrontendLiteral CreateStringMetaSoundLiteral(FString Value);
+    static bool EqualEqual_MetaSoundLiteral(const FMetasoundFrontendLiteral& LiteralA, const FMetasoundFrontendLiteral& LiteralB);
     static TArray<bool> GetBoolArrayValueFromLiteral(const FMetasoundFrontendLiteral& Literal, EMetaSoundBuilderResult& OutResult);
     static bool GetBoolValueFromLiteral(const FMetasoundFrontendLiteral& Literal, EMetaSoundBuilderResult& OutResult);
     static TArray<float> GetFloatArrayValueFromLiteral(const FMetasoundFrontendLiteral& Literal, EMetaSoundBuilderResult& OutResult);
     static float GetFloatValueFromLiteral(const FMetasoundFrontendLiteral& Literal, EMetaSoundBuilderResult& OutResult);
     static TArray<int32_t> GetIntArrayValueFromLiteral(const FMetasoundFrontendLiteral& Literal, EMetaSoundBuilderResult& OutResult);
     static int32_t GetIntValueFromLiteral(const FMetasoundFrontendLiteral& Literal, EMetaSoundBuilderResult& OutResult);
+    static bool GetMetaSoundLiteralAsBool(const FMetasoundFrontendLiteral& InLiteral);
+    static TArray<bool> GetMetaSoundLiteralAsBoolArray(const FMetasoundFrontendLiteral& InLiteral);
+    static float GetMetaSoundLiteralAsFloat(const FMetasoundFrontendLiteral& InLiteral);
+    static TArray<float> GetMetaSoundLiteralAsFloatArray(const FMetasoundFrontendLiteral& InLiteral);
+    static int32_t GetMetaSoundLiteralAsInteger(const FMetasoundFrontendLiteral& InLiteral);
+    static TArray<int32_t> GetMetaSoundLiteralAsIntegerArray(const FMetasoundFrontendLiteral& InLiteral);
+    static UObject* GetMetaSoundLiteralAsObject(const FMetasoundFrontendLiteral& InLiteral);
+    static TArray<UObject*> GetMetaSoundLiteralAsObjectArray(const FMetasoundFrontendLiteral& InLiteral);
+    static FString GetMetaSoundLiteralAsString(const FMetasoundFrontendLiteral& InLiteral);
+    static TArray<FString> GetMetaSoundLiteralAsStringArray(const FMetasoundFrontendLiteral& InLiteral);
     static TArray<UObject*> GetObjectArrayValueFromLiteral(const FMetasoundFrontendLiteral& Literal, EMetaSoundBuilderResult& OutResult);
     static UObject* GetObjectValueFromLiteral(const FMetasoundFrontendLiteral& Literal, EMetaSoundBuilderResult& OutResult);
     static TArray<FString> GetStringArrayValueFromLiteral(const FMetasoundFrontendLiteral& Literal, EMetaSoundBuilderResult& OutResult);
@@ -80792,6 +82210,14 @@ enum class EMetaSoundFrontendGraphCommentMoveMode {
     GroupMovement = 0,
     NoGroupMovement = 1,
     EMetaSoundFrontendGraphCommentMoveMode_MAX = 2,
+};
+
+enum class EMetasoundFrontendClassAccessFlags {
+    None = 0,
+    Deprecated = 1,
+    Referenceable = 2,
+    Default = 2,
+    EMetasoundFrontendClassAccessFlags_MAX = 3,
 };
 
 enum class EMetasoundFrontendClassType {
@@ -80910,6 +82336,9 @@ class UMetaSoundFrontendMemberMetadata : public UObject {
 struct FMetaSoundFrontendNodeConfiguration {
 };
 
+struct FMetaSoundFrontendTemplateNodeConfiguration : public FMetaSoundFrontendNodeConfiguration {
+};
+
 struct FMetasoundCommentNodeIntVector : public FIntVector2 {
 };
 
@@ -80945,7 +82374,7 @@ struct FMetasoundFrontendClassMetadata {
     FMetasoundFrontendClassName ClassName;
     FMetasoundFrontendVersionNumber Version;
     EMetasoundFrontendClassType Type;
-    bool bIsDeprecated;
+    uint16_t AccessFlags;
     FGuid ChangeID;
 };
 
@@ -81221,6 +82650,11 @@ struct FMVVMBindingName {
 class UMVVMBindingSubsystem : public UEngineSubsystem {
 };
 
+class UMVVMBlueprintLibrary : public UBlueprintFunctionLibrary {
+
+    static void SetViewModelByClass(UUserWidget*& Widget, TScriptInterface<INotifyFieldValueChanged> ViewModel);
+};
+
 struct FMVVMCompiledBindingLibrary {
     TArray<FMVVMCompiledLoadedPropertyOrFunctionIndex> FieldPaths;
     TArray<FMVVMVCompiledFields> CompiledFields;
@@ -81240,6 +82674,18 @@ class UMVVMConversionLibrary : public UBlueprintFunctionLibrary {
 };
 
 struct FMVVMEventField {
+};
+
+class UMVVMFontConversionLibrary : public UBlueprintFunctionLibrary {
+
+    static FSlateFontInfo Conv_SetScalarParameter(FSlateFontInfo Font, FName ParameterName, float Value);
+    static FSlateFontInfo Conv_SetScalarParameterMID(FSlateFontInfo Font, UMaterialInterface* Material, FName ParameterName, float Value);
+    static FSlateFontInfo Conv_SetTextureParameter(FSlateFontInfo Font, FName ParameterName, UTexture* Value);
+    static FSlateFontInfo Conv_SetTextureParameterMID(FSlateFontInfo Font, UMaterialInterface* Material, FName ParameterName, UTexture* Value);
+    static FSlateFontInfo Conv_SetVectorParameter(FSlateFontInfo Font, FName ParameterName, FLinearColor Value);
+    static FSlateFontInfo Conv_SetVectorParameterMID(FSlateFontInfo Font, UMaterialInterface* Material, FName ParameterName, FLinearColor Value);
+    static FSlateFontInfo Conv_SetVectorParameterMID_FColor(FSlateFontInfo Font, UMaterialInterface* Material, FName ParameterName, FColor Value);
+    static FSlateFontInfo Conv_SetVectorParameter_FColor(FSlateFontInfo Font, FName ParameterName, FColor Value);
 };
 
 class UMVVMGameSubsystem : public UGameInstanceSubsystem {
@@ -81267,6 +82713,8 @@ class UMVVMSlateBrushConversionLibrary : public UBlueprintFunctionLibrary {
     static FSlateBrush Conv_SetTextureParameterMID(FSlateBrush Brush, UMaterialInterface* Material, FName ParameterName, UTexture* Value);
     static FSlateBrush Conv_SetVectorParameter(FSlateBrush Brush, FName ParameterName, FLinearColor Value);
     static FSlateBrush Conv_SetVectorParameterMID(FSlateBrush Brush, UMaterialInterface* Material, FName ParameterName, FLinearColor Value);
+    static FSlateBrush Conv_SetVectorParameterMID_FColor(FSlateBrush Brush, UMaterialInterface* Material, FName ParameterName, FColor Value);
+    static FSlateBrush Conv_SetVectorParameter_FColor(FSlateBrush Brush, FName ParameterName, FColor Value);
 };
 
 class UMVVMSubsystem : public UEngineSubsystem {
@@ -81809,6 +83257,12 @@ enum class EHandleSourcesMethod {
     EHandleSourcesMethod_MAX = 5,
 };
 
+enum class ELatticeInterpolationType {
+    Linear = 0,
+    Cubic = 1,
+    ELatticeInterpolationType_MAX = 2,
+};
+
 enum class EMarqueeSelectionUpdateType {
     OnDrag = 0,
     OnTickAndRelease = 1,
@@ -81907,6 +83361,9 @@ class ULatticeControlPointsMechanic : public UInteractionMechanic {
     UTransformProxy* PointTransformProxy;
     UCombinedTransformGizmo* PointTransformGizmo;
     URectangleMarqueeMechanic* MarqueeMechanic;
+};
+
+class ILatticeStateStorage : public UInterface {
 };
 
 class ULineSetComponent : public UMeshComponent {
@@ -82202,7 +83659,7 @@ struct FRenderableTriangle {
 };
 
 struct FRenderableTriangleVertex {
-    FVector position;
+    FVector Position;
     FVector2D UV;
     FVector Normal;
     FColor Color;
@@ -82275,6 +83732,13 @@ class UUVLayoutPreviewProperties : public UInteractiveToolPropertySet {
     float Scale;
     FVector2D Offset;
     bool bShowWireframe;
+};
+
+class UVolumetricBrushStampIndicator : public UBrushStampIndicator {
+    UPreviewMesh* SphereMesh;
+};
+
+class UVolumetricBrushStampIndicatorBuilder : public UInteractiveGizmoBuilder {
 };
 
 class UVoxelProperties : public UInteractiveToolPropertySet {
@@ -82629,7 +84093,26 @@ enum class EMotionWarpRotationType {
     Default = 0,
     Facing = 1,
     OppositeDefault = 2,
-    EMotionWarpRotationType_MAX = 3,
+    OppositeFacing = 3,
+    EMotionWarpRotationType_MAX = 4,
+};
+
+enum class EPrecomputedWarpUpdateMode {
+    World = 0,
+    Relative = 1,
+    EPrecomputedWarpUpdateMode_MAX = 2,
+};
+
+enum class EPrecomputedWarpWeightCurveType {
+    FromRootMotionTranslation = 0,
+    FromRootMotionRotation = 1,
+    Linear = 2,
+    EaseIn = 3,
+    EaseOut = 4,
+    EaseInOut = 5,
+    Instant = 6,
+    DoNotWarp = 7,
+    EPrecomputedWarpWeightCurveType_MAX = 8,
 };
 
 enum class ERootMotionModifierState {
@@ -82725,6 +84208,11 @@ class UMotionWarpingComponent : public UActorComponent {
     int32_t RemoveWarpTargets(const TArray<FName>& WarpTargetNames);
 };
 
+class UMotionWarpingFunctionLibrary : public UBlueprintFunctionLibrary {
+
+    static FMotionWarpingTarget MakeMotionWarpingTarget(const FName Name, const FVector Location, const FRotator Rotation, const USceneComponent* Component, FName BoneName, bool bFollowComponent, EWarpTargetLocationOffsetDirection LocationOffsetDirection, const AActor* AvatarActor, const FVector LocationOffset, const FRotator RotationOffset);
+};
+
 class UMotionWarpingSwitchOffAngleToTargetCondition : public UMotionWarpingSwitchOffCondition {
     ESwitchOffConditionAngleOp Operator;
     float Angle;
@@ -82799,6 +84287,19 @@ struct FMotionWarpingWindowData {
     float EndTime;
 };
 
+struct FPrecomputedWarpCurve {
+    EPrecomputedWarpWeightCurveType CurveType;
+    float StartRatio;
+    float EndRatio;
+};
+
+struct FPrecomputedWarpSteeringSettings {
+    bool bEnableSmoothing;
+    float SmoothStiffness;
+    float SmoothDamping;
+    float AngleThreshold;
+};
+
 class URootMotionModifier : public UObject {
     TWeakObjectPtr<UAnimSequenceBase> Animation;
     float StartTime;
@@ -82823,6 +84324,20 @@ class URootMotionModifier_AdjustmentBlendWarp : public URootMotionModifier_Warp 
     FTransform CachedMeshRelativeTransform;
     FTransform CachedRootMotion;
     FAnimSequenceTrackContainer Result;
+};
+
+class URootMotionModifier_PrecomputedWarp : public URootMotionModifier_Warp {
+    FPrecomputedWarpCurve TranslationWarpingCurve;
+    bool bSeparateTranslationCurves;
+    FPrecomputedWarpCurve TranslationWarpingCurve_InMovementDirection;
+    FPrecomputedWarpCurve TranslationWarpingCurve_OutOfMovementDirection;
+    FPrecomputedWarpCurve RotationWarpingCurve;
+    FTransform AlignOffset;
+    bool bForceTargetTransformUpright;
+    EPrecomputedWarpUpdateMode UpdateMode;
+    FName Disable;
+    bool bEnableSteering;
+    FPrecomputedWarpSteeringSettings SteeringSettings;
 };
 
 class URootMotionModifier_Scale : public URootMotionModifier {
@@ -82868,9 +84383,9 @@ struct FSwitchOffConditionData {
 class UAirMovementUtils : public UBlueprintFunctionLibrary {
 
     static FProposedMove ComputeControlledFreeMove(const FFreeMoveParams& InParams);
-    static bool IsValidLandingSpot(const FMovingComponentSet& MovingComps, const FVector& Location, const FHitResult& Hit, float FloorSweepDistance, float MaxWalkSlopeCosine, FFloorCheckResult& OutFloorResult);
-    static float TestFallingMoveAlongHitSurface(const FMovingComponentSet& MovingComps, const FVector& OriginalMoveDelta, const FVector& LocationAtHit, const FQuat& TargetRotation, bool bHandleImpact, float FloorSweepDistance, float MaxWalkSlopeCosine, FHitResult& InOutHit, FFloorCheckResult& OutFloorResult, FMovementRecord& InOutMoveRecord);
-    static float TryMoveToFallAlongSurface(const FMovingComponentSet& MovingComps, const FVector& Delta, float PctOfDeltaToMove, const FQuat Rotation, const FVector& Normal, FHitResult& Hit, bool bHandleImpact, float FloorSweepDistance, float MaxWalkSlopeCosine, FFloorCheckResult& OutFloorResult, FMovementRecord& MoveRecord);
+    static bool IsValidLandingSpot(const FMovingComponentSet& MovingComps, const FVector& Location, const FHitResult& Hit, float FloorSweepDistance, float MaxWalkSlopeCosine, bool bUseFlatBaseForFloorChecks, FFloorCheckResult& OutFloorResult);
+    static float TestFallingMoveAlongHitSurface(const FMovingComponentSet& MovingComps, const FVector& OriginalMoveDelta, const FVector& LocationAtHit, const FQuat& TargetRotation, bool bHandleImpact, float FloorSweepDistance, float MaxWalkSlopeCosine, bool bUseFlatBaseForFloorChecks, FHitResult& InOutHit, FFloorCheckResult& OutFloorResult, FMovementRecord& InOutMoveRecord);
+    static float TryMoveToFallAlongSurface(const FMovingComponentSet& MovingComps, const FVector& Delta, float PctOfDeltaToMove, const FQuat Rotation, const FVector& Normal, FHitResult& Hit, bool bHandleImpact, float FloorSweepDistance, float MaxWalkSlopeCosine, bool bUseFlatBaseForFloorChecks, FFloorCheckResult& OutFloorResult, FMovementRecord& MoveRecord);
 };
 
 struct FApplyVelocityEffect : public FInstantMovementEffect {
@@ -83010,6 +84525,7 @@ class UCharacterMoverComponent : public UMoverComponent {
     bool bWantsToCrouch;
     bool bHandleJump;
     bool bHandleStanceChanges;
+    FMoverAnimMontageState SyncedMontageState;
 
     bool CanActorJump() const;
     bool CanCrouch();
@@ -83023,11 +84539,12 @@ class UCharacterMoverComponent : public UMoverComponent {
     bool IsOnGround() const;
     bool IsSlopeSliding() const;
     bool IsSwimming() const;
+    bool Jump();
+    void OnMoverPostFinalize(const FMoverSyncState& SyncState, const FMoverAuxStateContext& AuxState);
     void OnMoverPreSimulationTick(const FMoverTimeStep& TimeStep, const FMoverInputCmdContext& InputCmd);
     void SetHandleJump(bool bInHandleJump);
     void SetHandleStanceChanges(bool bInHandleStanceChanges);
     void UnCrouch();
-    bool jump();
 };
 
 class UCommonLegacyMovementSettings : public UObject {
@@ -83037,6 +84554,7 @@ class UCommonLegacyMovementSettings : public UObject {
     FName SwimmingMovementModeName;
     float MaxWalkSlopeCosine;
     float FloorSweepDistance;
+    bool bUseFlatBaseForFloorChecks;
     float MaxStepHeight;
     float MaxSpeed;
     bool bUseAccelerationForVelocityMove;
@@ -83080,6 +84598,27 @@ struct FComputeVelocityParams {
     FVector MoveInput;
     EMoveInputType MoveInputType;
     bool bUseAccelerationForVelocityMove;
+};
+
+enum class EBlackboardPersistencePolicy {
+    Forever = 0,
+    NextFrameOnly = 1,
+    LimitedTime = 2,
+    EBlackboardPersistencePolicy_MAX = 3,
+};
+
+enum class EBlackboardRollbackPolicy {
+    InvalidatedOnRollback = 0,
+    WritableDuringResimulation = 1,
+    LockedDuringResimulation = 2,
+    EBlackboardRollbackPolicy_MAX = 3,
+};
+
+enum class EBlackboardSizingPolicy {
+    FixedDeclaredSize = 0,
+    FixedBackendBufferSize = 1,
+    SingleEntry = 2,
+    EBlackboardSizingPolicy_MAX = 3,
 };
 
 enum class ELayeredMoveFinishVelocityMode {
@@ -83183,6 +84722,11 @@ enum class EStaticFloorCheckPolicy {
     EStaticFloorCheckPolicy_MAX = 2,
 };
 
+enum class ETeleportFailureReason {
+    Reason_NotAvailable = 0,
+    Reason_MAX = 1,
+};
+
 class UEllipticalMovementPathPattern : public UPathedMovementPatternBase {
     float RadiusX;
     float RadiusY;
@@ -83200,6 +84744,7 @@ class UFallingMode : public UBaseMovementMode {
     bool bCancelVerticalSpeedOnLanding;
     float AirControlPercentage;
     float FallingDeceleration;
+    float FallingLateralFriction;
     float OverTerminalSpeedFallingDeceleration;
     float TerminalMovementPlaneSpeed;
     bool bShouldClampTerminalVerticalSpeed;
@@ -83243,6 +84788,7 @@ struct FFreeMoveParams {
     float TurningBoost;
     float TurningRate;
     float DeltaSeconds;
+    float Friction;
     FQuat WorldToGravityQuat;
     bool bUseAccelerationForVelocityMove;
 };
@@ -83273,6 +84819,7 @@ class UGroundMovementUtils : public UBlueprintFunctionLibrary {
     static FVector ComputeDeflectedMoveOntoRamp(const FVector& OrigMoveDelta, const FVector& UpDirection, const FHitResult& RampHitResult, float MaxWalkSlopeCosine, const bool bHitFromLineTrace);
     static float TestGroundedMoveAlongHitSurface(const FMovingComponentSet& MovingComps, const FVector& OriginalMoveDelta, const FVector& LocationAtHit, const FQuat& TargetRotation, bool bHandleImpact, float MaxStepHeight, float MaxWalkSlopeCosine, FHitResult& InOutHit, FMovementRecord& InOutMoveRecord);
     static FVector TestMoveToAdjustToFloor(const FMovingComponentSet& MovingComps, const FVector& Location, const FQuat& Rotation, float MaxWalkSlopeCosine, FFloorCheckResult& InOutCurrentFloor, FMovementRecord& InOutMoveRecord);
+    static FVector TestMoveToKeepMinHeightAboveFloor(const FMovingComponentSet& MovingComps, const FVector& Location, const FQuat& Rotation, float MaxWalkSlopeCosine, FFloorCheckResult& InOutCurrentFloor, FMovementRecord& InOutMoveRecord);
     static float TryWalkToSlideAlongSurface(const FMovingComponentSet& MovingComps, const FVector& Delta, float PctOfDeltaToMove, const FQuat Rotation, const FVector& Normal, FHitResult& Hit, bool bHandleImpact, FMovementRecord& MoveRecord, float MaxWalkSlopeCosine, float MaxStepHeight);
 };
 
@@ -83286,14 +84833,36 @@ struct FJumpImpulseEffect : public FInstantMovementEffect {
     float UpwardsSpeed;
 };
 
+struct FJumpedEventData : public FMoverSimulationEventData {
+};
+
 struct FLandedEventData : public FMoverSimulationEventData {
+};
+
+struct FLaunchMoveActivationParams : public FLayeredMoveActivationParams {
+    FVector LaunchVelocity;
+    FName ForceMovementMode;
+};
+
+struct FLaunchMoveData : public FLayeredMoveInstancedData {
+    FVector LaunchVelocity;
+    FName ForceMovementMode;
+};
+
+class ULaunchMoveLogic : public ULayeredMoveLogic {
+    FVector LaunchVelocity;
+    FName ForceMovementMode;
+};
+
+struct FLayeredMoveActivationParams {
+    double DurationMs;
 };
 
 struct FLayeredMoveBase {
     EMoveMixMode MixMode;
     uint8_t Priority;
     float DurationMs;
-    float StartSimTimeMs;
+    double StartSimTimeMs;
     FLayeredMoveFinishVelocitySettings FinishVelocitySettings;
 };
 
@@ -83309,10 +84878,39 @@ struct FLayeredMoveGroup {
     bool bApplyResidualVelocity;
 };
 
-struct FLayeredMove_AnimRootMotion : public FLayeredMoveBase {
-    UAnimMontage* Montage;
-    float StartingMontagePosition;
-    float PlayRate;
+struct FLayeredMoveInstance {
+    UClass* MoveLogicClassType;
+    ULayeredMoveLogic* MoveLogic;
+};
+
+struct FLayeredMoveInstanceGroup {
+    float ResidualClamping;
+    bool bApplyResidualVelocity;
+    FVector ResidualVelocity;
+};
+
+struct FLayeredMoveInstancedData {
+    double DurationMs;
+    double StartSimTimeMs;
+};
+
+class ULayeredMoveLogic : public UObject {
+    double DefaultDurationMs;
+    EMoveMixMode MixMode;
+    uint8_t Priority;
+    FLayeredMoveFinishVelocitySettings FinishVelocitySettings;
+    UScriptStruct* InstancedDataStructType;
+
+    bool GenerateMove(const FMoverTimeStep& TimeStep, UMoverBlackboard* SimBlackboard, const FMoverTickStartData& StartState, FProposedMove& OutProposedMove);
+    bool IsFinished(const FMoverTimeStep& TimeStep, const UMoverBlackboard* SimBlackboard);
+    static bool K2_GetActiveMoveData(ULayeredMoveLogic* MoveLogic, FLayeredMoveInstancedData& OutMoveData);
+    static void K2_SetActiveMoveData(ULayeredMoveLogic* MoveLogic, const FLayeredMoveInstancedData& OutMoveData);
+    void OnEnd(const FMoverTimeStep& TimeStep, UMoverBlackboard* SimBlackboard);
+    void OnStart(const FMoverTimeStep& TimeStep, UMoverBlackboard* SimBlackboard);
+};
+
+struct FLayeredMove_AnimRootMotion : public FLayeredMove_MontageStateProvider {
+    FMoverAnimMontageState MontageState;
 };
 
 struct FLayeredMove_JumpImpulseOverDuration : public FLayeredMoveBase {
@@ -83339,6 +84937,9 @@ struct FLayeredMove_LinearVelocity : public FLayeredMoveBase {
     uint8_t SettingsFlags;
 };
 
+struct FLayeredMove_MontageStateProvider : public FLayeredMoveBase {
+};
+
 struct FLayeredMove_MoveTo : public FLayeredMoveBase {
     FVector StartLocation;
     FVector TargetLocation;
@@ -83355,7 +84956,7 @@ struct FLayeredMove_MultiJump : public FLayeredMoveBase {
     int32_t MaximumInAirJumps;
     float UpwardsSpeed;
     int32_t JumpsInAirRemaining;
-    float TimeOfLastJumpMS;
+    double TimeOfLastJumpMS;
 };
 
 struct FLayeredMove_RadialImpulse : public FLayeredMoveBase {
@@ -83406,11 +85007,12 @@ class UMovementModeStateMachine : public UObject {
 struct FMovementModeTickEndState {
     float RemainingMs;
     FName NextModeName;
+    bool bEndedWithNoChanges;
 };
 
 struct FMovementModifierBase {
     float DurationMs;
-    float StartSimTimeMs;
+    double StartSimTimeMs;
     FMovementModifierHandle LocalModifierHandle;
 };
 
@@ -83444,9 +85046,13 @@ struct FMovementSubstep {
 
 class UMovementUtils : public UBlueprintFunctionLibrary {
 
+    static FRotator ApplyAngularVelocity(const FRotator& StartingOrient, const FRotator& AngularVelocity, float DeltaSeconds);
+    static FQuat ApplyAngularVelocityToQuat(const FQuat& StartingOrient, const FVector& AngularVelocityDegrees, float DeltaSeconds);
+    static FRotator ApplyAngularVelocityToRotator(const FRotator& StartingOrient, const FVector& AngularVelocityDegrees, float DeltaSeconds);
     static FRotator ApplyGravityToOrientationIntent(const FRotator& IntendedOrientation, const FQuat& WorldToGravity, bool bStayVertical);
     static bool CanEscapeGravity(const FVector& PriorVelocity, const FVector& NewVelocity, const FVector& GravityAccel, float DeltaSeconds);
     static FRotator ComputeAngularVelocity(const FRotator& From, const FRotator& To, const FQuat& WorldToGravity, float DeltaSeconds, float TurningRateLimit);
+    static FVector ComputeAngularVelocityDegrees(const FRotator& From, const FRotator& To, float DeltaSeconds, float TurningRateLimit);
     static FVector ComputeCombinedVelocity(const FComputeCombinedVelocityParams& InParams);
     static FVector ComputeDirectionIntent(const FVector& MoveInput, EMoveInputType MoveInputType, float MaxSpeed);
     static FVector ComputeSlideDelta(const FMovingComponentSet& MovingComps, const FVector& Delta, const float PctOfDeltaToMove, const FVector& Normal, const FHitResult& Hit);
@@ -83474,6 +85080,13 @@ struct FMoverAIInputs : public FMoverDataStructBase {
     FVector RVOVelocityDelta;
 };
 
+struct FMoverAnimMontageState {
+    UAnimMontage* Montage;
+    float StartingMontagePosition;
+    float PlayRate;
+    float CurrentPosition;
+};
+
 struct FMoverAuxStateContext {
     FMoverDataCollection AuxStateCollection;
 };
@@ -83490,6 +85103,9 @@ class UMoverComponent : public UActorComponent {
     FMulticastInlineDelegate OnPostSimulationTick;
     FMulticastInlineDelegate OnPostSimulationRollback;
     FMulticastInlineDelegate OnMovementModeChanged;
+    FMulticastInlineDelegate OnTeleportSucceeded;
+    FMulticastInlineDelegate OnTeleportFailed;
+    FMulticastInlineDelegate OnMovementTransitionTriggered;
     FMulticastInlineDelegate OnPostFinalize;
     UClass* BackendClass;
     TMap<FName, UBaseMovementMode*> MovementModes;
@@ -83497,6 +85113,8 @@ class UMoverComponent : public UActorComponent {
     TArray<UBaseMovementModeTransition*> Transitions;
     TArray<FMoverDataPersistence> PersistentSyncStateDataTypes;
     UObject* InputProducer;
+    bool bGatherInputFromAllInputProducerComponents;
+    TArray<UObject*> InputProducers;
     UMovementMixer* MovementMixer;
     FMulticastInlineDelegate OnPreMovement;
     USceneComponent* UpdatedComponent;
@@ -83505,10 +85123,20 @@ class UMoverComponent : public UActorComponent {
     TScriptInterface<IMoverBackendLiaisonInterface> BackendLiaisonComp;
     UMovementModeStateMachine* ModeFSM;
     UMoverBlackboard* SimBlackboard;
+    URollbackBlackboard* RollbackBlackboard;
+    URollbackBlackboard_InternalWrapper* RollbackBlackboard_InternalWrapper;
+    TArray<ULayeredMoveLogic*> RegisteredMoves;
+    TArray<UClass*> MovesPendingRegistration;
+    TArray<UClass*> MovesPendingUnregistration;
     TArray<UObject*> SharedSettings;
     FVector GravityAccelOverride;
     FPlanarConstraint PlanarConstraint;
     EMoverSmoothingMode SmoothingMode;
+    bool bWarnOnExternalMovement;
+    bool bAcceptExternalMovement;
+    bool bSyncInputsForSimProxy;
+    bool bHasUpDirectionOverride;
+    FVector UpDirectionOverride;
     bool bHasGravityOverride;
     bool bUseDeferredGroupMovement;
     FQuat WorldToGravityTransform;
@@ -83520,6 +85148,7 @@ class UMoverComponent : public UActorComponent {
     UBaseMovementMode* AddMovementModeFromClass(FName ModeName, UClass* MovementMode);
     bool AddMovementModeFromObject(FName ModeName, UBaseMovementMode* MovementMode);
     void BindProcessGeneratedMovement(FDelegate ProcessGeneratedMovementEvent);
+    void CancelFeaturesWithTag(FGameplayTag TagToCancel, bool bRequireExactMatch);
     void CancelModifierFromHandle(FMovementModifierHandle ModifierHandle);
     UBaseMovementMode* FindMovementMode(UClass* MovementMode) const;
     UBaseMovementMode* FindMovementModeByName(FName MovementModeName) const;
@@ -83555,9 +85184,15 @@ class UMoverComponent : public UActorComponent {
     void K2_FindMovementModifier(FMovementModifierHandle ModifierHandle, bool& bFoundModifier, int32_t& TargetAsRawBytes) const;
     void K2_QueueInstantMovementEffect(const int32_t& EffectAsRawData);
     void K2_QueueLayeredMove(const int32_t& MoveAsRawData);
+    bool K2_QueueLayeredMoveActivationWithContext(UClass* MoveLogicClass, const int32_t& MoveAsRawData);
     FMovementModifierHandle K2_QueueMovementModifier(const int32_t& MoveAsRawData);
+    void K2_RegisterMove(UClass* MoveClass);
+    void K2_RegisterMoves(TArray<UClass*> MoveClasses);
+    void K2_ScheduleInstantMovementEffect(const int32_t& EffectAsRawData);
+    void K2_UnregisterMove(UClass* MoveClass);
     void OnBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* Other, UPrimitiveComponent* OtherComp, int32_t OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
     void PhysicsVolumeChanged(APhysicsVolume* NewVolume);
+    bool QueueLayeredMoveActivation(UClass* MoveLogicClass);
     void QueueNextMode(FName DesiredModeName, bool bShouldReenter);
     void RemoveGameplayTag(FGameplayTag TagToRemove);
     void RemoveGameplayTags(const FGameplayTagContainer& TagsToRemove);
@@ -83566,6 +85201,7 @@ class UMoverComponent : public UActorComponent {
     void SetGravityOverride(bool bOverrideGravity, FVector GravityAcceleration);
     void SetPlanarConstraint(const FPlanarConstraint& InConstraint);
     void SetPrimaryVisualComponent(USceneComponent* SceneComponent);
+    void SetUpDirectionOverride(bool bOverrideUpDirection, FVector UpDirection);
     void SetUpdatedComponent(USceneComponent* NewUpdatedComponent);
     void SetUseDeferredGroupMovement(bool bEnable);
     bool TryGetFloorCheckHitResult(FHitResult& OutHitResult) const;
@@ -83584,12 +85220,14 @@ class UMoverDataCollectionLibrary : public UBlueprintFunctionLibrary {
 
 class UMoverDataModelBlueprintLibrary : public UBlueprintFunctionLibrary {
 
+    static FVector GetAngularVelocityDegreesFromSyncState(const FMoverDefaultSyncState& SyncState);
     static FVector GetLocationFromSyncState(const FMoverDefaultSyncState& SyncState);
     static FVector GetMoveDirectionIntentFromInputs(const FCharacterDefaultInputs& Inputs);
     static FVector GetMoveDirectionIntentFromSyncState(const FMoverDefaultSyncState& SyncState);
     static FRotator GetOrientationFromSyncState(const FMoverDefaultSyncState& SyncState);
     static FVector GetVelocityFromSyncState(const FMoverDefaultSyncState& SyncState);
-    static void SetMoveIntent(FCharacterDefaultInputs& Inputs, const FVector& WorldDirectionIntent);
+    static void SetDirectionalInput(FCharacterDefaultInputs& Inputs, const FVector& DirectionInput);
+    static void SetVelocityInput(FCharacterDefaultInputs& Inputs, const FVector& VelocityInput);
 };
 
 struct FMoverDataPersistence {
@@ -83620,6 +85258,7 @@ struct FMoverDefaultSyncState : public FMoverDataStructBase {
     FVector Location;
     FRotator Orientation;
     FVector Velocity;
+    FVector AngularVelocityDegrees;
     FVector MoveDirectionIntent;
     TWeakObjectPtr<UPrimitiveComponent> MovementBase;
     FName MovementBaseBoneName;
@@ -83631,11 +85270,23 @@ class UMoverDeveloperSettings : public UDeveloperSettingsBackedByCVars {
     int32_t MaxTimesToRefundSubstep;
 };
 
+struct FMoverDictionaryData : public FMoverDataStructBase {
+    TMap<FName, bool> BoolValues;
+    TMap<FName, int32_t> IntValues;
+    TMap<FName, double> FloatValues;
+    TMap<FName, FVector> VectorValues;
+    TMap<FName, FRotator> RotatorValues;
+    TMap<FName, FName> NameValues;
+};
+
 struct FMoverDynamicBasedMovementTickFunction : public FTickFunction {
 };
 
 struct FMoverInputCmdContext {
     FMoverDataCollection InputCollection;
+};
+
+struct FMoverInputContainerDataStruct : public FMoverDataStructBase {
 };
 
 class IMoverInputProducerInterface : public UInterface {
@@ -83682,11 +85333,18 @@ struct FMoverPredictTrajectoryParams {
     TArray<FMoverInputCmdContext> OptionalInputCmds;
 };
 
+struct FMoverSimEventGameThreadContext {
+};
+
 class UMoverSimulation : public UObject {
     UMoverBlackboard* Blackboard;
+    URollbackBlackboard_InternalWrapper* RollbackBlackboard;
 
+    void AttemptTeleport(const FMoverTimeStep& TimeStep, const FTransform& TargetTransform, bool bUseActorRotation, FMoverSyncState& OutputState);
     UMoverBlackboard* GetBlackboard() const;
     UMoverBlackboard* GetBlackboard_Mutable();
+    URollbackBlackboard_InternalWrapper* GetRollbackBlackboard() const;
+    URollbackBlackboard_InternalWrapper* GetRollbackBlackboard_Mutable();
 };
 
 struct FMoverSimulationEventData {
@@ -83718,6 +85376,7 @@ struct FMoverStandaloneSimulateMovementTickFunction : public FTickFunction {
 struct FMoverSyncState {
     FName MovementMode;
     FLayeredMoveGroup LayeredMoves;
+    FLayeredMoveInstanceGroup LayeredMoveInstances;
     FMovementModifierGroup MovementModifiers;
     FMoverDataCollection SyncStateCollection;
 };
@@ -83736,13 +85395,18 @@ struct FMoverTickStartData {
 
 struct FMoverTimeStep {
     int32_t ServerFrame;
-    float BaseSimTimeMs;
+    double BaseSimTimeMs;
     float StepMs;
 };
 
 class UMoverTrajectoryPredictor : public UObject {
+    FFrameRate MoverSamplingFrameRate;
 
     void Setup(UMoverComponent* InMoverComponent);
+};
+
+struct FMoverUserDefinedDataStruct : public FMoverDataStructBase {
+    FInstancedStruct StructInstance;
 };
 
 struct FMovingComponentSet {
@@ -83763,7 +85427,6 @@ class UNavMoverComponent : public UActorComponent {
     FNavAgentProperties NavAgentProps;
     FMovementProperties MovementState;
     FNavMovementProperties NavMovementProperties;
-    UObject* PathFollowingComp;
     TWeakObjectPtr<UMoverComponent> MoverComponent;
 
     bool ConsumeNavMovementData(FVector& OutMoveInputIntent, FVector& OutMoveInputVelocity);
@@ -83961,7 +85624,7 @@ struct FProposedMove {
     FName PreferredMode;
     FVector DirectionIntent;
     FVector LinearVelocity;
-    FRotator AngularVelocity;
+    FVector AngularVelocityDegrees;
     bool bHasDirIntent;
     EMoveMixMode MixMode;
 };
@@ -83974,12 +85637,67 @@ struct FRelativeBaseInfo {
     FVector ContactLocalPosition;
 };
 
+class URollbackBlackboard : public UObject {
+};
+
+class URollbackBlackboard_InternalWrapper : public UObject {
+    URollbackBlackboard* Blackboard;
+};
+
+struct FScheduledInstantMovementEffect {
+    int32_t ExecutionServerFrame;
+    double ExecutionServerTimeSeconds;
+    bool bIsFixedDt;
+};
+
+struct FSimpleSpringState : public FMoverDataStructBase {
+    FVector CurrentAccel;
+};
+
+class USimpleSpringWalkingMode : public USimpleWalkingMode {
+    float VelocitySmoothingTime;
+    float FacingSmoothingTime;
+    float VelocityDeadzoneThreshold;
+};
+
+class USimpleWalkingMode : public UWalkingMode {
+    float MaxSpeedOverride;
+
+    void GenerateWalkMove(FMoverTickStartData& StartState, float DeltaSeconds, const FVector& DesiredVelocity, const FQuat& DesiredFacing, const FQuat& CurrentFacing, FVector& InOutAngularVelocityDegrees, FVector& InOutVelocity);
+};
+
 struct FSimulationTickParams {
     FMovingComponentSet MovingComps;
     UMoverBlackboard* SimBlackboard;
     FMoverTickStartData StartState;
     FMoverTimeStep TimeStep;
     FProposedMove ProposedMove;
+};
+
+class USmoothWalkingMode : public USimpleWalkingMode {
+    float Acceleration;
+    float Deceleration;
+    float DirectionalAccelerationFactor;
+    float TurningStrength;
+    float AccelerationSmoothingTime;
+    float DecelerationSmoothingTime;
+    float AccelerationSmoothingCompensation;
+    float DecelerationSmoothingCompensation;
+    float VelocityDeadzoneThreshold;
+    float AccelerationDeadzoneThreshold;
+    float OutsideInfluenceSmoothingTime;
+    float FacingSmoothingTime;
+    bool bSmoothFacingWithDoubleSpring;
+    float FacingDeadzoneThreshold;
+    float AngularVelocityDeadzoneThreshold;
+};
+
+struct FSmoothWalkingState : public FMoverDataStructBase {
+    FVector SpringVelocity;
+    FVector SpringAcceleration;
+    FVector IntermediateVelocity;
+    FQuat IntermediateFacing;
+    FVector IntermediateAngularVelocity;
 };
 
 class USplineMovementPathPattern : public UPathedMovementPatternBase {
@@ -84060,12 +85778,18 @@ struct FTeleportEffect : public FInstantMovementEffect {
     FRotator TargetRotation;
 };
 
+struct FTeleportFailedEventData : public FMoverSimulationEventData {
+};
+
+struct FTeleportSucceededEventData : public FMoverSimulationEventData {
+};
+
 struct FTrajectorySampleInfo {
     FTransform Transform;
     FVector LinearVelocity;
     FVector InstantaneousAcceleration;
     FRotator AngularVelocity;
-    float SimTimeMs;
+    double SimTimeMs;
 };
 
 struct FTransitionEvalResult {
@@ -84074,7 +85798,7 @@ struct FTransitionEvalResult {
 
 class ITurnGeneratorInterface : public UInterface {
 
-    FRotator GetTurn(FRotator TargetOrientation, const FMoverTickStartData& FullStartState, const FMoverDefaultSyncState& MoverState, const FMoverTimeStep& TimeStep, const FProposedMove& ProposedMove, UMoverBlackboard* SimBlackboard);
+    FVector GetTurn(FRotator TargetOrientation, const FMoverTickStartData& FullStartState, const FMoverDefaultSyncState& MoverState, const FMoverTimeStep& TimeStep, const FProposedMove& ProposedMove, UMoverBlackboard* SimBlackboard);
 };
 
 struct FUpdateWaterSplineDataParams {
@@ -84412,6 +86136,7 @@ class UMovieGraphBlueprintLibrary : public UBlueprintFunctionLibrary {
     static FMovieGraphNamedResolution NamedResolutionFromProfile(const FName& InResolutionProfileName);
     static FMovieGraphNamedResolution NamedResolutionFromSize(const int32_t InResX, const int32_t InResY);
     static FString ResolveFilenameFormatArguments(FString InFormatString, const FMovieGraphFilenameResolveParams& InParams, FMovieGraphResolveArgs& OutMergedFormatArgs);
+    static FString ResolveFormatArguments(FString InFormatString, const FMovieGraphFilenameResolveParams& InParams, FMovieGraphResolveArgs& OutMergedFormatArgs);
     static int32_t ResolveVersionNumber(FMovieGraphFilenameResolveParams InParams, const bool bGetNextVersion);
 };
 
@@ -84456,7 +86181,7 @@ class UMovieGraphCollection : public UObject {
     void SetCollectionName(FString InName);
 };
 
-class UMovieGraphCollectionModifier : public UObject {
+class UMovieGraphCollectionModifier : public UMovieGraphModifierBase {
     TArray<UMovieGraphCollection*> Collections;
 
     void AddCollection(UMovieGraphCollection* Collection);
@@ -84663,8 +86388,11 @@ class UMovieGraphEvaluatedConfig : public UObject {
     TMap<FName, FMovieGraphEvaluatedBranchConfig> BranchConfigMapping;
 
     TArray<FName> GetBranchNames() const;
+    TArray<UMovieGraphConfig*> GetEvaluatedGraphs() const;
     UMovieGraphSettingNode* GetSettingForBranch(UClass* InClass, const FName InBranchName, bool bIncludeCDOs, bool bExactMatch) const;
     TArray<UMovieGraphSettingNode*> GetSettingsForBranch(UClass* InClass, const FName InBranchName, bool bIncludeCDOs, bool bExactMatch) const;
+    bool GetVariableStringValueByName(FString InVariableName, FString InDefaultValue, FString& OutVariableValue) const;
+    bool GetVariableValueByName(FString InVariableName, UMovieGraphValueContainer*& OutVariableValue) const;
 };
 
 struct FMovieGraphEvaluatedSettingsStack {
@@ -84682,6 +86410,11 @@ struct FMovieGraphEvaluationContext {
 
 struct FMovieGraphEvaluationContext_VisitedNodeInfo {
     TSet<UMovieGraphNode*> VisitedNodes;
+};
+
+class IMovieGraphEvaluationNodeInjector : public UInterface {
+
+    void InjectNodesPostEvaluation(const FName& InBranchName, UMovieGraphEvaluatedConfig* InEvaluatedConfig, TArray<UMovieGraphSettingNode*>& OutInjectedNodes);
 };
 
 struct FMovieGraphEvaluationResult {
@@ -84830,9 +86563,22 @@ class UMovieGraphMaterialModifier : public UMovieGraphCollectionModifier {
     bool bOverride_Material;
     TSoftObjectPtr<UMaterialInterface> Material;
 
-    void ApplyModifier(const UWorld* World);
     void SetMaterial(TSoftObjectPtr<UMaterialInterface> InMaterial);
-    void UndoModifier();
+};
+
+class UMovieGraphMaterialParameterCollectionModifier : public UMovieGraphModifierBase {
+    TSoftObjectPtr<UMaterialParameterCollection> MaterialParameterCollection;
+    TMap<FName, float> ScalarParameterUpdates;
+    TMap<FName, FLinearColor> VectorParameterUpdates;
+    TWeakObjectPtr<UWorld> CachedWorld;
+
+    void ClearParameterValues();
+};
+
+class UMovieGraphMaterialParameterCollectionModifierNode : public UMovieGraphSettingNode {
+    bool bOverride_MaterialParameterCollection;
+    TSoftObjectPtr<UMaterialParameterCollection> MaterialParameterCollection;
+    UMovieGraphMaterialParameterCollectionModifier* Modifier;
 };
 
 class UMovieGraphMember : public UMovieGraphValueContainer {
@@ -84863,6 +86609,13 @@ class UMovieGraphMetadataAttributeCollection : public UObject {
     TArray<FMovieGraphMetadataAttribute> MetadataAttributes;
 };
 
+class UMovieGraphModifierBase : public UObject {
+
+    void ApplyModifier(const UWorld* World);
+    FText GetModifierName();
+    void UndoModifier();
+};
+
 class UMovieGraphModifierNode : public UMovieGraphSettingNode {
     bool bOverride_ModifierName;
     FString ModifierName;
@@ -84873,15 +86626,22 @@ class UMovieGraphModifierNode : public UMovieGraphSettingNode {
     UMovieGraphMergeableModifierContainer* ModifiersContainer;
     TSet<FName> DisabledCollections;
 
-    void AddCollection(const FName& InCollectionName);
     UMovieGraphCollectionModifier* AddModifier(UClass* ModifierType);
     TArray<FName> GetCollections() const;
     UMovieGraphCollectionModifier* GetModifier(UClass* ModifierType) const;
     TArray<UMovieGraphCollectionModifier*> GetModifiers() const;
+    bool RemoveModifier(UClass* ModifierType);
+};
+
+class IMovieGraphModifierNodeInterface : public UInterface {
+
+    void AddCollection(const FName& InCollectionName);
+    TArray<FName> GetAllCollections() const;
+    TArray<UMovieGraphModifierBase*> GetAllModifiers() const;
     bool IsCollectionEnabled(const FName& InCollectionName) const;
     bool RemoveCollection(const FName& InCollectionName);
-    bool RemoveModifier(UClass* ModifierType);
     void SetCollectionEnabled(const FName& InCollectionName, const bool bIsCollectionEnabled);
+    bool SupportsCollections() const;
 };
 
 struct FMovieGraphNamedResolution {
@@ -84908,6 +86668,7 @@ class UMovieGraphNode : public UObject {
     UMovieGraphPin* GetInputPin(const FName& InPinLabel, const EMovieGraphPinQueryRequirement PinRequirement) const;
     TArray<FMovieGraphPinProperties> GetInputPinProperties() const;
     TArray<UMovieGraphPin*> GetInputPins() const;
+    bool GetNodeValidationErrors(const FName& InBranchName, const UMovieGraphEvaluatedConfig* InEvaluatedConfig, TArray<FText>& OutValidationErrors) const;
     UMovieGraphPin* GetOutputPin(const FName& InPinLabel) const;
     TArray<FMovieGraphPinProperties> GetOutputPinProperties() const;
     TArray<UMovieGraphPin*> GetOutputPins() const;
@@ -84920,6 +86681,17 @@ class UMovieGraphNode : public UObject {
 };
 
 class UMovieGraphOutput : public UMovieGraphInterfaceBase {
+};
+
+class UMovieGraphOutputBurnInNode : public UMovieGraphBurnInNode {
+    bool bOverride_OutputName;
+    bool bOverride_FileNameFormat;
+    bool bOverride_OutputRestriction;
+    bool bOverride_LayerNameFormat;
+    FString OutputName;
+    FSoftClassPath OutputRestriction;
+    FString FileNameFormat;
+    FString LayerNameFormat;
 };
 
 class UMovieGraphOutputNode : public UMovieGraphNode {
@@ -85058,13 +86830,16 @@ struct FMovieGraphRenderDataIdentifier {
 
 class UMovieGraphRenderLayer : public UObject {
     FName RenderLayerName;
-    TArray<UMovieGraphCollectionModifier*> Modifiers;
+    TArray<UMovieGraphModifierBase*> Modifiers;
 
+    void AddLayerModifier(UMovieGraphModifierBase* InModifier);
     void AddModifier(UMovieGraphCollectionModifier* Modifier);
     void Apply(const UWorld* World);
     UMovieGraphCollection* GetCollectionByName(FString Name) const;
+    TArray<UMovieGraphModifierBase*> GetLayerModifiers() const;
     TArray<UMovieGraphCollectionModifier*> GetModifiers() const;
     FName GetRenderLayerName() const;
+    void RemoveLayerModifier(UMovieGraphModifierBase* Modifier);
     void RemoveModifier(UMovieGraphCollectionModifier* Modifier);
     void Revert();
     void SetRenderLayerName(const FName& NewName);
@@ -85103,6 +86878,10 @@ struct FMovieGraphRenderOutputData {
 };
 
 class UMovieGraphRenderPassNode : public UMovieGraphSettingNode {
+    bool bOverride_RendererName;
+    bool bOverride_RendererSubName;
+    FString RendererName;
+    FString RendererSubName;
 };
 
 class UMovieGraphRenderPreviewWidget : public UUserWidget {
@@ -85124,10 +86903,8 @@ class UMovieGraphRenderPropertyModifier : public UMovieGraphCollectionModifier {
     bool bHoldout;
     bool bProcessEditorOnlyActors;
 
-    void ApplyModifier(const UWorld* World);
     bool IsHidden() const;
     void SetHidden(const bool bInIsHidden);
-    void UndoModifier();
 };
 
 class UMovieGraphRendererBase : public UObject {
@@ -85250,6 +87027,9 @@ struct FMovieGraphTimeStepData {
     FFrameNumber ShotFrameNumber;
 };
 
+struct FMovieGraphTokenResolveContext {
+};
+
 class IMovieGraphTraversableObject : public UInterface {
 };
 
@@ -85317,6 +87097,7 @@ class UMovieGraphVariableNode : public UMovieGraphNode {
     FMovieGraphPinProperties OutputPin;
 
     UMovieGraphVariable* GetVariable() const;
+    bool IsGlobalVariable() const;
     void SetVariable(UMovieGraphVariable* InVariable);
 };
 
@@ -85671,6 +87452,10 @@ class UMoviePipelineGameOverrideSetting : public UMoviePipelineSetting {
     bool bOverrideViewDistanceScale;
     int32_t ViewDistanceScale;
     bool bFlushGrassStreaming;
+    bool bOverrideGrassCullDistanceScale;
+    float GrassCullDistanceScale;
+    bool bOverrideGrassDensityScale;
+    float GrassDensityScale;
     bool bFlushStreamingManagers;
     bool bOverrideVirtualTextureFeedbackFactor;
     int32_t VirtualTextureFeedbackFactor;
@@ -85902,6 +87687,10 @@ class UMovieGraphMP4EncoderNode : public UMovieGraphVideoOutputNode {
     bool bOverride_bIncludeAudio;
     bool bOverride_OCIOConfiguration;
     bool bOverride_OCIOContext;
+    bool bOverride_bEnableBurnIn;
+    bool bOverride_BurnInClass;
+    bool bOverride_bCompositeOntoFinalImage;
+    bool bOverride_BurnInFileNameFormat;
     EMoviePipelineMP4EncodeRateControlMode EncodingRateControl;
     float AverageBitrateInMbps;
     float MaxBitrateInMbps;
@@ -85911,6 +87700,10 @@ class UMovieGraphMP4EncoderNode : public UMovieGraphVideoOutputNode {
     bool bIncludeAudio;
     FOpenColorIODisplayConfiguration OCIOConfiguration;
     TMap<FString, FString> OCIOContext;
+    bool bEnableBurnIn;
+    FSoftClassPath BurnInClass;
+    bool bCompositeOntoFinalImage;
+    FString BurnInFileNameFormat;
 };
 
 class UMoviePipelineMP4EncoderOutput : public UMoviePipelineVideoOutputBase {
@@ -85977,6 +87770,8 @@ class UMovieGraphDeferredRenderPassNode : public UMovieGraphImagePassBaseNode {
     bool bOverride_bAllowOCIO;
     bool bOverride_ViewModeIndex;
     bool bOverride_bWriteAllSamples;
+    bool bOverride_bIncludeBeautyRenderInOutput;
+    bool bOverride_PPMFileNameFormat;
     bool bOverride_AdditionalPostProcessMaterials;
     bool bOverride_bEnableHighResolutionTiling;
     bool bOverride_TileCount;
@@ -85989,6 +87784,8 @@ class UMovieGraphDeferredRenderPassNode : public UMovieGraphImagePassBaseNode {
     bool bDisableToneCurve;
     bool bAllowOCIO;
     uint8_t ViewModeIndex;
+    bool bIncludeBeautyRenderInOutput;
+    FString PPMFileNameFormat;
     TArray<FMoviePipelinePostProcessPass> AdditionalPostProcessMaterials;
     bool bEnableHighResolutionTiling;
     int32_t TileCount;
@@ -86010,22 +87807,58 @@ class UMovieGraphImageSequenceOutputNode : public UMovieGraphFileOutputNode {
 };
 
 class UMovieGraphImageSequenceOutputNode_BMP : public UMovieGraphImageSequenceOutputNode {
+    bool bOverride_bEnableBurnIn;
+    bool bOverride_BurnInClass;
+    bool bOverride_bCompositeOntoFinalImage;
+    bool bOverride_BurnInFileNameFormat;
+    bool bEnableBurnIn;
+    FSoftClassPath BurnInClass;
+    bool bCompositeOntoFinalImage;
+    FString BurnInFileNameFormat;
 };
 
 class UMovieGraphImageSequenceOutputNode_EXR : public UMovieGraphImageSequenceOutputNode {
     bool bOverride_Compression;
+    bool bOverride_LosslessCompression;
+    bool bOverride_bEnableBurnIn;
+    bool bOverride_BurnInClass;
+    bool bOverride_bCompositeOntoFinalImage;
+    bool bOverride_BurnInFileNameFormat;
     EEXRCompressionFormat Compression;
+    EEXRCompressionFormat LosslessCompression;
+    bool bEnableBurnIn;
+    FSoftClassPath BurnInClass;
+    bool bCompositeOntoFinalImage;
+    FString BurnInFileNameFormat;
 };
 
 class UMovieGraphImageSequenceOutputNode_JPG : public UMovieGraphImageSequenceOutputNode {
+    bool bOverride_bEnableBurnIn;
+    bool bOverride_BurnInClass;
+    bool bOverride_bCompositeOntoFinalImage;
+    bool bOverride_BurnInFileNameFormat;
+    bool bEnableBurnIn;
+    FSoftClassPath BurnInClass;
+    bool bCompositeOntoFinalImage;
+    FString BurnInFileNameFormat;
 };
 
 class UMovieGraphImageSequenceOutputNode_MultiLayerEXR : public UMovieGraphImageSequenceOutputNode_EXR {
     bool bOverride_bMultiPart;
+    bool bOverride_BurnInLayerNameFormat;
     bool bMultipart;
+    FString BurnInLayerNameFormat;
 };
 
 class UMovieGraphImageSequenceOutputNode_PNG : public UMovieGraphImageSequenceOutputNode {
+    bool bOverride_bEnableBurnIn;
+    bool bOverride_BurnInClass;
+    bool bOverride_bCompositeOntoFinalImage;
+    bool bOverride_BurnInFileNameFormat;
+    bool bEnableBurnIn;
+    FSoftClassPath BurnInClass;
+    bool bCompositeOntoFinalImage;
+    FString BurnInFileNameFormat;
 };
 
 class UMovieGraphPathTracerRenderPassNode : public UMovieGraphImagePassBaseNode {
@@ -86045,6 +87878,8 @@ class UMovieGraphPathTracerRenderPassNode : public UMovieGraphImagePassBaseNode 
     bool bOverride_bLightingComponents_IncludeVolume;
     bool bOverride_bLightingComponents_IncludeIndirectVolume;
     bool bOverride_bWriteAllSamples;
+    bool bOverride_bIncludeBeautyRenderInOutput;
+    bool bOverride_PPMFileNameFormat;
     bool bOverride_AdditionalPostProcessMaterials;
     bool bOverride_bEnableHighResolutionTiling;
     bool bOverride_TileCount;
@@ -86067,6 +87902,8 @@ class UMovieGraphPathTracerRenderPassNode : public UMovieGraphImagePassBaseNode 
     bool bLightingComponents_IncludeIndirectSpecular;
     bool bLightingComponents_IncludeVolume;
     bool bLightingComponents_IncludeIndirectVolume;
+    bool bIncludeBeautyRenderInOutput;
+    FString PPMFileNameFormat;
     TArray<FMoviePipelinePostProcessPass> AdditionalPostProcessMaterials;
     bool bEnableHighResolutionTiling;
     int32_t TileCount;
@@ -86131,6 +87968,7 @@ struct FMoviePipelinePostProcessPass {
     FString Name;
     TSoftObjectPtr<UMaterialInterface> Material;
     bool bHighPrecisionOutput;
+    bool bUseLosslessCompression;
 };
 
 class UMoviePipelineWaveOutput : public UMoviePipelineOutputBase {
@@ -86318,8 +88156,9 @@ enum class EMovieSceneSequenceFlags {
     Volatile = 1,
     BlockingEvaluation = 2,
     DynamicWeighting = 4,
+    LoopCuts = 8,
     InheritedFlags = 1,
-    EMovieSceneSequenceFlags_MAX = 8,
+    EMovieSceneSequenceFlags_MAX = 16,
 };
 
 enum class EMovieSceneServerClientMask {
@@ -86382,6 +88221,13 @@ enum class ESpawnOwnership {
     ESpawnOwnership_MAX = 3,
 };
 
+enum class ETestMovieSceneEnum {
+    One = 0,
+    Two = 1,
+    Three = 2,
+    ETestMovieSceneEnum_MAX = 3,
+};
+
 enum class EUpdateClockSource {
     Tick = 0,
     Platform = 1,
@@ -86435,7 +88281,7 @@ struct FMovieSceneAudioTriggerChannel : public FMovieSceneChannel {
     FMovieSceneKeyHandleMap KeyHandles;
 };
 
-struct FMovieSceneBinding {
+struct FMovieSceneBinding : public FMovieSceneDecorationContainer {
     FGuid ObjectGuid;
     FString BindingName;
     TArray<UMovieSceneTrack*> Tracks;
@@ -86499,6 +88345,7 @@ struct FMovieSceneBindingResolveParams {
 };
 
 struct FMovieSceneBindingResolveResult {
+    TArray<UObject*> Objects;
     UObject* Object;
 };
 
@@ -86696,6 +88543,7 @@ struct FMovieSceneDynamicBindingResolveParams {
 };
 
 struct FMovieSceneDynamicBindingResolveResult {
+    TArray<UObject*> Objects;
     UObject* Object;
     bool bIsPossessedObject;
 };
@@ -86810,6 +88658,7 @@ struct FMovieSceneEvaluationFieldEntityKey {
 struct FMovieSceneEvaluationFieldEntityMetaData {
     TSoftObjectPtr<UMovieSceneCondition> Condition;
     FString OverrideBoundPropertyPath;
+    FName NotifyFunctionName;
     FFrameNumber ForcedTime;
     ESectionEvaluationFlags Flags;
     bool bEvaluateInSequencePreRoll;
@@ -86947,7 +88796,7 @@ struct FMovieSceneFloatValue {
     uint8_t PaddingByte;
 };
 
-class UMovieSceneFolder : public UObject {
+class UMovieSceneFolder : public UMovieSceneDecorationContainerObject {
     FName FolderName;
     TArray<UMovieSceneFolder*> ChildFolders;
     TArray<UMovieSceneTrack*> ChildTracks;
@@ -87035,6 +88884,9 @@ class UMovieSceneMetaData : public UObject {
 };
 
 class IMovieSceneMetaDataInterface : public UInterface {
+};
+
+class UMovieSceneMuteSoloDecoration : public UObject {
 };
 
 class UMovieSceneNameableTrack : public UMovieSceneTrack {
@@ -87137,7 +88989,7 @@ class UMovieSceneRootInstantiatorSystem : public UMovieSceneEntityInstantiatorSy
 };
 
 struct FMovieSceneScalingAnchor {
-    FFrameNumber position;
+    FFrameNumber Position;
     int32_t Duration;
 };
 
@@ -87228,8 +89080,9 @@ struct FMovieSceneSectionTimingParametersFrames {
     FFrameNumber InnerEndOffset;
     FFrameNumber FirstLoopStartOffset;
     bool bLoop;
-    bool bClamp;
+    bool bClampToInnerRange;
     bool bReverse;
+    bool bClampToOuterRange;
 };
 
 struct FMovieSceneSectionTimingParametersSeconds {
@@ -87238,8 +89091,9 @@ struct FMovieSceneSectionTimingParametersSeconds {
     float InnerEndOffset;
     float FirstLoopStartOffset;
     bool bLoop;
-    bool bClamp;
+    bool bClampToInnerRange;
     bool bReverse;
+    bool bClampToOuterRange;
 };
 
 struct FMovieSceneSegment {
@@ -87496,7 +89350,7 @@ struct FMovieSceneSubSequenceData {
     bool bCanLoop;
     FMovieSceneSequenceInstanceDataPtr InstanceData;
     FName SectionPath;
-    TWeakObjectPtr<UMovieSceneCondition> WeakCondition;
+    TSoftObjectPtr<UMovieSceneCondition> WeakCondition;
     FGuid SubSectionSignature;
 };
 
@@ -87534,11 +89388,11 @@ struct FMovieSceneTimeWarpChannel : public FMovieSceneDoubleChannel {
 };
 
 struct FMovieSceneTimeWarpClamp {
-    FFrameNumber max;
+    FFrameNumber Max;
 };
 
 struct FMovieSceneTimeWarpClampFloat {
-    float max;
+    float Max;
 };
 
 class UMovieSceneTimeWarpCurve : public UMovieSceneTimeWarpGetter {
@@ -87674,6 +89528,9 @@ struct FMovieSceneTrackLabels {
     TArray<FString> Strings;
 };
 
+class UMovieSceneTrackRowDecoration : public UObject {
+};
+
 struct FMovieSceneTrackRowMetadata {
     FMovieSceneConditionContainer ConditionContainer;
 };
@@ -87742,10 +89599,19 @@ struct FSectionEvaluationData {
 };
 
 class ATestMovieSceneArrayPropertiesActor : public AActor {
+    bool TestBool;
+    ETestMovieSceneEnum TestEnum;
+    int32_t TestInt32;
+    UTestMovieSceneObject* TestObject;
     FVector TestVector;
     TArray<float> MultipleFloats;
     FTestMovieSceneStruct SingleStruct;
     TArray<FTestMovieSceneStruct> MultipleStructs;
+    FInstancedStruct SingleInstancedStruct;
+    TArray<FInstancedStruct> MultipleInstancedStructs;
+    float TestSetterFloat;
+
+    void SetTestSetterFloat(float InValue);
 };
 
 class UTestMovieSceneEvalHookSection : public UMovieSceneHookSection {
@@ -87758,6 +89624,9 @@ class UTestMovieSceneEvalHookTrack : public UMovieSceneTrack {
 struct FTestMovieSceneEvalTemplate : public FMovieSceneEvalTemplate {
 };
 
+class UTestMovieSceneObject : public UObject {
+};
+
 class UTestMovieSceneSection : public UMovieSceneSection {
 };
 
@@ -87768,7 +89637,15 @@ class UTestMovieSceneSequence : public UMovieSceneSequence {
 struct FTestMovieSceneStruct {
     float First;
     float Second;
+    ETestMovieSceneEnum Enum;
     FVector Vector;
+    TArray<int32_t> MultipleIntegers;
+    TArray<FVector> MultipleVectors;
+};
+
+struct FTestMovieSceneStruct2 {
+    float First;
+    float Second;
 };
 
 class UTestMovieSceneSubSection : public UMovieSceneSubSection {
@@ -88171,14 +90048,14 @@ struct FMovieScene3DRotationKeyStruct : public FMovieSceneKeyStruct {
 };
 
 struct FMovieScene3DScaleKeyStruct : public FMovieSceneKeyStruct {
-    FVector3f Scale;
+    FVector Scale;
     FFrameNumber Time;
 };
 
 struct FMovieScene3DTransformKeyStruct : public FMovieSceneKeyStruct {
     FVector Location;
     FRotator Rotation;
-    FVector3f Scale;
+    FVector Scale;
     FFrameNumber Time;
 };
 
@@ -88491,8 +90368,8 @@ class UMovieSceneComponentMaterialParameterSection : public UMovieSceneSection {
     TArray<FScalarMaterialParameterInfoAndCurve> ScalarParameterInfosAndCurves;
     TArray<FColorMaterialParameterInfoAndCurves> ColorParameterInfosAndCurves;
 
-    void AddColorParameterKey(const FMaterialParameterInfo& InParameterInfo, FFrameNumber InTime, FLinearColor InValue, FString InLayerName, FString InAssetName, const FParameterChannelNames& InChannelNames);
-    void AddScalarParameterKey(const FMaterialParameterInfo& InParameterInfo, FFrameNumber InTime, float InValue, FString InLayerName, FString InAssetName);
+    void AddColorParameterKey(const FMaterialParameterInfo& InParameterInfo, FFrameNumber InTime, FLinearColor InValue, FString InLayerName, FString InAssetName, const FParameterChannelNames& InChannelNames, EMovieSceneKeyInterpolation DefaultInterpolation);
+    void AddScalarParameterKey(const FMaterialParameterInfo& InParameterInfo, FFrameNumber InTime, float InValue, FString InLayerName, FString InAssetName, EMovieSceneKeyInterpolation DefaultInterpolation);
     bool RemoveColorParameter(const FMaterialParameterInfo& InParameterInfo);
     bool RemoveScalarParameter(const FMaterialParameterInfo& InParameterInfo);
 };
@@ -88845,11 +90722,11 @@ class UMovieSceneParameterSection : public UMovieSceneSection {
     TArray<FTransformParameterNameAndCurves> TransformParameterNamesAndCurves;
 
     void AddBoolParameterKey(FName InParameterName, FFrameNumber InTime, bool InValue);
-    void AddColorParameterKey(FName InParameterName, FFrameNumber InTime, FLinearColor InValue);
-    void AddScalarParameterKey(FName InParameterName, FFrameNumber InTime, float InValue);
-    void AddTransformParameterKey(FName InParameterName, FFrameNumber InTime, const FTransform& InValue);
-    void AddVector2DParameterKey(FName InParameterName, FFrameNumber InTime, FVector2D InValue);
-    void AddVectorParameterKey(FName InParameterName, FFrameNumber InTime, FVector InValue);
+    void AddColorParameterKey(FName InParameterName, FFrameNumber InTime, FLinearColor InValue, EMovieSceneKeyInterpolation DefaultInterpolation);
+    void AddScalarParameterKey(FName InParameterName, FFrameNumber InTime, float InValue, EMovieSceneKeyInterpolation DefaultInterpolation);
+    void AddTransformParameterKey(FName InParameterName, FFrameNumber InTime, const FTransform& InValue, EMovieSceneKeyInterpolation DefaultInterpolation);
+    void AddVector2DParameterKey(FName InParameterName, FFrameNumber InTime, FVector2D InValue, EMovieSceneKeyInterpolation DefaultInterpolation);
+    void AddVectorParameterKey(FName InParameterName, FFrameNumber InTime, FVector InValue, EMovieSceneKeyInterpolation DefaultInterpolation);
     void GetParameterNames(TSet<FName>& ParameterNames) const;
     bool RemoveBoolParameter(FName InParameterName);
     bool RemoveColorParameter(FName InParameterName);
@@ -88945,6 +90822,9 @@ class UMovieScenePrimitiveMaterialTrack : public UMovieScenePropertyTrack {
 };
 
 class UMovieScenePropertyInstantiatorSystem : public UMovieSceneEntityInstantiatorSystem {
+};
+
+class UMovieScenePropertyNotificationSystem : public UMovieSceneEntitySystem {
 };
 
 class UMovieScenePropertySystem : public UMovieSceneEntitySystem {
@@ -89107,6 +90987,24 @@ class UMovieSceneTestSequence : public UMovieSceneSequence {
     TArray<FGuid> BindingGuids;
 };
 
+struct FMovieSceneTextChannel : public FMovieSceneChannel {
+    TArray<FFrameNumber> Times;
+    TArray<FText> Values;
+    FText DefaultValue;
+    bool bHasDefaultValue;
+    FMovieSceneKeyHandleMap KeyHandles;
+};
+
+class UMovieSceneTextPropertySystem : public UMovieScenePropertySystem {
+};
+
+class UMovieSceneTextSection : public UMovieSceneSection {
+    FMovieSceneTextChannel TextChannel;
+};
+
+class UMovieSceneTextTrack : public UMovieScenePropertyTrack {
+};
+
 class UMovieSceneTracksSettings : public UObject {
     bool bPreviewCameraCutsInSimulate;
 };
@@ -89181,6 +91079,9 @@ struct FScalarParameterNameAndCurve : public FBaseParameterNameAndValue {
 };
 
 class UStringChannelEvaluatorSystem : public UMovieSceneEntitySystem {
+};
+
+class UTextChannelEvaluatorSystem : public UMovieSceneEntitySystem {
 };
 
 struct FTransformParameterNameAndCurves : public FBaseParameterNameAndValue {
@@ -89435,7 +91336,7 @@ struct FNamingTokenResultData {
 
 struct FNamingTokenValueData {
     FString TokenKey;
-    FString ProvidedNamespace;
+    FString TokenNamespace;
     FText TokenValue;
     bool bWasEvaluated;
 };
@@ -89444,6 +91345,7 @@ class UNamingTokens : public UObject {
     TArray<FNamingTokenData> CustomTokens;
     FNamingTokensEvaluationData CurrentEvaluationData;
     FString Namespace;
+    FText NamespaceDisplayName;
 
     FDateTime GetCurrentDateTime() const;
     void OnPostEvaluate();
@@ -89455,6 +91357,7 @@ class UNamingTokensEngineSubsystem : public UEngineSubsystem {
     TMap<FString, UNamingTokens*> CachedNamingTokens;
 
     void ClearCachedNamingTokens();
+    TArray<FNamingTokenValueData> EvaluateTokenList(const TArray<FString>& InTokenList, const FNamingTokenFilterArgs& InFilter, const TArray<UObject*>& InContexts);
     FNamingTokenResultData EvaluateTokenString(FString InTokenString, const FNamingTokenFilterArgs& InFilter, const TArray<UObject*>& InContexts);
     FNamingTokenResultData EvaluateTokenText(const FText& InTokenText, const FNamingTokenFilterArgs& InFilter, const TArray<UObject*>& InContexts);
     TArray<FString> GetAllNamespaces() const;
@@ -89470,6 +91373,35 @@ class UNamingTokensEngineSubsystem : public UEngineSubsystem {
 struct FNamingTokensEvaluationData {
     FDateTime CurrentDateTime;
     TArray<UObject*> Contexts;
+};
+
+class UNamingTokensEditableText : public UMultiLineEditableText {
+    FNamingTokenFilterArgs FilterArgs;
+    bool bEnableSuggestionDropdown;
+    bool bIsMultiline;
+    bool bDisplayTokenIcon;
+    bool bDisplayErrorMessage;
+    bool bDisplayBorderImage;
+    FTextBlockStyle ArgumentStyle;
+    FSlateColor BackgroundColor;
+    bool bCanDisplayResolvedText;
+    FMulticastInlineDelegate OnPreEvaluateNamingTokens;
+    TArray<UObject*> Contexts;
+
+    bool GetCanDisplayResolvedText() const;
+    bool GetDisplayBorderImage() const;
+    bool GetDisplayErrorMessage() const;
+    bool GetDisplayTokenIcon() const;
+    FText GetResolvedText() const;
+    FText GetTokenizedText() const;
+    void OnPreEvaluateNamingTokens__DelegateSignature();
+    void SetBackgroundColor(const FSlateColor& InColor);
+    void SetCanDisplayResolvedText(bool bValue);
+    void SetContexts(const TArray<UObject*>& InContexts);
+    void SetDisplayBorderImage(bool bValue);
+    void SetDisplayErrorMessage(bool bValue);
+    void SetDisplayTokenIcon(bool bValue);
+    void SetWidgetArgumentStyle(const FTextBlockStyle& InWidgetStyle);
 };
 
 class AAbstractNavData : public ANavigationData {
@@ -89667,6 +91599,25 @@ struct FNavLinkCustomInstanceData : public FActorComponentInstanceData {
 };
 
 class INavLinkCustomInterface : public UInterface {
+};
+
+struct FNavLinkGenerationJumpConfig {
+    bool bEnabled;
+    FName Name;
+    float JumpLength;
+    float JumpDistanceFromEdge;
+    float JumpMaxDepth;
+    float JumpHeight;
+    float JumpEndsHeightTolerance;
+    float SamplingSeparationFactor;
+    float FilterDistanceThreshold;
+    uint16_t LinkBuilderFlags;
+    UClass* DownDirectionAreaClass;
+    UClass* UpDirectionAreaClass;
+    UClass* LinkProxyClass;
+    FNavLinkId LinkProxyId;
+    UBaseGeneratedNavLinksProxy* LinkProxy;
+    bool bLinkProxyRegistered;
 };
 
 struct FNavLinkGenerationJumpDownConfig {
@@ -89950,6 +91901,7 @@ class ARecastNavMesh : public ANavigationData {
     bool bDrawPolygonLabels;
     bool bDrawDefaultPolygonCost;
     bool bDrawPolygonFlags;
+    bool bDrawPolygonAreaIDs;
     bool bDrawLabelsOnPathNodes;
     bool bDrawNavLinks;
     bool bDrawFailedNavLinks;
@@ -90008,7 +91960,7 @@ class ARecastNavMesh : public ANavigationData {
     double TimeSliceLongDurationDebug;
     uint32_t InvokerTilePriorityBumpDistanceThresholdInTileUnits;
     uint8_t InvokerTilePriorityBumpIncrease;
-    FNavLinkGenerationJumpDownConfig NavLinkJumpDownConfig;
+    TArray<FNavLinkGenerationJumpConfig> NavLinkJumpConfigs;
     bool bUseVoxelCache;
     float TileSetUpdateInterval;
     float HeuristicScale;
@@ -90045,6 +91997,7 @@ struct FRecastNavMeshTileGenerationDebug {
     bool bUseMaxTileCoordinate;
     uint16_t LinkGenerationDebugFlags;
     int32_t LinkGenerationSelectedEdge;
+    int32_t LinkGenerationSelectedConfig;
 };
 
 class USplineNavModifierComponent : public UNavModifierComponent {
@@ -90372,7 +92325,7 @@ class UAsyncNiagaraCaptureSimCache : public UCancellableAsyncAction {
 };
 
 struct FBasicParticleData {
-    FVector position;
+    FVector Position;
     float Size;
     FVector Velocity;
 };
@@ -90808,17 +92761,72 @@ enum class ENiagaraDeviceProfileRedirectMode {
     ENiagaraDeviceProfileRedirectMode_MAX = 2,
 };
 
+enum class ENiagaraDistributionAddressMode {
+    Clamp = 0,
+    Wrap = 1,
+    ENiagaraDistributionAddressMode_MAX = 2,
+};
+
+enum class ENiagaraDistributionInitialLookupValueMode {
+    Random = 255,
+    UniqueID = 0,
+    ENiagaraDistributionInitialLookupValueMode_MAX = 256,
+};
+
+enum class ENiagaraDistributionInterpolationMode {
+    Linear = 0,
+    None = 1,
+    ENiagaraDistributionInterpolationMode_MAX = 2,
+};
+
+enum class ENiagaraDistributionLookupValueMode {
+    Random = 255,
+    ParticlesNormalizedAge = 0,
+    ENiagaraDistributionLookupValueMode_MAX = 256,
+};
+
 enum class ENiagaraDistributionMode {
-    Binding = 0,
-    Expression = 1,
-    UniformConstant = 2,
-    NonUniformConstant = 3,
-    UniformRange = 4,
-    NonUniformRange = 5,
-    UniformCurve = 6,
-    NonUniformCurve = 7,
-    ColorGradient = 8,
-    ENiagaraDistributionMode_MAX = 9,
+    Array = 0,
+    Binding = 1,
+    Expression = 2,
+    UniformConstant = 3,
+    NonUniformConstant = 4,
+    UniformRange = 5,
+    NonUniformRange = 6,
+    UniformCurve = 7,
+    NonUniformCurve = 8,
+    ColorGradient = 9,
+    ENiagaraDistributionMode_MAX = 10,
+};
+
+enum class ENiagaraDistributionTimeRangeMode {
+    Direct = 0,
+    Normalized = 1,
+    Custom = 2,
+    ENiagaraDistributionTimeRangeMode_MAX = 3,
+};
+
+enum class ENiagaraEditorPreviewActorPlaybackType {
+    Once = 0,
+    Looping = 1,
+    PingPong = 2,
+    ENiagaraEditorPreviewActorPlaybackType_MAX = 3,
+};
+
+enum class ENiagaraEditorPreviewActorRotationMode {
+    None = 0,
+    DirectionOfTravel = 1,
+    Blueprint = 2,
+    ENiagaraEditorPreviewActorRotationMode_MAX = 3,
+};
+
+enum class ENiagaraEditorPreviewActorShapeType {
+    Circle = 0,
+    Square = 1,
+    Triangle = 2,
+    Custom = 3,
+    Blueprint = 4,
+    ENiagaraEditorPreviewActorShapeType_MAX = 5,
 };
 
 enum class ENiagaraEmitterCalculateBoundMode {
@@ -91471,6 +93479,17 @@ class UMovieSceneNiagaraSystemSpawnSection : public UMovieSceneSection {
     ENiagaraSystemSpawnSectionEndBehavior SectionEndBehavior;
     ENiagaraAgeUpdateMode AgeUpdateMode;
     bool bAllowScalability;
+
+    ENiagaraAgeUpdateMode GetAgeUpdateMode() const;
+    bool GetAllowScalability() const;
+    ENiagaraSystemSpawnSectionEndBehavior GetSectionEndBehavior() const;
+    ENiagaraSystemSpawnSectionEvaluateBehavior GetSectionEvaluateBehavior() const;
+    ENiagaraSystemSpawnSectionStartBehavior GetSectionStartBehavior() const;
+    void SetAgeUpdateMode(ENiagaraAgeUpdateMode InMode);
+    void SetAllowScalability(bool bInAllowScalability);
+    void SetSectionEndBehavior(ENiagaraSystemSpawnSectionEndBehavior InBehavior);
+    void SetSectionEvaluateBehavior(ENiagaraSystemSpawnSectionEvaluateBehavior InBehavior);
+    void SetSectionStartBehavior(ENiagaraSystemSpawnSectionStartBehavior InBehavior);
 };
 
 class UMovieSceneNiagaraSystemTrack : public UMovieSceneNiagaraTrack {
@@ -91510,6 +93529,47 @@ struct FNCPoolElement {
     UNiagaraComponent* Component;
 };
 
+struct FNDCAccessContext : public FNDCAccessContextBase {
+    FVector Location;
+    bool bOverrideLocation;
+    bool bOverrideSystemToSpawn;
+    UObject* SystemToSpawn;
+    TArray<FNDCSpawnedSystemRef> SpawnedSystems;
+};
+
+struct FNDCAccessContextBase {
+    USceneComponent* OwningComponent;
+    bool bIsAutoLinkingSystem;
+};
+
+struct FNDCAccessContextInst {
+    FInstancedStruct AccessContext;
+};
+
+struct FNDCAccessContextLegacy : public FNDCAccessContextBase {
+    FVector Location;
+    bool bOverrideLocation;
+};
+
+struct FNDCAccessContext_GameplayBurst : public FNDCAccessContext_MapBase {
+    bool bAttachedToOwningComponent;
+    bool bForceAttachToOwningComponent;
+    bool bOverrideCellSize;
+    bool bOverrideBoundsPadding;
+    FVector CellSizeOverride;
+    FVector SystemBoundsPadding;
+    FGameplayTag GameplayTag;
+};
+
+struct FNDCAccessContext_MapBase : public FNDCAccessContext {
+};
+
+struct FNDCGameplayBurstAttachmentSettings {
+    float SpeedThreshold;
+    FGameplayTagContainer GameplayTags;
+    TArray<UClass*> ComponentTypes;
+};
+
 struct FNDCIsland {
     UNiagaraDataChannelHandler_Islands* Owner;
     FBoxSphereBounds Bounds;
@@ -91519,6 +93579,26 @@ struct FNDCIsland {
 struct FNDCIslandDebugDrawSettings {
     bool bEnabled;
     bool bShowIslandBounds;
+};
+
+struct FNDCMapEntry {
+    FInstancedStruct EntryData;
+};
+
+struct FNDCMapEntryBase {
+    UNiagaraDataChannelHandler_MapBase* Owner;
+    TArray<UNiagaraComponent*> SpawnedComponents;
+    float LastUsedTime;
+};
+
+struct FNDCMapEntry_GameplayBurst : public FNDCMapEntryBase {
+};
+
+struct FNDCMapKey {
+};
+
+struct FNDCSpawnedSystemRef {
+    TWeakObjectPtr<UNiagaraComponent> SpawnedSystem;
 };
 
 class UNDIArraySimCacheData : public UObject {
@@ -91575,6 +93655,33 @@ struct FNDIDataChannelWriteSimCacheFrameBuffer {
 
 struct FNDIDataChannel_GPUScriptParameterAccessInfo {
     TArray<FNiagaraVariableBase> SortedParameters;
+};
+
+struct FNDIDistributionIntArrayEntry {
+    int32_t Value;
+    float Weight;
+};
+
+struct FNDIDynamicMeshSimCacheFrame {
+    uint32_t NumTriangles;
+    uint32_t NumVertices;
+    uint32_t NumTexCoords;
+    FBox LocalBounds;
+    uint32_t VertexBufferSize;
+    uint32_t PositionOffset;
+    uint32_t TangentBasisOffset;
+    uint32_t TexCoordOffset;
+    uint32_t ColorOffset;
+    TArray<uint8_t> IndexData;
+    TArray<uint8_t> VertexData;
+    TArray<FNDIDynamicMeshSimCacheSection> Sections;
+};
+
+struct FNDIDynamicMeshSimCacheSection {
+    uint32_t TriangleOffset;
+    uint32_t MaxTriangles;
+    uint32_t AllocatedTriangles;
+    UMaterialInterface* Material;
 };
 
 class UNDILandscapeSimCacheData : public UObject {
@@ -91862,6 +93969,16 @@ class UNiagaraComponent : public UFXSystemComponent {
     UNiagaraSimCache* GetSimCache() const;
     FBox GetSystemFixedBounds() const;
     ENiagaraTickBehavior GetTickBehavior() const;
+    bool GetVariableBool(FName InVariableName, bool& bIsValid) const;
+    FLinearColor GetVariableColor(FName InVariableName, bool& bIsValid) const;
+    float GetVariableFloat(FName InVariableName, bool& bIsValid) const;
+    int32_t GetVariableInt(FName InVariableName, bool& bIsValid) const;
+    FMatrix GetVariableMatrix(FName InVariableName, bool& bIsValid) const;
+    FVector GetVariablePosition(FName InVariableName, bool& bIsValid) const;
+    FQuat GetVariableQuat(FName InVariableName, bool& bIsValid) const;
+    FVector2D GetVariableVec2(FName InVariableName, bool& bIsValid) const;
+    FVector GetVariableVec3(FName InVariableName, bool& bIsValid) const;
+    FVector4 GetVariableVec4(FName InVariableName, bool& bIsValid) const;
     void InitForPerformanceBaseline();
     bool IsPaused() const;
     void ReinitializeSystem();
@@ -91983,7 +94100,12 @@ class UNiagaraDataChannelHandler : public UObject {
     UNiagaraDataChannelReader* GetDataChannelReader();
     UNiagaraDataChannelWriter* GetDataChannelWriter();
     void SubscribeToDataChannelUpdates(FDelegate UpdateDelegate, FNiagaraDataChannelSearchParameters SearchParams, int32_t& UnsubscribeToken);
+    void SubscribeToDataChannelUpdates_WithContext(FDelegate UpdateDelegate, FNDCAccessContextInst& AccessContext, int32_t& UnsubscribeToken);
     void UnsubscribeFromDataChannelUpdates(const int32_t& UnsubscribeToken);
+};
+
+class UNiagaraDataChannelHandler_GameplayBurst : public UNiagaraDataChannelHandler_MapBase {
+    FNDCGameplayBurstAttachmentSettings AttachmentSettings;
 };
 
 class UNiagaraDataChannelHandler_Global : public UNiagaraDataChannelHandler {
@@ -91995,16 +94117,36 @@ class UNiagaraDataChannelHandler_Islands : public UNiagaraDataChannelHandler {
     TArray<FNDCIsland> IslandPool;
 };
 
+class UNiagaraDataChannelHandler_MapBase : public UNiagaraDataChannelHandler {
+    TArray<FNDCMapEntry> EntryPool;
+    TMap<UNiagaraComponent*, int32_t> SpawnedComponentsToActiveEntry;
+    UObject* DefaultSystemToSpawn;
+};
+
 class UNiagaraDataChannelLibrary : public UBlueprintFunctionLibrary {
 
     static int32_t GetDataChannelElementCount(const UObject* WorldContextObject, const UNiagaraDataChannelAsset* Channel, FNiagaraDataChannelSearchParameters SearchParams, bool bReadPreviousFrame);
+    static int32_t GetDataChannelElementCount_WithContext(const UObject* WorldContextObject, const UNiagaraDataChannelAsset* Channel, FNDCAccessContextInst& AccessContext, bool bReadPreviousFrame);
+    static void GetMembersInNDCAccessContextInstance(const FNDCAccessContextInst& AccessContext, UScriptStruct* ContextStruct);
     static UNiagaraDataChannelHandler* GetNiagaraDataChannel(const UObject* WorldContextObject, const UNiagaraDataChannelAsset* Channel);
+    static void GetSinglePropertyInNDCAccessContextInstance(const FNDCAccessContextInst& AccessContext, UScriptStruct* ContextStruct, FName PropertyName, int32_t& Value);
+    static FNDCAccessContextInst GetUsableAccessContextFromNDC(const UNiagaraDataChannelAsset* DataChannel);
+    static FNDCAccessContextInst GetUsableAccessContextFromNDCRef(const FNiagaraDataChannelReference& NDCRef);
+    static FNDCAccessContextInst MakeNDCAccessContextInstance(UScriptStruct* ContextStruct);
+    static FNDCAccessContextInst PrepareAccessContextFromNDCRef(FNiagaraDataChannelReference& NDCRef);
     static UNiagaraDataChannelReader* ReadFromNiagaraDataChannel(const UObject* WorldContextObject, const UNiagaraDataChannelAsset* Channel, FNiagaraDataChannelSearchParameters SearchParams, bool bReadPreviousFrame);
     static void ReadFromNiagaraDataChannelSingle(const UObject* WorldContextObject, const UNiagaraDataChannelAsset* Channel, int32_t Index, FNiagaraDataChannelSearchParameters SearchParams, bool bReadPreviousFrame, ENiagartaDataChannelReadResult& ReadResult);
+    static void ReadFromNiagaraDataChannelSingle_WithContext(const UObject* WorldContextObject, const UNiagaraDataChannelAsset* Channel, int32_t Index, FNDCAccessContextInst& AccessContext, bool bReadPreviousFrame, ENiagartaDataChannelReadResult& ReadResult);
+    static UNiagaraDataChannelReader* ReadFromNiagaraDataChannel_WithContext(const UObject* WorldContextObject, const UNiagaraDataChannelAsset* Channel, FNDCAccessContextInst& AccessContext, bool bReadPreviousFrame);
+    static void SetMembersInNDCAccessContextInstance(FNDCAccessContextInst& AccessContext, UScriptStruct* ContextStruct);
+    static void SetSinglePropertyInNDCAccessContextInstance(FNDCAccessContextInst& AccessContext, UScriptStruct* ContextStruct, FName PropertyName, const int32_t& Value);
     static void SubscribeToNiagaraDataChannel(const UObject* WorldContextObject, const UNiagaraDataChannelAsset* Channel, FNiagaraDataChannelSearchParameters SearchParams, const FDelegate& UpdateDelegate, int32_t& UnsubscribeToken);
+    static void SubscribeToNiagaraDataChannel_WithContext(const UObject* WorldContextObject, const UNiagaraDataChannelAsset* Channel, FNDCAccessContextInst& AccessContext, const FDelegate& UpdateDelegate, int32_t& UnsubscribeToken);
     static void UnsubscribeFromNiagaraDataChannel(const UObject* WorldContextObject, const UNiagaraDataChannelAsset* Channel, const int32_t& UnsubscribeToken);
     static UNiagaraDataChannelWriter* WriteToNiagaraDataChannel(const UObject* WorldContextObject, const UNiagaraDataChannelAsset* Channel, FNiagaraDataChannelSearchParameters SearchParams, int32_t Count, bool bVisibleToGame, bool bVisibleToCPU, bool bVisibleToGPU, FString DebugSource);
     static void WriteToNiagaraDataChannelSingle(const UObject* WorldContextObject, const UNiagaraDataChannelAsset* Channel, FNiagaraDataChannelSearchParameters SearchParams, bool bVisibleToBlueprint, bool bVisibleToNiagaraCPU, bool bVisibleToNiagaraGPU);
+    static void WriteToNiagaraDataChannelSingle_WithContext(const UObject* WorldContextObject, const UNiagaraDataChannelAsset* Channel, FNDCAccessContextInst& AccessContext, bool bVisibleToBlueprint, bool bVisibleToNiagaraCPU, bool bVisibleToNiagaraGPU);
+    static UNiagaraDataChannelWriter* WriteToNiagaraDataChannel_WithContext(const UObject* WorldContextObject, const UNiagaraDataChannelAsset* Channel, FNDCAccessContextInst& AccessContext, int32_t Count, bool bVisibleToBlueprint, bool bVisibleToNiagaraCPU, bool bVisibleToNiagaraGPU, FString DebugSource);
 };
 
 class UNiagaraDataChannelReader : public UObject {
@@ -92024,6 +94166,12 @@ class UNiagaraDataChannelReader : public UObject {
     FVector ReadVector(FName VarName, int32_t Index, bool& IsValid) const;
     FVector2D ReadVector2D(FName VarName, int32_t Index, bool& IsValid) const;
     FVector4 ReadVector4(FName VarName, int32_t Index, bool& IsValid) const;
+};
+
+struct FNiagaraDataChannelReference {
+    UNiagaraDataChannelAsset* DataChannel;
+    FNDCAccessContextInst AccessContext;
+    bool bCustomAccessContext;
 };
 
 struct FNiagaraDataChannelSearchParameters {
@@ -92061,6 +94209,12 @@ class UNiagaraDataChannelWriter : public UObject {
     void WriteVector4(FName VarName, int32_t Index, FVector4 InData);
 };
 
+class UNiagaraDataChannel_GameplayBurst : public UNiagaraDataChannel_MapBase {
+    FVector CellSize;
+    FVector SystemBoundsPadding;
+    FNDCGameplayBurstAttachmentSettings AttachmentSettings;
+};
+
 class UNiagaraDataChannel_Global : public UNiagaraDataChannel {
 };
 
@@ -92073,6 +94227,10 @@ class UNiagaraDataChannel_Islands : public UNiagaraDataChannel {
     int32_t IslandPoolSize;
     FNDCIslandDebugDrawSettings DebugDrawSettings;
     TArray<UNiagaraSystem*> SystemsInternal;
+};
+
+class UNiagaraDataChannel_MapBase : public UNiagaraDataChannel {
+    UObject* DefaultSystemToSpawn;
 };
 
 class UNiagaraDataInterface : public UNiagaraDataInterfaceBase {
@@ -92102,6 +94260,13 @@ class UNiagaraDataInterfaceArrayBool : public UNiagaraDataInterfaceArray {
 
 class UNiagaraDataInterfaceArrayColor : public UNiagaraDataInterfaceArray {
     TArray<FLinearColor> ColorData;
+};
+
+class UNiagaraDataInterfaceArrayDistributionInt : public UNiagaraDataInterface {
+    TArray<FNDIDistributionIntArrayEntry> ArrayData;
+    TArray<uint8_t> BuiltTableData;
+
+    static void SetNiagaraArrayDistributionInt(UNiagaraComponent* NiagaraComponent, FName OverrideName, const TArray<FNDIDistributionIntArrayEntry>& ArrayData);
 };
 
 class UNiagaraDataInterfaceArrayFloat : public UNiagaraDataInterfaceArray {
@@ -92286,6 +94451,8 @@ class UNiagaraDataInterfaceCurveBase : public UNiagaraDataInterface {
 
 class UNiagaraDataInterfaceDataChannelRead : public UNiagaraDataInterfaceRWBase {
     UNiagaraDataChannelAsset* Channel;
+    FNDCAccessContextInst AccessContext;
+    bool bAutoLinkToSpawningNDC;
     bool bReadCurrentFrame;
     bool bUpdateSourceDataEveryTick;
     bool bOverrideSpawnGroupToDataChannelIndex;
@@ -92302,6 +94469,7 @@ class UNiagaraDataInterfaceDataChannelWrite : public UNiagaraDataInterface {
     bool bUpdateDestinationDataEveryTick;
     bool bOnlyWriteOnceOnSubticks;
     UNiagaraDataChannelAsset* Channel;
+    FNDCAccessContextInst AccessContext;
     FNDIDataChannelWriteCompiledData CompiledData;
 };
 
@@ -92325,6 +94493,12 @@ class UNiagaraDataInterfaceDynamicMesh : public UNiagaraDataInterface {
     bool bHasTangentBasis;
     bool bClearTrianglesPerFrame;
     FBox DefaultBounds;
+};
+
+class UNiagaraDataInterfaceDynamicMeshSimCacheData : public UObject {
+    TArray<FNDIDynamicMeshSimCacheFrame> UniqueFrames;
+    TArray<int32_t> CpuFrameIndices;
+    TArray<int32_t> GpuFrameIndices;
 };
 
 struct FNiagaraDataInterfaceEmitterBinding {
@@ -92409,6 +94583,16 @@ class UNiagaraDataInterfaceLandscape : public UNiagaraDataInterface {
     ENDILandscape_SourceMode SourceMode;
     TArray<UPhysicalMaterial*> PhysicalMaterials;
     bool bVirtualTexturesSupported;
+};
+
+class UNiagaraDataInterfaceMaterialInstanceDynamic : public UNiagaraDataInterface {
+    UMaterialInstanceDynamic* DefaultMaterialInst;
+    FNiagaraParameterBinding InstancedMaterialParamBinding;
+};
+
+class UNiagaraDataInterfaceMaterialParameterCollection : public UNiagaraDataInterface {
+    UMaterialParameterCollection* DefaultCollection;
+    FNiagaraParameterBinding CollectionBinding;
 };
 
 class UNiagaraDataInterfaceMemoryBuffer : public UNiagaraDataInterface {
@@ -92517,6 +94701,8 @@ class UNiagaraDataInterfaceSceneCapture2D : public UNiagaraDataInterface {
     float ManagedOrthoWidth;
     bool bManagedCaptureEveryFrame;
     bool bManagedCaptureOnMovement;
+    bool bManagedHideAttachComponent;
+    TArray<AActor*> ManagedHidenActors;
     TArray<AActor*> ManagedShowOnlyActors;
     TMap<uint64_t, USceneCaptureComponent2D*> ManagedCaptureComponents;
 
@@ -92655,6 +94841,11 @@ class UNiagaraDataInterfaceVectorField : public UNiagaraDataInterface {
 
 class UNiagaraDataInterfaceVirtualTexture : public UNiagaraDataInterface {
     URuntimeVirtualTexture* Texture;
+    FNiagaraUserParameterBinding TextureUserParameter;
+};
+
+class UNiagaraDataInterfaceVirtualTextureSample : public UNiagaraDataInterface {
+    UTexture* Texture;
     FNiagaraUserParameterBinding TextureUserParameter;
 };
 
@@ -92839,6 +95030,9 @@ struct FNiagaraDeviceProfileStateEntry {
 
 struct FNiagaraDistributionBase {
     ENiagaraDistributionMode Mode;
+    bool InterpolationMode;
+    bool AddressMode;
+    uint8_t LookupValueMode;
     FNiagaraVariableBase ParameterBinding;
     FInstancedStruct ParameterExpression;
 };
@@ -92867,31 +95061,36 @@ struct FNiagaraDistributionPosition : public FNiagaraDistributionVector3 {
 };
 
 struct FNiagaraDistributionRangeColor : public FNiagaraDistributionBase {
-    FLinearColor min;
-    FLinearColor max;
+    FLinearColor Min;
+    FLinearColor Max;
 };
 
 struct FNiagaraDistributionRangeFloat : public FNiagaraDistributionBase {
-    float min;
-    float max;
+    float Min;
+    float Max;
 };
 
 struct FNiagaraDistributionRangeInt {
     ENiagaraDistributionMode Mode;
     FNiagaraVariableBase ParameterBinding;
     FInstancedStruct ParameterExpression;
-    int32_t min;
-    int32_t max;
+    int32_t Min;
+    int32_t Max;
+};
+
+struct FNiagaraDistributionRangeRotator : public FNiagaraDistributionBase {
+    FRotator3f Min;
+    FRotator3f Max;
 };
 
 struct FNiagaraDistributionRangeVector2 : public FNiagaraDistributionBase {
-    FVector2f min;
-    FVector2f max;
+    FVector2f Min;
+    FVector2f Max;
 };
 
 struct FNiagaraDistributionRangeVector3 : public FNiagaraDistributionBase {
-    FVector3f min;
-    FVector3f max;
+    FVector3f Min;
+    FVector3f Max;
 };
 
 struct FNiagaraDistributionVector2 : public FNiagaraDistributionBase {
@@ -92924,6 +95123,27 @@ class UNiagaraEditorDataBase : public UObject {
 class UNiagaraEditorParametersAdapterBase : public UObject {
 };
 
+class ANiagaraEditorPreviewActor : public AActor {
+    double MotionDuration;
+    ENiagaraEditorPreviewActorPlaybackType PlaybackType;
+    ENiagaraEditorPreviewActorShapeType MotionType;
+    double ShapeTension;
+    double ShapeScale;
+    FRotator ShapeRotation;
+    TArray<FVector> CustomShapePoints;
+    double CircleRadius;
+    TOptional<double> CircleEndRadius;
+    TOptional<double> CircleRotationRate;
+    FVector2D SquareSize;
+    FVector2D TriangleSize;
+    ENiagaraEditorPreviewActorRotationMode RotationMode;
+    UNiagaraComponent* NiagaraComponent;
+    UArrowComponent* ArrowComponent;
+
+    void CalculateLocation(float MotionTime, FVector& OutLocation);
+    void CalculateRotation(float MotionTime, FQuat& OutRotation);
+};
+
 class UNiagaraEffectType : public UObject {
     bool bAllowCullingForLocalPlayers;
     ENiagaraScalabilityUpdateFrequency UpdateFrequency;
@@ -92937,10 +95157,13 @@ class UNiagaraEffectType : public UObject {
     FGuid PerfBaselineVersion;
 };
 
-class UNiagaraEmitter : public UObject {
+class UNiagaraEmitter : public UNiagaraEmitterBase {
     FGuid ExposedVersion;
     bool bVersioningEnabled;
     TArray<FVersionedNiagaraEmitterData> VersionData;
+};
+
+class UNiagaraEmitterBase : public UObject {
     FString UniqueEmitterName;
 };
 
@@ -93195,6 +95418,8 @@ class UNiagaraLightRendererProperties : public UNiagaraRendererProperties {
     ENiagaraRendererSourceDataMode SourceMode;
     bool bUseInverseSquaredFalloff;
     bool bAffectsTranslucency;
+    bool bAllowMegaLights;
+    bool bMegaLightsCastShadows;
     bool bAlphaScalesBrightness;
     bool bOverrideInverseExposureBlend;
     float RadiusScale;
@@ -93556,33 +95781,33 @@ class UNiagaraPreviewAxis_InterpParamBase : public UNiagaraPreviewAxis {
 };
 
 class UNiagaraPreviewAxis_InterpParamFloat : public UNiagaraPreviewAxis_InterpParamBase {
-    float min;
-    float max;
+    float Min;
+    float Max;
 };
 
 class UNiagaraPreviewAxis_InterpParamInt32 : public UNiagaraPreviewAxis_InterpParamBase {
-    int32_t min;
-    int32_t max;
+    int32_t Min;
+    int32_t Max;
 };
 
 class UNiagaraPreviewAxis_InterpParamLinearColor : public UNiagaraPreviewAxis_InterpParamBase {
-    FLinearColor min;
-    FLinearColor max;
+    FLinearColor Min;
+    FLinearColor Max;
 };
 
 class UNiagaraPreviewAxis_InterpParamVector : public UNiagaraPreviewAxis_InterpParamBase {
-    FVector min;
-    FVector max;
+    FVector Min;
+    FVector Max;
 };
 
 class UNiagaraPreviewAxis_InterpParamVector2D : public UNiagaraPreviewAxis_InterpParamBase {
-    FVector2D min;
-    FVector2D max;
+    FVector2D Min;
+    FVector2D Max;
 };
 
 class UNiagaraPreviewAxis_InterpParamVector4 : public UNiagaraPreviewAxis_InterpParamBase {
-    FVector4 min;
-    FVector4 max;
+    FVector4 Min;
+    FVector4 Max;
 };
 
 class ANiagaraPreviewBase : public AActor {
@@ -93737,7 +95962,7 @@ class UNiagaraRibbonRendererProperties : public UNiagaraRendererProperties {
 };
 
 struct FNiagaraRibbonShapeCustomVertex {
-    FVector2f position;
+    FVector2f Position;
     FVector2f Normal;
     float TextureV;
 };
@@ -93916,6 +96141,7 @@ class UNiagaraSimCache : public UObject {
     float DurationSeconds;
     FNiagaraSimCacheCreateParameters CreateParameters;
     bool bNeedsReadComponentMappingRecache;
+    bool bCanRunAsync;
     FNiagaraSimCacheLayout CacheLayout;
     TArray<FNiagaraSimCacheFrame> CacheFrames;
     TMap<FNiagaraVariableBase, UObject*> DataInterfaceStorage;
@@ -93959,6 +96185,7 @@ struct FNiagaraSimCacheCreateParameters {
     bool bAllowRebasing;
     bool bAllowDataInterfaceCaching;
     bool bAllowInterpolation;
+    bool bInterpolateAllTypes;
     bool bAllowVelocityExtrapolation;
     bool bAllowSerializeLargeCache;
     bool bIncludeDebugData;
@@ -94173,9 +96400,8 @@ struct FNiagaraStatelessDynamicParameterSet {
     FNiagaraDistributionFloat WChannelDistribution;
 };
 
-class UNiagaraStatelessEmitter : public UObject {
-    FString UniqueEmitterName;
-    UClass* EmitterTemplateClass;
+class UNiagaraStatelessEmitter : public UNiagaraEmitterBase {
+    UNiagaraStatelessEmitterTemplate* EmitterTemplate;
     bool bDeterministic;
     uint32_t AllowedFeatureMask;
     int32_t RandomSeed;
@@ -94187,7 +96413,7 @@ class UNiagaraStatelessEmitter : public UObject {
     FNiagaraPlatformSet Platforms;
     FNiagaraEmitterScalabilityOverrides ScalabilityOverrides;
     FNiagaraDataSetCompiledData ParticleDataSetCompiledData;
-    TArray<int32_t> ComponentOffsets;
+    TArray<int32_t> ShaderOutputVariableOffsets;
     TArray<UNiagaraParameterCollection*> CachedParameterCollectionReferences;
 };
 
@@ -94195,6 +96421,7 @@ class UNiagaraStatelessEmitterDefault : public UNiagaraStatelessEmitterTemplate 
 };
 
 class UNiagaraStatelessEmitterTemplate : public UObject {
+    TArray<UClass*> Modules;
 };
 
 struct FNiagaraStatelessExpression {
@@ -94431,7 +96658,7 @@ class UNiagaraStatelessModule_InitialMeshOrientation : public UNiagaraStatelessM
 
 class UNiagaraStatelessModule_InitializeParticle : public UNiagaraStatelessModule {
     FNiagaraDistributionRangeFloat LifetimeDistribution;
-    FNiagaraDistributionRangeColor ColorDistribution;
+    FNiagaraDistributionColor ColorDistribution;
     FNiagaraDistributionRangeFloat MassDistribution;
     FNiagaraDistributionRangeVector2 SpriteSizeDistribution;
     FNiagaraDistributionRangeFloat SpriteRotationDistribution;
@@ -94471,6 +96698,10 @@ class UNiagaraStatelessModule_RotateAroundPoint : public UNiagaraStatelessModule
     FNiagaraDistributionRangeFloat Rate;
     FNiagaraDistributionRangeFloat Radius;
     FNiagaraDistributionRangeFloat InitialPhase;
+    ENiagaraCoordinateSpace CenterCoordinateSpace;
+    FNiagaraDistributionRangeVector3 Center;
+    ENiagaraCoordinateSpace RotationCoordinateSpace;
+    FNiagaraDistributionRangeVector3 RotationAxis;
 };
 
 class UNiagaraStatelessModule_ScaleColor : public UNiagaraStatelessModule {
@@ -94527,10 +96758,17 @@ class UNiagaraStatelessModule_ShapeLocation : public UNiagaraStatelessModule {
     FNiagaraDistributionRangeFloat CylinderHeight;
     FNiagaraDistributionRangeFloat CylinderRadius;
     FNiagaraDistributionRangeFloat CylinderHeightMidpoint;
+    bool bCylinderSurfaceOnly;
+    bool bCylinderSurfaceOnlyIncludeEndCaps;
+    ENSM_SurfaceExpansionMode CylinderSurfaceExpansion;
+    FNiagaraDistributionRangeFloat CylinderSurfaceThickness;
     FNiagaraDistributionRangeFloat RingRadius;
     FNiagaraDistributionRangeFloat DiscCoverage;
     FNiagaraDistributionRangeFloat RingUDistribution;
     FNiagaraDistributionRangeFloat SphereRadius;
+    ENiagaraCoordinateSpace CoordinateSpace;
+    FNiagaraDistributionRangeRotator ShapeRotation;
+    FNiagaraDistributionRangeVector3 ShapeScale;
 };
 
 class UNiagaraStatelessModule_SolveVelocitiesAndForces : public UNiagaraStatelessModule {
@@ -94634,6 +96872,22 @@ class UNiagaraSystem : public UFXSystemAsset {
 struct FNiagaraSystemAsyncCompileResults {
     TArray<UObject*> RootObjects;
     TArray<FNiagaraVariable> ExposedVariables;
+};
+
+class UNiagaraSystemCollection : public UDataAsset {
+    FNiagaraSystemCollectionData SystemCollection;
+    bool bLoadImmediately;
+
+    TArray<UNiagaraSystem*> GetSystems() const;
+    void LoadAsync() const;
+    void LoadSynchronous() const;
+    int32_t Num() const;
+    void Release();
+};
+
+struct FNiagaraSystemCollectionData {
+    TArray<TSoftObjectPtr<UNiagaraSystem>> Systems;
+    TArray<UNiagaraSystem*> SystemsInternal;
 };
 
 struct FNiagaraSystemCompiledData {
@@ -94764,7 +97018,6 @@ struct FNiagaraVMExecutableByteCode {
 
 struct FNiagaraVMExecutableData {
     FNiagaraVMExecutableByteCode ByteCode;
-    FNiagaraVMExecutableByteCode OptimizedByteCode;
     int32_t NumTempRegisters;
     int32_t NumUserPtrs;
     TArray<FNiagaraCompilerTag> CompileTags;
@@ -94804,7 +97057,7 @@ struct FNiagaraVariable : public FNiagaraVariableBase {
 };
 
 struct FNiagaraVariableAttributeBinding {
-    FNiagaraVariable RootVariable;
+    FName RootName;
     FNiagaraVariableBase ParamMapVariable;
     FName DataSetName;
     uint8_t BindingSourceMode;
@@ -94988,7 +97241,7 @@ class UAnimNotifyState_TimedNiagaraEffect : public UAnimNotifyState {
 };
 
 class UAnimNotifyState_TimedNiagaraEffectAdvanced : public UAnimNotifyState_TimedNiagaraEffect {
-    bool bEnableNormalizedNotifyProgress;
+    ENiagaraAnimNotifyProgressType NotifyProgressType;
     bool bApplyRateScaleToProgress;
     FName NotifyProgressUserParameter;
     TArray<FCurveParameterPair> AnimCurves;
@@ -95013,6 +97266,13 @@ struct FCurveParameterPair {
     FName UserVariableName;
 };
 
+enum class ENiagaraAnimNotifyProgressType {
+    None = 0,
+    Forward = 1,
+    Reverse = 2,
+    ENiagaraAnimNotifyProgressType_MAX = 3,
+};
+
 enum class ENiagaraIterationSource {
     Particles = 0,
     DataInterface = 1,
@@ -95030,10 +97290,13 @@ struct FNiagaraCompileHash {
     TArray<uint8_t> DataHash;
 };
 
-class UNiagaraDataInterfaceBase : public UNiagaraMergeable {
+class UNiagaraDataInterfaceBase : public UNiagaraNotifyOnChanged {
 };
 
-class UNiagaraMergeable : public UObject {
+class UNiagaraMergeable : public UNiagaraNotifyOnChanged {
+};
+
+class UNiagaraNotifyOnChanged : public UObject {
 };
 
 struct FNiagaraVariableCommonReference {
@@ -95291,6 +97554,7 @@ class UEOSArtifactSettings : public UDataAsset {
 class UEOSSettings : public URuntimeOptionsBase {
     FString CacheDir;
     FString DefaultArtifactName;
+    FString PlatformConfigName;
     FString RTCBackgroundMode;
     int32_t TickBudgetInMilliseconds;
     bool bEnableOverlay;
@@ -95304,10 +97568,7 @@ class UEOSSettings : public URuntimeOptionsBase {
     bool bUseEAS;
     bool bUseEOSConnect;
     bool bUseEOSRTC;
-    bool bMirrorStatsToEOS;
-    bool bMirrorAchievementsToEOS;
-    bool bUseEOSSessions;
-    bool bMirrorPresenceToEAS;
+    bool bUseNamedPlatformConfig;
     bool bUseNewLoginFlow;
     FString SteamTokenType;
     FString NintendoTokenType;
@@ -96250,10 +98511,7 @@ class UAchievementQueryCallbackProxy : public UOnlineBlueprintCallProxyBase {
 class UAchievementWriteCallbackProxy : public UOnlineBlueprintCallProxyBase {
     FMulticastInlineDelegate OnWriteSuccess;
     FMulticastInlineDelegate OnWriteFailure;
-    FMulticastInlineDelegate OnSuccess;
-    FMulticastInlineDelegate OnFailure;
 
-    static UAchievementWriteCallbackProxy* WriteAchievementProgress(UObject* WorldContextObject, APlayerController* PlayerController, FName AchievementName, float Progress, int32_t UserTag);
     static UAchievementWriteCallbackProxy* WriteProgress(UObject* WorldContextObject, APlayerController* PlayerController, FString AchievementName, float Progress, int32_t UserTag);
 };
 
@@ -96998,8 +99256,6 @@ class UOptimusAdvancedSkeletonDataInterface : public UOptimusComputeDataInterfac
 };
 
 class UOptimusAdvancedSkeletonDataProvider : public UComputeDataProvider {
-    USkeletalMeshComponent* SkeletalMesh;
-    UOptimusDeformerInstance* DeformerInstance;
 };
 
 class IOptimusAlternativeSelectedObjectProvider : public UInterface {
@@ -97026,7 +99282,6 @@ class UOptimusAnimAttributeDataInterface : public UOptimusComputeDataInterface {
 };
 
 class UOptimusAnimAttributeDataProvider : public UComputeDataProvider {
-    USkeletalMeshComponent* SkeletalMesh;
 };
 
 struct FOptimusAnimAttributeDescription {
@@ -97043,7 +99298,6 @@ class UOptimusClothDataInterface : public UOptimusComputeDataInterface {
 };
 
 class UOptimusClothDataProvider : public UComputeDataProvider {
-    USkinnedMeshComponent* SkinnedMesh;
 };
 
 struct FOptimusCommentNodeAction_ResizeNode : public FOptimusAction {
@@ -97107,7 +99361,6 @@ class UOptimusConnectivityDataInterface : public UOptimusComputeDataInterface {
 };
 
 class UOptimusConnectivityDataProvider : public UComputeDataProvider {
-    USkinnedMeshComponent* SkinnedMesh;
 };
 
 struct FOptimusConstant {
@@ -97194,8 +99447,6 @@ class UOptimusDebugDrawDataInterface : public UOptimusComputeDataInterface {
 };
 
 class UOptimusDebugDrawDataProvider : public UComputeDataProvider {
-    UPrimitiveComponent* PrimitiveComponent;
-    FOptimusDebugDrawParameters DebugDrawParameters;
 };
 
 struct FOptimusDebugDrawParameters {
@@ -97299,7 +99550,6 @@ class UOptimusDuplicateVerticesDataInterface : public UOptimusComputeDataInterfa
 };
 
 class UOptimusDuplicateVerticesDataProvider : public UComputeDataProvider {
-    USkinnedMeshComponent* SkinnedMesh;
 };
 
 struct FOptimusExecutionDomain {
@@ -97361,9 +99611,7 @@ class UOptimusGraphDataInterface : public UComputeDataInterface {
 };
 
 class UOptimusGraphDataProvider : public UComputeDataProvider {
-    UMeshComponent* MeshComponent;
     TArray<FOptimusGraphVariableDescription> Variables;
-    UOptimusDeformerInstance* DeformerInstance;
 };
 
 struct FOptimusGraphVariableDescription {
@@ -97380,7 +99628,6 @@ class UOptimusHalfEdgeDataInterface : public UOptimusComputeDataInterface {
 };
 
 class UOptimusHalfEdgeDataProvider : public UComputeDataProvider {
-    USkinnedMeshComponent* SkinnedMesh;
 };
 
 class UOptimusImplicitPersistentBufferDataInterface : public UOptimusRawBufferDataInterface {
@@ -97417,7 +99664,6 @@ class UOptimusMorphTargetDataInterface : public UOptimusComputeDataInterface {
 };
 
 class UOptimusMorphTargetDataProvider : public UComputeDataProvider {
-    USkinnedMeshComponent* SkinnedMesh;
 };
 
 class UOptimusNode : public UObject {
@@ -97721,7 +99967,7 @@ class UOptimusNode_SetResource : public UOptimusNode_ResourceAccessorBase {
 };
 
 class UOptimusNode_SubGraphReference : public UOptimusNode {
-    FName SubgraphName;
+    FName SubGraphName;
     TWeakObjectPtr<UOptimusNodePin> DefaultComponentPin;
 };
 
@@ -97817,7 +100063,6 @@ class UOptimusSceneDataInterface : public UOptimusComputeDataInterface {
 };
 
 class UOptimusSceneDataProvider : public UComputeDataProvider {
-    USceneComponent* SceneComponent;
 };
 
 struct FOptimusSecondaryInputBindingsGroup {
@@ -97840,7 +100085,6 @@ class UOptimusSkeletonDataInterface : public UOptimusComputeDataInterface {
 };
 
 class UOptimusSkeletonDataProvider : public UComputeDataProvider {
-    USkinnedMeshComponent* SkinnedMesh;
 };
 
 class UOptimusSkinWeightsAsVertexMaskDataInterface : public UOptimusComputeDataInterface {
@@ -97853,8 +100097,6 @@ class UOptimusSkinWeightsAsVertexMaskDataInterface : public UOptimusComputeDataI
 };
 
 class UOptimusSkinWeightsAsVertexMaskDataProvider : public UComputeDataProvider {
-    USkeletalMeshComponent* SkeletalMesh;
-    UOptimusDeformerInstance* DeformerInstance;
 };
 
 class UOptimusSkinnedMeshComponentSource : public UOptimusComponentSource {
@@ -97864,7 +100106,6 @@ class UOptimusSkinnedMeshDataInterface : public UOptimusComputeDataInterface {
 };
 
 class UOptimusSkinnedMeshDataProvider : public UComputeDataProvider {
-    USkinnedMeshComponent* SkinnedMesh;
 };
 
 class UOptimusSkinnedMeshExecDataInterface : public UOptimusComputeDataInterface {
@@ -97875,8 +100116,6 @@ class UOptimusSkinnedMeshReadDataInterface : public UOptimusComputeDataInterface
 };
 
 class UOptimusSkinnedMeshReadDataProvider : public UComputeDataProvider {
-    USkinnedMeshComponent* SkinnedMesh;
-    UOptimusDeformerInstance* DeformerInstance;
 };
 
 class UOptimusSkinnedMeshVertexAttributeDataInterface : public UOptimusComputeDataInterface {
@@ -97885,17 +100124,14 @@ class UOptimusSkinnedMeshVertexAttributeDataInterface : public UOptimusComputeDa
 };
 
 class UOptimusSkinnedMeshVertexAttributeDataProvider : public UComputeDataProvider {
-    USkinnedMeshComponent* SkinnedMeshComponent;
     FName AttributeName;
     float DefaultValue;
-    UOptimusDeformerInstance* DeformerInstance;
 };
 
 class UOptimusSkinnedMeshWriteDataInterface : public UOptimusComputeDataInterface {
 };
 
 class UOptimusSkinnedMeshWriteDataProvider : public UComputeDataProvider {
-    USkinnedMeshComponent* SkinnedMesh;
 };
 
 class UOptimusSource : public UComputeSource {
@@ -98134,7 +100370,7 @@ struct FOverlayItem {
     FTimespan StartTime;
     FTimespan EndTime;
     FString Text;
-    FVector2D position;
+    FVector2D Position;
 };
 
 class UOverlays : public UObject {
@@ -98238,10 +100474,16 @@ struct FDeterminismTestResult {
     FName TestResultTitle;
     FString TestResultName;
     int32_t Seed;
-    EPCGDataType DataTypesTested;
+    FPCGDataTypeIdentifier DataTypesTested;
     TMap<FName, EDeterminismLevel> TestResults;
     TArray<FString> AdditionalDetails;
     bool bFlagRaised;
+};
+
+struct FDynamicTrackedKeyInstanceData {
+    FPCGSelectionKey SelectionKey;
+    TSoftObjectPtr<UPCGSettings> Settings;
+    bool bValue;
 };
 
 enum class EDeterminismLevel {
@@ -98280,6 +100522,12 @@ enum class EPCGApplyHierarchyOption {
     OptInByAttribute = 2,
     OptOutByAttribute = 3,
     EPCGApplyHierarchyOption_MAX = 4,
+};
+
+enum class EPCGAssetListSource {
+    Folder = 0,
+    Collection = 1,
+    EPCGAssetListSource_MAX = 2,
 };
 
 enum class EPCGAttachOptions {
@@ -98359,6 +100607,12 @@ enum class EPCGAttributeReduceOperation {
     Join = 4,
 };
 
+enum class EPCGAttributeRemapMode {
+    Ranges = 0,
+    Curve = 1,
+    EPCGAttributeRemapMode_MAX = 2,
+};
+
 enum class EPCGAttributeSelectAxis {
     X = 0,
     Y = 1,
@@ -98402,6 +100656,12 @@ enum class EPCGChangeType {
     ShaderSource = 128,
     GraphCustomization = 256,
     EPCGChangeType_MAX = 257,
+};
+
+enum class EPCGClipPathOperation {
+    Intersection = 0,
+    Difference = 1,
+    EPCGClipPathOperation_MAX = 2,
 };
 
 enum class EPCGClusterAlgorithm {
@@ -98481,15 +100741,25 @@ enum class EPCGComputeGraphExecutionPhase {
     None = 0,
     GetComputeGraph = 1,
     InitializeDataBindingAndComputeGraph = 2,
-    PreExecuteReadbacks = 3,
-    PrimeDataDescriptionsAndValidateData = 4,
-    PrepareForExecute = 5,
-    ValidateComputeGraphCompilation = 6,
-    ScheduleComputeGraph = 7,
-    WaitForExecutionComplete = 8,
-    PostExecute = 9,
-    DebugAndInspection = 10,
-    EPCGComputeGraphExecutionPhase_MAX = 11,
+    InitializeKernelParams = 3,
+    PreExecuteReadbacks = 4,
+    PrimeDataDescriptionsAndValidateData = 5,
+    PrepareForExecute = 6,
+    ValidateComputeGraphCompilation = 7,
+    ScheduleComputeGraph = 8,
+    WaitForExecutionComplete = 9,
+    PostExecute = 10,
+    DebugAndInspection = 11,
+    Done = 12,
+    EPCGComputeGraphExecutionPhase_MAX = 13,
+};
+
+enum class EPCGComputeKernelFlags {
+    None = 0,
+    HasStaticValidationErrors = 1,
+    LogDataDescriptions = 2,
+    RepeatDispatchForProfiling = 4,
+    EPCGComputeKernelFlags_MAX = 5,
 };
 
 enum class EPCGContainerType {
@@ -98563,6 +100833,13 @@ enum class EPCGCopyPointsTagInheritanceMode {
     EPCGCopyPointsTagInheritanceMode_MAX = 3,
 };
 
+enum class EPCGCreatePolygonInputType {
+    Automatic = 0,
+    ForceOpen = 1,
+    ForceClosed = 2,
+    EPCGCreatePolygonInputType_MAX = 3,
+};
+
 enum class EPCGCreateSplineMode {
     CreateDataOnly = 0,
     CreateComponent = 1,
@@ -98598,7 +100875,8 @@ enum class EPCGDataType {
     Point = 2,
     Spline = 4,
     LandscapeSpline = 8,
-    PolyLine = 12,
+    Polygon2D = 8192,
+    PolyLine = 8204,
     Landscape = 16,
     Texture = 32,
     RenderTarget = 64,
@@ -98609,17 +100887,20 @@ enum class EPCGDataType {
     Primitive = 256,
     DynamicMesh = 1024,
     StaticMeshResource = 2048,
-    Concrete = 5630,
+    Concrete = 13822,
     Composite = 512,
-    Spatial = 6142,
+    Spatial = 14334,
     Resource = 2048,
     ProxyForGPU = 67108864,
     Param = 134217728,
     PointOrParam = 134217730,
+    VolumeOrPrimitiveOrDynamicMesh = 1408,
+    PointOrSpline = 6,
     Settings = 268435456,
     Other = 536870912,
     Any = 1073741823,
-    EPCGDataType_MAX = 1073741824,
+    DeprecationSentinel = 2147483648,
+    EPCGDataType_MAX = 2147483649,
 };
 
 enum class EPCGDataUsage {
@@ -98684,6 +100965,14 @@ enum class EPCGElementCountMode {
     EPCGElementCountMode_MAX = 2,
 };
 
+enum class EPCGElementDimension {
+    One = 0,
+    Two = 1,
+    Three = 2,
+    Four = 3,
+    EPCGElementDimension_MAX = 4,
+};
+
 enum class EPCGElementMultiplicity {
     Product = 0,
     Sum = 1,
@@ -98724,7 +101013,8 @@ enum class EPCGExclusiveDataType {
     DynamicMesh = 21,
     StaticMeshResource = 22,
     Resource = 23,
-    EPCGExclusiveDataType_MAX = 24,
+    Polygon2D = 24,
+    EPCGExclusiveDataType_MAX = 25,
 };
 
 enum class EPCGExecutionPhase {
@@ -98758,7 +101048,8 @@ enum class EPCGExportMode {
 
 enum class EPCGExtraProperties {
     Index = 0,
-    EPCGExtraProperties_MAX = 1,
+    NumElements = 1,
+    EPCGExtraProperties_MAX = 2,
 };
 
 enum class EPCGFilterByAttributeMode {
@@ -98817,8 +101108,12 @@ enum class EPCGGetExecutionContextMode {
     IsPartitioned = 4,
     IsRuntimeGeneration = 5,
     IsDedicatedServer = 6,
-    HasAuthority = 7,
-    EPCGGetExecutionContextMode_MAX = 8,
+    IsListenServer = 7,
+    HasAuthority = 8,
+    IsBuilder = 9,
+    TrackingPriority = 10,
+    IsGameWorld = 11,
+    EPCGGetExecutionContextMode_MAX = 12,
 };
 
 enum class EPCGGraphEditorFiltering {
@@ -98832,6 +101127,14 @@ enum class EPCGGridPivot {
     OriginalComponent = 1,
     LocalComponent = 2,
     EPCGGridPivot_MAX = 3,
+};
+
+enum class EPCGGridStreamingDependencyMode {
+    AllGridsExceptUnbounded = 0,
+    AllGrids = 1,
+    SpecificGrids = 2,
+    NoGrids = 3,
+    EPCGGridStreamingDependencyMode_MAX = 4,
 };
 
 enum class EPCGHLODSource {
@@ -98905,7 +101208,8 @@ enum class EPCGKernelType {
     TextureProcessor = 2,
     TextureGenerator = 3,
     Custom = 4,
-    EPCGKernelType_MAX = 5,
+    AttributeSetProcessor = 5,
+    EPCGKernelType_MAX = 6,
 };
 
 enum class EPCGLandscapeCacheSerializationContents {
@@ -98948,7 +101252,9 @@ enum class EPCGMetadataBitwiseOperation {
     Not = 1,
     Or = 2,
     Xor = 3,
-    EPCGMetadataBitwiseOperation_MAX = 4,
+    ShiftLeft = 4,
+    ShiftRight = 5,
+    EPCGMetadataBitwiseOperation_MAX = 6,
 };
 
 enum class EPCGMetadataBooleanOperation {
@@ -98956,7 +101262,12 @@ enum class EPCGMetadataBooleanOperation {
     Not = 1,
     Or = 2,
     Xor = 3,
-    EPCGMetadataBooleanOperation_MAX = 4,
+    Nand = 4,
+    Nor = 5,
+    Xnor = 6,
+    Imply = 7,
+    Nimply = 8,
+    EPCGMetadataBooleanOperation_MAX = 9,
 };
 
 enum class EPCGMetadataCompareOperation {
@@ -99043,6 +101354,7 @@ enum class EPCGMetadataMathsOperation {
     Clamp = 4097,
     Lerp = 4098,
     MulAdd = 4099,
+    AddModulo = 4100,
 };
 
 enum class EPCGMetadataOp {
@@ -99084,12 +101396,14 @@ enum class EPCGMetadataSettingsBaseTypes {
 enum class EPCGMetadataStringOperation {
     Append = 0,
     Replace = 1,
-    ToUpper = 2,
-    ToLower = 3,
-    TrimStart = 4,
-    TrimEnd = 5,
-    TrimStartAndEnd = 6,
-    EPCGMetadataStringOperation_MAX = 7,
+    Substring = 2,
+    Matches = 3,
+    ToUpper = 4,
+    ToLower = 5,
+    TrimStart = 6,
+    TrimEnd = 7,
+    TrimStartAndEnd = 8,
+    EPCGMetadataStringOperation_MAX = 9,
 };
 
 enum class EPCGMetadataTransformOperation {
@@ -99259,6 +101573,56 @@ enum class EPCGPointProperties {
     EPCGPointProperties_MAX = 256,
 };
 
+enum class EPCGPolygon2DDataProperties {
+    Transform = 0,
+    Area = 1,
+    Perimeter = 2,
+    BoundsMin = 3,
+    BoundsMax = 4,
+    SegmentCount = 5,
+    OuterSegmentCount = 6,
+    HoleCount = 7,
+    LongestOuterSegmentIndex = 8,
+    IsClockwise = 9,
+    EPCGPolygon2DDataProperties_MAX = 10,
+};
+
+enum class EPCGPolygon2DProperties {
+    Position = 0,
+    Rotation = 1,
+    SegmentIndex = 2,
+    HoleIndex = 3,
+    SegmentLength = 4,
+    LocalPosition = 5,
+    LocalRotation = 6,
+    EPCGPolygon2DProperties_MAX = 7,
+};
+
+enum class EPCGPolygonOffsetOperation {
+    Offset = 0,
+    Open = 1,
+    Close = 2,
+    EPCGPolygonOffsetOperation_MAX = 3,
+};
+
+enum class EPCGPolygonOperation {
+    Union = 0,
+    Difference = 1,
+    Intersection = 2,
+    PairwiseIntersection = 3,
+    InnerIntersection = 4,
+    ExclusiveOr = 5,
+    CutWithPaths = 6,
+    EPCGPolygonOperation_MAX = 7,
+};
+
+enum class EPCGPolygonOperationMetadataMode {
+    None = 0,
+    SourceOnly = 1,
+    Full = 2,
+    EPCGPolygonOperationMetadataMode_MAX = 3,
+};
+
 enum class EPCGPrintVerbosity {
     NoLogging = 0,
     Log = 5,
@@ -99298,6 +101662,13 @@ enum class EPCGReverseSplineOperation {
     EPCGReverseSplineOperation_MAX = 3,
 };
 
+enum class EPCGSchedulingPolicyNetworkMode {
+    Client = 0,
+    Server = 1,
+    All = 2,
+    EPCGSchedulingPolicyNetworkMode_MAX = 3,
+};
+
 enum class EPCGSelectGrammarComparator {
     BinaryOps = 32,
     Select = 33,
@@ -99319,6 +101690,13 @@ enum class EPCGSelfPruningType {
     None = 3,
     RemoveDuplicates = 4,
     EPCGSelfPruningType_MAX = 5,
+};
+
+enum class EPCGSettingDefaultValueExtraFlags {
+    None = 0,
+    WideText = 1,
+    MultiLineText = 2,
+    EPCGSettingDefaultValueExtraFlags_MAX = 3,
 };
 
 enum class EPCGSettingsExecutionMode {
@@ -99397,6 +101775,18 @@ enum class EPCGSplineDataProperties {
     EPCGSplineDataProperties_MAX = 2,
 };
 
+enum class EPCGSplineIntersectionOutput {
+    IntersectionPointsOnly = 0,
+    OriginalSplinesWithIntersections = 1,
+    EPCGSplineIntersectionOutput_MAX = 2,
+};
+
+enum class EPCGSplineIntersectionType {
+    Self = 0,
+    AgainstOtherSplines = 1,
+    EPCGSplineIntersectionType_MAX = 2,
+};
+
 enum class EPCGSplineMeshForwardAxis {
     X = 0,
     Y = 1,
@@ -99458,6 +101848,14 @@ enum class EPCGSplitAxis {
     Y = 1,
     Z = 2,
     EPCGSplitAxis_MAX = 3,
+};
+
+enum class EPCGSplitSplineMode {
+    ByKey = 0,
+    ByDistance = 1,
+    ByAlpha = 2,
+    ByPredicateOnControlPoints = 3,
+    EPCGSplitSplineMode_MAX = 4,
 };
 
 enum class EPCGStringMatchingOperator {
@@ -99758,6 +102156,7 @@ class UPCGAttributeFilteringRangeSettings : public UPCGSettings {
     FPCGAttributeFilterThresholdSettings MinThreshold;
     FPCGAttributeFilterThresholdSettings MaxThreshold;
     bool bWarnOnDataMissingAttribute;
+    bool bGenerateOutputDataEvenIfEmpty;
     bool bHasSpatialToPointDeprecation;
 };
 
@@ -99769,6 +102168,7 @@ class UPCGAttributeFilteringSettings : public UPCGSettings {
     bool bUseSpatialQuery;
     FPCGMetadataTypesConstantStruct AttributeTypes;
     bool bWarnOnDataMissingAttribute;
+    bool bGenerateOutputDataEvenIfEmpty;
     bool bHasSpatialToPointDeprecation;
 };
 
@@ -99839,6 +102239,7 @@ class UPCGAttributePropertySelectorBlueprintHelpers : public UBlueprintFunctionL
 
 class UPCGAttributeReduceSettings : public UPCGSettings {
     FPCGAttributePropertyInputSelector InputSource;
+    bool bWriteToDataDomain;
     FName OutputAttributeName;
     EPCGAttributeReduceOperation Operation;
     FString JoinDelimiter;
@@ -99846,6 +102247,7 @@ class UPCGAttributeReduceSettings : public UPCGSettings {
 };
 
 class UPCGAttributeRemapSettings : public UPCGMetadataSettingsBase {
+    EPCGAttributeRemapMode Mode;
     FPCGAttributePropertyInputSelector InputSource;
     double InRangeMin;
     double InRangeMax;
@@ -99854,6 +102256,7 @@ class UPCGAttributeRemapSettings : public UPCGMetadataSettingsBase {
     bool bClampToUnitRange;
     bool bIgnoreValuesOutsideInputRange;
     bool bAllowInverseRange;
+    FRuntimeFloatCurve Curve;
 };
 
 class UPCGAttributeRemoveDuplicatesSettings : public UPCGSettings {
@@ -99877,13 +102280,64 @@ class UPCGBadOutputsNodeSettings : public UPCGSettings {
 
 class UPCGBasePointData : public UPCGSpatialData {
 
+    void BP_AllocateProperties(int32_t Properties);
     void BP_SetPointsFrom(const UPCGBasePointData* InData, const TArray<int32_t>& InDataIndices);
+    FVector GetBoundsMax(int32_t InPointIndex) const;
+    static TArray<FVector> GetBoundsMaxValuesFromRange(const FPCGPointInputRange& InputRange);
+    FVector GetBoundsMin(int32_t InPointIndex) const;
+    static TArray<FVector> GetBoundsMinValuesFromRange(const FPCGPointInputRange& InputRange);
+    FVector4 GetColor(int32_t InPointIndex) const;
+    static TArray<FVector4> GetColorValuesFromRange(const FPCGPointInputRange& InputRange);
+    float GetDensity(int32_t InPointIndex) const;
+    FBoxSphereBounds GetDensityBounds(int32_t InPointIndex) const;
+    static TArray<float> GetDensityValuesFromRange(const FPCGPointInputRange& InputRange);
+    FVector GetExtents(int32_t InPointIndex) const;
+    FBox GetLocalBounds(int32_t InPointIndex) const;
+    FVector GetLocalCenter(int32_t InPointIndex) const;
+    FBox GetLocalDensityBounds(int32_t InPointIndex) const;
+    FVector GetLocalSize(int32_t InPointIndex) const;
+    int64_t GetMetadataEntry(int32_t InPointIndex) const;
+    static TArray<int64_t> GetMetadataEntryValuesFromRange(const FPCGPointInputRange& InputRange);
+    int32_t GetNumPoints() const;
+    static FPCGPoint GetPointFromRange(const FPCGPointInputRange& InputRange, int32_t Index);
+    FVector GetScaledExtents(int32_t InPointIndex) const;
+    FVector GetScaledLocalSize(int32_t InPointIndex) const;
+    int32_t GetSeed(int32_t InPointIndex) const;
+    static TArray<int32_t> GetSeedValuesFromRange(const FPCGPointInputRange& InputRange);
+    float GetSteepness(int32_t InPointIndex) const;
+    static TArray<float> GetSteepnessValuesFromRange(const FPCGPointInputRange& InputRange);
+    FTransform GetTransform(int32_t InPointIndex) const;
+    static TArray<FTransform> GetTransformValuesFromRange(const FPCGPointInputRange& InputRange);
+    bool IsEmpty() const;
+    void SetBoundsMax(const FVector& InBoundsMax);
+    static void SetBoundsMaxValuesOnRange(FPCGPointOutputRange& OutputRange, const TArray<FVector>& Values);
+    void SetBoundsMin(const FVector& InBoundsMin);
+    static void SetBoundsMinValuesOnRange(FPCGPointOutputRange& OutputRange, const TArray<FVector>& Values);
+    void SetColor(const FVector4& InColor);
+    static void SetColorValuesOnRange(FPCGPointOutputRange& OutputRange, const TArray<FVector4>& Values);
+    void SetDensity(float InDensity);
+    static void SetDensityValuesOnRange(FPCGPointOutputRange& OutputRange, const TArray<float>& Values);
+    void SetExtents(const FVector& InExtents);
+    void SetLocalCenter(const FVector& InLocalCenter);
+    void SetMetadataEntry(int64_t InMetadataEntry);
+    static void SetMetadataEntryValuesOnRange(FPCGPointOutputRange& OutputRange, const TArray<int64_t>& Values);
+    void SetNumPoints(int32_t InNumPoints, bool bInitializeValues);
+    static void SetPointOnRange(FPCGPointOutputRange& OutputRange, int32_t Index, const FPCGPoint& Point);
+    void SetSeed(int32_t InSeed);
+    static void SetSeedValuesOnRange(FPCGPointOutputRange& OutputRange, const TArray<int32_t>& Values);
+    void SetSteepness(float InSteepness);
+    static void SetSteepnessValuesOnRange(FPCGPointOutputRange& OutputRange, const TArray<float>& Values);
+    void SetTransform(const FTransform& InTransform);
+    static void SetTransformValuesOnRange(FPCGPointOutputRange& OutputRange, const TArray<FTransform>& Values);
 };
 
 class UPCGBaseSubgraphNode : public UPCGNode {
 };
 
 class UPCGBaseSubgraphSettings : public UPCGSettings {
+};
+
+class IPCGBaseSubsystem : public UInterface {
 };
 
 class UPCGBaseTextureData : public UPCGSurfaceData {
@@ -99907,7 +102361,7 @@ class UPCGBaseTextureData : public UPCGSurfaceData {
     void SetDensityFunctionEquivalent(EPCGTextureDensityFunction DensityFunction);
 };
 
-class UPCGBlueprintElement : public UObject {
+class UPCGBlueprintBaseElement : public UObject {
     bool bIsCacheable;
     bool bComputeFullDataCrc;
     bool bRequiresGameThread;
@@ -99922,22 +102376,32 @@ class UPCGBlueprintElement : public UObject {
     TSet<FName> CustomOutputLabels() const;
     int32_t DynamicPinTypesOverride(const UPCGSettings* InSettings, const UPCGPin* InPin) const;
     void Execute(const FPCGDataCollection& Input, FPCGDataCollection& Output);
-    void ExecuteWithContext(FPCGContext& InContext, const FPCGDataCollection& Input, FPCGDataCollection& Output);
-    FPCGContext GetContext() const;
+    FPCGBlueprintContextHandle GetContextHandle() const;
     bool GetInputPinByLabel(FName InPinLabel, FPCGPinProperties& OutFoundPin) const;
     TArray<FPCGPinProperties> GetInputPins() const;
     bool GetOutputPinByLabel(FName InPinLabel, FPCGPinProperties& OutFoundPin) const;
     TArray<FPCGPinProperties> GetOutputPins() const;
+    FRandomStream GetRandomStreamWithContext(const FPCGBlueprintContextHandle& InContextHandle) const;
+    int32_t GetSeedWithContext(const FPCGBlueprintContextHandle& InContextHandle) const;
+    bool IsCacheableOverride() const;
+    FLinearColor NodeColorOverride() const;
+    FName NodeTitleOverride() const;
+    EPCGSettingsType NodeTypeOverride() const;
+};
+
+struct FPCGBlueprintContextHandle {
+};
+
+class UPCGBlueprintElement : public UPCGBlueprintBaseElement {
+
+    void ExecuteWithContext(FPCGContext& InContext, const FPCGDataCollection& Input, FPCGDataCollection& Output);
+    FPCGContext GetContext() const;
     FRandomStream GetRandomStream(FPCGContext& InContext) const;
     int32_t GetSeed(FPCGContext& InContext) const;
-    bool IsCacheableOverride() const;
     void IterationLoop(FPCGContext& InContext, int64_t NumIterations, UPCGPointData*& OutData, const UPCGSpatialData* OptionalA, const UPCGSpatialData* OptionalB, UPCGPointData* OptionalOutData) const;
     bool IterationLoopBody(const FPCGContext& InContext, int64_t Iteration, const UPCGSpatialData* InA, const UPCGSpatialData* InB, FPCGPoint& OutPoint, UPCGMetadata* OutMetadata) const;
     void NestedLoop(FPCGContext& InContext, const UPCGPointData* InOuterData, const UPCGPointData* InInnerData, UPCGPointData*& OutData, UPCGPointData* OptionalOutData) const;
     bool NestedLoopBody(const FPCGContext& InContext, const UPCGPointData* InOuterData, const UPCGPointData* InInnerData, const FPCGPoint& InOuterPoint, const FPCGPoint& InInnerPoint, FPCGPoint& OutPoint, UPCGMetadata* OutMetadata, int64_t OuterIteration, int64_t InnerIteration) const;
-    FLinearColor NodeColorOverride() const;
-    FName NodeTitleOverride() const;
-    EPCGSettingsType NodeTypeOverride() const;
     void PointLoop(FPCGContext& InContext, const UPCGPointData* InData, UPCGPointData*& OutData, UPCGPointData* OptionalOutData) const;
     bool PointLoopBody(const FPCGContext& InContext, const UPCGPointData* InData, const FPCGPoint& InPoint, FPCGPoint& OutPoint, UPCGMetadata* OutMetadata, int64_t Iteration) const;
     void VariableLoop(FPCGContext& InContext, const UPCGPointData* InData, UPCGPointData*& OutData, UPCGPointData* OptionalOutData) const;
@@ -99949,21 +102413,29 @@ class UPCGBlueprintHelpers : public UBlueprintFunctionLibrary {
     static int32_t ComputeSeedFromPosition(const FVector& InPosition);
     static UPCGData* CreatePCGDataFromActor(AActor* InActor, bool bParseActor);
     static UPCGData* DuplicateData(const UPCGData* InData, FPCGContext& Context, bool bInitializeMetadata);
+    static UPCGData* DuplicateDataWithContext(const UPCGData* InData, const FPCGBlueprintContextHandle& ContextHandle, bool bInitializeMetadata);
     static bool FlushPCGCache();
     static FBox GetActorBoundsPCG(AActor* InActor, bool bIgnorePCGCreatedComponents);
     static UPCGData* GetActorData(FPCGContext& Context);
+    static UPCGData* GetActorDataWithContext(const FPCGBlueprintContextHandle& ContextHandle);
     static FBox GetActorLocalBoundsPCG(AActor* InActor, bool bIgnorePCGCreatedComponents);
     static UPCGComponent* GetComponent(FPCGContext& Context);
+    static UPCGComponent* GetComponentWithContext(const FPCGBlueprintContextHandle& ContextHandle);
     static FVector GetExtents(const FPCGPoint& InPoint);
     static UPCGData* GetInputData(FPCGContext& Context);
+    static UPCGData* GetInputDataWithContext(const FPCGBlueprintContextHandle& ContextHandle);
     static TArray<FPCGLandscapeLayerWeight> GetInterpolatedPCGLandscapeLayerWeights(UObject* WorldContextObject, const FVector& Location);
     static FVector GetLocalCenter(const FPCGPoint& InPoint);
     static UPCGComponent* GetOriginalComponent(FPCGContext& Context);
+    static UPCGComponent* GetOriginalComponentWithContext(const FPCGBlueprintContextHandle& ContextHandle);
     static FRandomStream GetRandomStreamFromPoint(const FPCGPoint& InPoint, const UPCGSettings* OptionalSettings, const UPCGComponent* OptionalComponent);
     static FRandomStream GetRandomStreamFromTwoPoints(const FPCGPoint& InPointA, const FPCGPoint& InPointB, const UPCGSettings* OptionalSettings, const UPCGComponent* OptionalComponent);
     static UPCGSettings* GetSettings(FPCGContext& Context);
+    static UPCGSettings* GetSettingsWithContext(const FPCGBlueprintContextHandle& ContextHandle);
     static AActor* GetTargetActor(FPCGContext& Context, UPCGSpatialData* SpatialData);
+    static AActor* GetTargetActorWithContext(const FPCGBlueprintContextHandle& ContextHandle, UPCGSpatialData* SpatialData);
     static int64_t GetTaskId(FPCGContext& Context);
+    static int64_t GetTaskIdWithContext(const FPCGBlueprintContextHandle& ContextHandle);
     static FBox GetTransformedBounds(const FPCGPoint& InPoint);
     static void RefreshPCGRuntimeComponent(UPCGComponent* InComponent, const bool bFlushCache);
     static void SetExtents(FPCGPoint& InPoint, const FVector& InExtents);
@@ -99980,11 +102452,32 @@ class UPCGBlueprintPinHelpers : public UBlueprintFunctionLibrary {
     static FPCGPinProperties MakePinProperty(FName Label, bool bAllowMultipleData, bool bAllowMultipleConnections, bool bIsAdvancedPin, EPCGExclusiveDataType AllowedType);
 };
 
+class UPCGBlueprintPointProcessorElement : public UPCGBlueprintBaseElement {
+
+    void IterationLoop(int32_t NumIterations, const UPCGBasePointData* InputPointDataA, const UPCGBasePointData* InputPointDataB, UPCGBasePointData*& OutputPointData);
+    int32_t IterationLoopBody(int32_t IterationIndex, const FPCGPointInputRange& InputRangeA, const FPCGPointInputRange& InputRangeB, FPCGPointOutputRange& OutputRange);
+    void IterationLoopInitialize(int32_t NumIterations, const UPCGBasePointData* InputPointDataA, const UPCGBasePointData* InputPointDataB, UPCGBasePointData* OutputPointData);
+    void PointLoop(const UPCGBasePointData* InputPointData, UPCGBasePointData*& OutputPointData);
+    int32_t PointLoopBody(const FPCGPointInputRange& InputRange, FPCGPointOutputRange& OutputRange);
+    void PointLoopInitialize(const UPCGBasePointData* InputPointData, UPCGBasePointData* OutputPointData);
+};
+
+class UPCGBlueprintPointProcessorSimpleElement : public UPCGBlueprintBaseElement {
+    bool bInheritMetadata;
+    bool bInheritSpatialData;
+    int32_t PropertiesToAllocate;
+
+    void Initialize(const UPCGBasePointData* InputPointData, UPCGBasePointData* OutputPointData);
+    bool PointLoopBody(const UPCGBasePointData* InPointData, const FPCGPoint& InPoint, UPCGBasePointData* OutPointData, FPCGPoint& OutPoint, int64_t PointIndex);
+    int32_t RangePointLoopBody(const FPCGPointInputRange& InputRange, FPCGPointOutputRange& OutputRange);
+};
+
 class UPCGBlueprintSettings : public UPCGSettings {
     UClass* BlueprintElementType;
-    UPCGBlueprintElement* BlueprintElementInstance;
+    UPCGBlueprintBaseElement* BlueprintElementInstance;
 
     UClass* GetElementType() const;
+    void SetBlueprintElementType(UClass* InElementType, UPCGBlueprintBaseElement*& ElementInstance);
     void SetElementType(UClass* InElementType, UPCGBlueprintElement*& ElementInstance);
 };
 
@@ -100028,6 +102521,11 @@ class UPCGCleanSplineSettings : public UPCGSettings {
     bool bRemoveCollinearControlPoints;
     double CollinearAngleThreshold;
     bool bUseRadians;
+};
+
+class UPCGClipPathsSettings : public UPCGSettings {
+    EPCGClipPathOperation Operation;
+    double SplineMaxDiscretizationError;
 };
 
 class UPCGClusterSettings : public UPCGSettings {
@@ -100093,6 +102591,8 @@ class UPCGComponent : public UActorComponent {
     FPCGRuntimeGenerationRadii GenerationRadii;
     UClass* SchedulingPolicyClass;
     UPCGSchedulingPolicyBase* SchedulingPolicy;
+    FPCGInteractiveToolDataContainer ToolDataContainer;
+    bool bActuallyGenerateAtRuntime;
     FMulticastInlineDelegate OnPCGGraphStartGeneratingExternal;
     FMulticastInlineDelegate OnPCGGraphCancelledExternal;
     FMulticastInlineDelegate OnPCGGraphGeneratedExternal;
@@ -100149,10 +102649,11 @@ struct FPCGComponentSelectorSettings {
 
 class UPCGComputeDataInterface : public UComputeDataInterface {
     int32_t GraphBindingIndex;
-    UPCGComputeKernel* ProducerKernel;
     FName OutputPinLabel;
     FName OutputPinLabelAlias;
     TArray<FName> DownstreamInputPinLabelAliases;
+    bool bProducedByCPU;
+    UPCGComputeKernel* ProducerKernel;
     TSoftObjectPtr<UPCGSettings> ProducerSettings;
 };
 
@@ -100172,6 +102673,7 @@ class UPCGComputeGraph : public UComputeGraph {
     TArray<FString> StringTable;
     TMap<FPCGKernelPin, int32_t> KernelPinToFirstBinding;
     TMap<int32_t, FName> CPUDataBindingToVirtualPinLabel;
+    TMap<FName, FPCGDataTypeIdentifier> VirtualInputPinToType;
 };
 
 class UPCGComputeGraphSettings : public UPCGSettings {
@@ -100183,12 +102685,12 @@ struct FPCGComputeGraphs {
 };
 
 class UPCGComputeKernel : public UComputeKernel {
+    EPCGComputeKernelFlags PCGKernelFlags;
     int32_t KernelIndex;
-    TSoftObjectPtr<UPCGSettings> Settings;
-    bool bLogDataDescriptions;
+    TSoftObjectPtr<UPCGSettings> SettingsPath;
     bool bInitialized;
-    bool bHasStaticValidationErrors;
     TArray<FPCGKernelLogEntry> StaticLogEntries;
+    TArray<FPCGKernelOverridableParam> CachedOverridableParams;
 };
 
 class UPCGComputeKernelSource : public UComputeKernelSource {
@@ -100204,9 +102706,14 @@ class UPCGControlFlowSettings : public UPCGSettings {
 };
 
 class UPCGConvertToAttributeSetSettings : public UPCGSettings {
+    TMap<FPCGAttributePropertyInputSelector, FPCGAttributePropertyOutputSelector> PropertiesToConvert;
+    bool bOverrideExistingAttributes;
 };
 
 class UPCGConvertToPointDataSettings : public UPCGCollapseSettings {
+    bool bMatchAttributeNamesWithPropertyNames;
+    TMap<FPCGAttributePropertyInputSelector, FPCGAttributePropertyOutputSelector> AttributeToConvert;
+    bool bDeleteOriginalRemappedAttribute;
 };
 
 class UPCGConvexHull2DSettings : public UPCGSettings {
@@ -100221,27 +102728,23 @@ class UPCGCopyAttributesSettings : public UPCGSettings {
     FPCGAttributePropertyOutputSelector OutputTarget;
 };
 
-class UPCGCopyPointsAnalysisDataInterface : public UPCGComputeDataInterface {
+class UPCGCopyPointsAnalysisDataInterface : public UPCGKernelParamsDataInterface {
 };
 
-class UPCGCopyPointsAnalysisDataProvider : public UPCGComputeDataProvider {
-    UPCGCopyPointsSettings* Settings;
-    int32_t MatchAttributeId;
-    int32_t SelectedFlagAttributeId;
-    bool bCopyEachSourceOnEveryTarget;
+class UPCGCopyPointsAnalysisDataProvider : public UPCGKernelParamsDataProvider {
 };
 
 class UPCGCopyPointsAnalysisKernel : public UPCGComputeKernel {
 };
 
-class UPCGCopyPointsDataInterface : public UPCGComputeDataInterface {
+class UPCGCopyPointsDataInterface : public UPCGKernelParamsDataInterface {
 };
 
-class UPCGCopyPointsDataProvider : public UPCGComputeDataProvider {
-    TArray<FUintVector2> SourceAndTargetDataIndices;
+class UPCGCopyPointsDataProvider : public UPCGKernelParamsDataProvider {
 };
 
 class UPCGCopyPointsKernel : public UPCGComputeKernel {
+    bool bMatchBasedOnAttribute;
 };
 
 class UPCGCopyPointsSettings : public UPCGSettings {
@@ -100260,20 +102763,17 @@ class UPCGCopyPointsSettings : public UPCGSettings {
 
 class UPCGCountUniqueAttributeValuesDataInterface : public UPCGComputeDataInterface {
     FName AttributeToCountName;
+    bool bEmitPerDataCounts;
+    bool bOutputRawBuffer;
 };
 
 class UPCGCountUniqueAttributeValuesDataProvider : public UPCGComputeDataProvider {
-    UPCGComputeKernel* Kernel;
-    FName AttributeToCountName;
-    int32_t AttributeToCountId;
-    int32_t OutputValueAttributeId;
-    int32_t OutputCountAttributeId;
-    int32_t MaxAttributeValue;
-    TArray<int32_t> UniqueStringKeyValues;
 };
 
 class UPCGCountUniqueAttributeValuesKernel : public UPCGComputeKernel {
     FName AttributeName;
+    bool bEmitPerDataCounts;
+    bool bOutputRawBuffer;
 };
 
 struct FPCGCrc {
@@ -100330,6 +102830,17 @@ class UPCGCreatePointsSphereSettings : public UPCGSettings {
     double Jitter;
     float PointSteepness;
     bool bCullPointsOutsideVolume;
+    int32_t PointLimit;
+};
+
+class UPCGCreatePolygon2DSettings : public UPCGSettings {
+    EPCGCreatePolygonInputType InputType;
+    bool bUseHoleAttribute;
+    FPCGAttributePropertyInputSelector HoleIndexAttribute;
+    bool bUsePolygonWidthAttribute;
+    FPCGAttributePropertyInputSelector PolygonWidthAttribute;
+    double OpenPolygonWidth;
+    double SplineMaxDiscretizationError;
 };
 
 class UPCGCreateSplineSettings : public UPCGSettings {
@@ -100343,6 +102854,9 @@ class UPCGCreateSplineSettings : public UPCGSettings {
     TArray<FName> PostProcessFunctionNames;
 };
 
+class UPCGCreateSurfaceFromPolygon2DSettings : public UPCGSettings {
+};
+
 class UPCGCreateSurfaceFromSplineSettings : public UPCGSettings {
 };
 
@@ -100352,6 +102866,7 @@ class UPCGCreateTargetActor : public UPCGSettings {
     TSoftObjectPtr<AActor> RootActor;
     FString ActorLabel;
     FTransform ActorPivot;
+    FString CommaSeparatedActorTags;
     TArray<FPCGObjectPropertyOverrideDescription> PropertyOverrideDescriptions;
     TArray<FName> PostProcessFunctionNames;
     FPCGDataLayerSettings DataLayerSettings;
@@ -100359,6 +102874,15 @@ class UPCGCreateTargetActor : public UPCGSettings {
     bool bDeleteActorsBeforeGeneration;
     UClass* TemplateActorClass;
     bool bAllowTemplateActorEditing;
+};
+
+class UPCGCullPointsOutsideActorBoundsDataInterface : public UPCGComputeDataInterface {
+};
+
+class UPCGCullPointsOutsideActorBoundsDataProvider : public UPCGComputeDataProvider {
+};
+
+class UPCGCullPointsOutsideActorBoundsKernel : public UPCGComputeKernel {
 };
 
 class UPCGCullPointsOutsideActorBoundsSettings : public UPCGSettings {
@@ -100370,10 +102894,17 @@ class UPCGCustomComputeKernelDataProvider : public UPCGComputeDataProvider {
     UPCGComputeKernel* Kernel;
 };
 
+class UPCGCustomHLSLDataInterface : public UPCGKernelParamsDataInterface {
+};
+
+class UPCGCustomHLSLDataProvider : public UPCGKernelParamsDataProvider {
+};
+
 class UPCGCustomHLSLKernel : public UPCGComputeKernel {
     TArray<FPCGCustomHLSLParsedSource> ParsedSources;
     TArray<FPCGKernelAttributeKey> KernelAttributeKeys;
     FPCGPinDataLabels PinDataLabels;
+    TMap<FName, int32_t> PinAllocatedProperties;
 };
 
 struct FPCGCustomHLSLParsedSource {
@@ -100382,7 +102913,7 @@ struct FPCGCustomHLSLParsedSource {
 
 class UPCGCustomHLSLSettings : public UPCGSettings {
     EPCGKernelType KernelType;
-    int32_t PointCount;
+    int32_t NumElements;
     FIntPoint NumElements2D;
     EPCGDispatchThreadCount DispatchThreadCount;
     int32_t ThreadCountMultiplier;
@@ -100396,6 +102927,9 @@ class UPCGCustomHLSLSettings : public UPCGSettings {
 class UPCGCustomKernelDataInterface : public UPCGComputeDataInterface {
     UPCGComputeKernel* Kernel;
     TSoftObjectPtr<UPCGSettings> Settings;
+};
+
+struct FPCGCustomSelectionKey {
 };
 
 class UPCGData : public UObject {
@@ -100422,9 +102956,9 @@ class UPCGDataAttributesToTagsSettings : public UPCGDataAttributesAndTagsSetting
 };
 
 class UPCGDataBinding : public UObject {
-    FPCGDataCollection OutputDataCollection;
     UPCGComputeGraph* Graph;
     FPCGDataCollection InputDataCollection;
+    FPCGDataCollection OutputDataCollection;
     TMap<UComputeKernel*, FPCGSpawnerPrimitives> MeshSpawnersToPrimitives;
     TArray<UComputeKernel*> CompletedMeshSpawners;
     TArray<FPCGDataToDebug> DataToDebug;
@@ -100441,20 +102975,13 @@ struct FPCGDataCollection {
 class UPCGDataCollectionDataInterface : public UPCGExportableDataInterface {
     bool bRequiresZeroInitialization;
     uint32_t ElementCountMultiplier;
-    bool bExposeElementCounters;
 };
 
 class UPCGDataCollectionDataProvider : public UPCGExportableDataProvider {
-    uint32_t ElementCountMultiplier;
-    bool bRequiresZeroInitialization;
-    bool bExposeElementCounters;
 };
 
 class UPCGDataCollectionExporter : public UPCGAssetExporter {
     FPCGDataCollection Data;
-};
-
-class UPCGDataCollectionUploadDataInterface : public UPCGDataCollectionDataInterface {
 };
 
 class UPCGDataFromActorSettings : public UPCGSettings {
@@ -100473,6 +103000,11 @@ class UPCGDataFromActorSettings : public UPCGSettings {
     bool bSilenceSanitizedAttributeNameWarnings;
     bool bSilenceReservedAttributeNameWarnings;
     bool bDisplayModeSettings;
+};
+
+class UPCGDataFromTool : public UPCGSettings {
+    FName ToolTag;
+    FName DataInstance;
 };
 
 class UPCGDataFunctionLibrary : public UBlueprintFunctionLibrary {
@@ -100530,13 +103062,11 @@ class UPCGDataNumDataProvider : public UPCGComputeDataProvider {
 };
 
 class UPCGDataNumKernel : public UPCGComputeKernel {
+    FPCGKernelAttributeKey OutCountAttributeKey;
 };
 
 class UPCGDataNumSettings : public UPCGSettings {
     FName OutputAttributeName;
-};
-
-class UPCGDataProviderDataCollectionUpload : public UPCGDataCollectionDataProvider {
 };
 
 struct FPCGDataPtrWrapper {
@@ -100571,6 +103101,100 @@ struct FPCGDataToDebug {
     TSet<FString> AdditionalTags;
 };
 
+struct FPCGDataTypeBaseId {
+    UScriptStruct* Struct;
+};
+
+struct FPCGDataTypeIdentifier {
+    TArray<FPCGDataTypeBaseId> Ids;
+    int32_t CustomSubtype;
+};
+
+class UPCGDataTypeIdentifierHelpers : public UBlueprintFunctionLibrary {
+
+    static FPCGDataTypeIdentifier GetIdentifierFromClass(UClass* Class);
+    static FPCGDataTypeIdentifier GetIdentifierFromLegacyType(EPCGExclusiveDataType LegacyDataType);
+    static bool IsComposition(const FPCGDataTypeIdentifier& This);
+    static bool IsIdentical(const FPCGDataTypeIdentifier& This, const FPCGDataTypeIdentifier& Other);
+    static bool IsSameType(const FPCGDataTypeIdentifier& This, const FPCGDataTypeIdentifier& Other);
+    static bool IsValid(const FPCGDataTypeIdentifier& This);
+};
+
+struct FPCGDataTypeInfo {
+};
+
+struct FPCGDataTypeInfoBaseTexture2D : public FPCGDataTypeInfoSurface {
+};
+
+struct FPCGDataTypeInfoComposite : public FPCGDataTypeInfoSpatial {
+};
+
+struct FPCGDataTypeInfoConcrete : public FPCGDataTypeInfoSpatial {
+};
+
+struct FPCGDataTypeInfoDynamicMesh : public FPCGDataTypeInfoConcrete {
+};
+
+struct FPCGDataTypeInfoLandscape : public FPCGDataTypeInfoSurface {
+};
+
+struct FPCGDataTypeInfoLandscapeSpline : public FPCGDataTypeInfoPolyline {
+};
+
+struct FPCGDataTypeInfoOther : public FPCGDataTypeInfo {
+};
+
+struct FPCGDataTypeInfoParam : public FPCGDataTypeInfo {
+};
+
+struct FPCGDataTypeInfoPoint : public FPCGDataTypeInfoConcrete {
+};
+
+struct FPCGDataTypeInfoPolygon2D : public FPCGDataTypeInfoPolyline {
+};
+
+struct FPCGDataTypeInfoPolyline : public FPCGDataTypeInfoConcrete {
+};
+
+struct FPCGDataTypeInfoPrimitive : public FPCGDataTypeInfoConcrete {
+};
+
+struct FPCGDataTypeInfoProxyForGPU : public FPCGDataTypeInfo {
+};
+
+struct FPCGDataTypeInfoRawBuffer : public FPCGDataTypeInfo {
+};
+
+struct FPCGDataTypeInfoRenderTarget2D : public FPCGDataTypeInfoBaseTexture2D {
+};
+
+struct FPCGDataTypeInfoResource : public FPCGDataTypeInfo {
+};
+
+struct FPCGDataTypeInfoSettings : public FPCGDataTypeInfo {
+};
+
+struct FPCGDataTypeInfoSpatial : public FPCGDataTypeInfo {
+};
+
+struct FPCGDataTypeInfoSpline : public FPCGDataTypeInfoPolyline {
+};
+
+struct FPCGDataTypeInfoStaticMeshResource : public FPCGDataTypeInfoResource {
+};
+
+struct FPCGDataTypeInfoSurface : public FPCGDataTypeInfoConcrete {
+};
+
+struct FPCGDataTypeInfoTexture2D : public FPCGDataTypeInfoBaseTexture2D {
+};
+
+struct FPCGDataTypeInfoVirtualTexture : public FPCGDataTypeInfoSurface {
+};
+
+struct FPCGDataTypeInfoVolume : public FPCGDataTypeInfoConcrete {
+};
+
 class UPCGDebugDataInterface : public UPCGComputeDataInterface {
     uint32_t DebugBufferSizeFloats;
 };
@@ -100590,6 +103214,10 @@ struct FPCGDebugVisualizationSettings {
     EPCGDebugVisScaleMethod ScaleMethod;
     TSoftObjectPtr<UStaticMesh> PointMesh;
     TSoftObjectPtr<UMaterialInterface> MaterialOverride;
+};
+
+class UPCGDefaultExecutionSource : public UObject {
+    UPCGGraphInterface* GraphInterface;
 };
 
 struct FPCGDefaultValueContainer {
@@ -100693,6 +103321,7 @@ class UPCGDuplicateCrossSectionsSettings : public UPCGSubdivisionBaseSettings {
     bool bExtrudeVectorAsAttribute;
     FVector ExtrudeVector;
     FPCGAttributePropertyInputSelector ExtrudeVectorAttribute;
+    bool bExtraOutputAttributesOnDataDomain;
     bool bOutputSplineIndexAttribute;
     FName SplineIndexAttributeName;
 };
@@ -100703,6 +103332,14 @@ class UPCGDuplicatePointSettings : public UPCGSettings {
     bool bDirectionAppliedInRelativeSpace;
     bool bOutputSourcePoint;
     FTransform PointTransform;
+};
+
+class UPCGDynamicMeshData : public UPCGSpatialData {
+    UDynamicMesh* DynamicMesh;
+    TArray<UMaterialInterface*> Materials;
+
+    void K2_Initialize(UDynamicMesh* InMesh, const TArray<UMaterialInterface*>& InMaterials, bool bCanTakeOwnership);
+    void SetMaterials(const TArray<UMaterialInterface*>& InMaterials);
 };
 
 class UPCGEdge : public UObject {
@@ -100731,6 +103368,9 @@ class UPCGEngineSettings : public UDeveloperSettingsBackedByCVars {
     bool bDisplayCullingStateWhenDebugging;
 };
 
+class UPCGEngineSubsystem : public UEngineSubsystem {
+};
+
 class UPCGExportSelectedAttributesSettings : public UPCGSettings {
     EPCGExportAttributesFormat Format;
     EPCGExportAttributesLayout Layout;
@@ -100751,6 +103391,12 @@ class UPCGExportableDataProvider : public UPCGComputeDataProvider {
 
 class UPCGExternalDataSettings : public UPCGSettings {
     TMap<FString, FPCGAttributePropertyInputSelector> AttributeMapping;
+};
+
+class UPCGExtractAttributeSettings : public UPCGSettings {
+    FPCGAttributePropertyInputSelector InputSource;
+    int32_t Index;
+    FPCGAttributePropertyOutputSelector OutputAttributeName;
 };
 
 class UPCGFilterByAttributeSettings : public UPCGFilterDataBaseSettings {
@@ -100790,7 +103436,7 @@ class UPCGFilterByTagSettings : public UPCGFilterDataBaseSettings {
 };
 
 class UPCGFilterByTypeSettings : public UPCGFilterDataBaseSettings {
-    EPCGDataType TargetType;
+    FPCGDataTypeIdentifier TargetType;
     bool bShowOutsideFilter;
 };
 
@@ -100829,12 +103475,24 @@ class UPCGGenSourcePlayer : public UObject {
 class UPCGGenSourceWPStreamingSource : public UObject {
 };
 
-class UPCGGenerateGrassMapsSettings : public UPCGSettings {
+class UPCGGenerateGraphAsync : public UBlueprintAsyncActionBase {
+    FMulticastInlineDelegate OnCompleted;
+    UPCGGraphInterface* Graph;
+    int32_t Seed;
+
+    static UPCGGenerateGraphAsync* GenerateGraphAsync(UPCGGraphInterface* Graph, int32_t Seed);
+};
+
+class UPCGGenerateGrassMapsSettings : public UPCGGenerateLandscapeTexturesSettings {
+};
+
+class UPCGGenerateLandscapeTexturesSettings : public UPCGSettings {
     TArray<FString> SelectedGrassTypes;
     bool bOverrideFromInput;
     FPCGAttributePropertyInputSelector GrassTypesAttribute;
     bool bExcludeSelectedGrassTypes;
     bool bSkipReadbackToCPU;
+    bool bGenerateHeightMap;
 };
 
 class UPCGGenerateSeedSettings : public UPCGSettings {
@@ -100871,6 +103529,14 @@ class UPCGGetActorPropertySettings : public UPCGSettings {
     bool bSanitizeOutputAttributeName;
     bool bOutputActorReference;
     bool bAlwaysRequeryActors;
+};
+
+class UPCGGetAssetListSettings : public UPCGSettings {
+    EPCGAssetListSource AssetListSource;
+    FDirectoryPath Directory;
+    FName Collection;
+    bool bGetClassPath;
+    bool bQuiet;
 };
 
 class UPCGGetAttributesSettings : public UPCGSettings {
@@ -100919,6 +103585,16 @@ class UPCGGetPropertyFromObjectPathSettings : public UPCGSettings {
 class UPCGGetResourcePath : public UPCGSettings {
 };
 
+class UPCGGetSegmentSettings : public UPCGSettings {
+    bool bUseInputSegmentData;
+    bool bUseInputHoleData;
+    bool bOutputSplineData;
+    FPCGAttributePropertyInputSelector SegmentIndexAttribute;
+    int32_t SegmentIndex;
+    FPCGAttributePropertyInputSelector HoleIndexAttribute;
+    int32_t HoleIndex;
+};
+
 class UPCGGetSplineControlPointsSettings : public UPCGSettings {
     FName ArriveTangentAttributeName;
     FName LeaveTangentAttributeName;
@@ -100965,6 +103641,7 @@ class UPCGGraph : public UPCGGraphInterface {
     EPCGHiGenGrid HiGenGridSize;
     uint32_t HiGenExponential;
     bool bUse2DGrid;
+    bool bHasDefaultConstructedInputs;
     bool bIsEditorOnly;
     UPCGGraphCompilationData* CookedCompilationData;
     FPCGRuntimeGenerationRadii GenerationRadii;
@@ -101000,6 +103677,9 @@ struct FPCGGraphEditorCustomization {
     bool bFilterSubgraphs;
     EPCGGraphEditorFiltering SubgraphFilterType;
     TSet<TSoftObjectPtr<UPCGGraph>> FilteredSubgraphTypes;
+    bool bFilterSettings;
+    EPCGGraphEditorFiltering SettingsFilterType;
+    TArray<UClass*> FilteredSettingsTypes;
 };
 
 class IPCGGraphExecutionSource : public UInterface {
@@ -101017,6 +103697,12 @@ class UPCGGraphInstance : public UPCGGraphInterface {
     FPCGOverrideInstancedPropertyBag ParametersOverrides;
 
     bool GraphAssetFilter(const FAssetData& AssetData) const;
+};
+
+struct FPCGGraphInstanceToolDataOverrides {
+    FText DisplayName;
+    FText ToolTip;
+    bool bIsPreset;
 };
 
 class UPCGGraphInterface : public UObject {
@@ -101092,6 +103778,15 @@ struct FPCGGraphTaskInput {
 
 struct FPCGGraphTasks {
     TArray<FPCGGraphTask> GraphTasks;
+};
+
+struct FPCGGraphToolData {
+    FText DisplayName;
+    FText ToolTip;
+    TArray<FString> CompatibleToolTags;
+    UClass* InitialActorClassToSpawn;
+    FName NewActorLabel;
+    bool bIsPreset;
 };
 
 struct FPCGGridCellDescriptor {
@@ -101171,6 +103866,40 @@ class UPCGInstanceDataPackerByRegex : public UPCGInstanceDataPackerBase {
 class UPCGInstanceDataProvider : public UPCGComputeDataProvider {
 };
 
+struct FPCGInteractiveToolDataContainer {
+    TArray<FInstancedStruct> ToolData;
+};
+
+struct FPCGInteractiveToolWorkingBaseData {
+    FName WorkingDataIdentifier;
+};
+
+struct FPCGInteractiveToolWorkingData : public FPCGInteractiveToolWorkingBaseData {
+};
+
+struct FPCGInteractiveToolWorkingDataContext {
+};
+
+struct FPCGInteractiveToolWorkingDataGeneratedResources {
+};
+
+struct FPCGInteractiveToolWorkingData_PointArrayData : public FPCGInteractiveToolWorkingData {
+    UPCGPointArrayData* GeneratedPointData;
+};
+
+struct FPCGInteractiveToolWorkingData_Spline : public FPCGInteractiveToolWorkingData {
+    TSoftObjectPtr<USplineComponent> SplineComponent;
+};
+
+struct FPCGInteractiveToolWorkingData_SplineSurface : public FPCGInteractiveToolWorkingData_Spline {
+};
+
+struct FPCGInteractiveToolWorkingData_Volume : public FPCGInteractiveToolWorkingData {
+    AVolume* Volume;
+    TSoftObjectPtr<UBrushComponent> BrushComponent;
+    TSoftObjectPtr<UBoxComponent> BoxComponent;
+};
+
 class UPCGIntersectionData : public UPCGSpatialDataWithPointCache {
     EPCGIntersectionDensityFunction DensityFunction;
     UPCGSpatialData* A;
@@ -101194,6 +103923,19 @@ struct FPCGKernelAttributeTable {
 struct FPCGKernelLogEntry {
     FText Message;
     EPCGKernelLogVerbosity Verbosity;
+};
+
+struct FPCGKernelOverridableParam {
+    FName Label;
+    TArray<FName> PropertiesNames;
+    bool bRequiresGPUReadback;
+    bool bIsPropertyOverriddenByPin;
+};
+
+class UPCGKernelParamsDataInterface : public UPCGComputeDataInterface {
+};
+
+class UPCGKernelParamsDataProvider : public UPCGComputeDataProvider {
 };
 
 struct FPCGKernelPin {
@@ -101447,12 +104189,6 @@ struct FPCGMeshSelectorWeightedEntry {
 };
 
 class UPCGMetaDataPartitionDataProvider : public UPCGComputeDataProvider {
-    UPCGComputeKernel* Kernel;
-    int32_t PartitionAttributeId;
-    int32_t NumInputData;
-    uint32_t NumPartitions;
-    int32_t MaxAttributeValue;
-    TArray<int32_t> UniqueStringKeyValues;
 };
 
 class UPCGMetadata : public UObject {
@@ -101655,7 +104391,7 @@ class UPCGMetadataPartitionSettings : public UPCGSettings {
 };
 
 class UPCGMetadataRenameSettings : public UPCGSettings {
-    FName AttributeToRename;
+    FPCGAttributePropertyInputSelector AttributeToRename;
     FName NewAttributeName;
 };
 
@@ -101676,6 +104412,7 @@ class UPCGMetadataSettingsBase : public UPCGSettings {
 
 class UPCGMetadataStringOpSettings : public UPCGMetadataSettingsBase {
     EPCGMetadataStringOperation Operation;
+    uint8_t SearchCase;
     FPCGAttributePropertyInputSelector InputSource1;
     FPCGAttributePropertyInputSelector InputSource2;
     FPCGAttributePropertyInputSelector InputSource3;
@@ -101730,6 +104467,7 @@ class UPCGMultiSelectSettings : public UPCGControlFlowSettings {
     FString StringSelection;
     TArray<FString> StringOptions;
     FEnumSelector EnumSelection;
+    TMap<int64_t, FName> EnumValueToPinLabelMapping;
     TArray<FName> CachedPinLabels;
 };
 
@@ -101791,14 +104529,8 @@ class UPCGNormalToDensitySettings : public UPCGSettings {
     PCGNormalToDensityMode DensityMode;
 };
 
-class UPCGNumberOfElementsBaseSettings : public UPCGSettings {
+class UPCGNumberOfElementsSettings : public UPCGSettings {
     FName OutputAttributeName;
-};
-
-class UPCGNumberOfEntriesSettings : public UPCGNumberOfElementsBaseSettings {
-};
-
-class UPCGNumberOfPointsSettings : public UPCGNumberOfElementsBaseSettings {
 };
 
 struct FPCGObjectPropertyOverrideDescription {
@@ -101814,6 +104546,14 @@ class UPCGOctreeQueries : public UBlueprintFunctionLibrary {
     static void GetFarthestPointFromOtherPoint(const UPCGPointData* InPointData, const int32_t InPointIndex, bool& bOutFound, FPCGPoint& OutPoint, const double InSearchDistance);
     static TArray<FPCGPoint> GetPointsInsideBounds(const UPCGPointData* InPointData, const FBox& InBounds);
     static TArray<FPCGPoint> GetPointsInsideSphere(const UPCGPointData* InPointData, const FVector& InCenter, const double InRadius);
+};
+
+class UPCGOffsetPolygon2DSettings : public UPCGSettings {
+    EPCGPolygonOffsetOperation Operation;
+    bool bInheritMetadata;
+    bool bUseOffsetFromInput;
+    FPCGAttributePropertyInputSelector OffsetAttribute;
+    double Offset;
 };
 
 class UPCGOuterIntersectionSettings : public UPCGSettingsWithDynamicInputs {
@@ -101908,6 +104648,15 @@ class UPCGPathfindingSettings : public UPCGSettings {
     bool bCopyOriginatingPoints;
 };
 
+struct FPCGPerExecutionCacheBounds : public FPCGPerExecutionCacheData {
+};
+
+struct FPCGPerExecutionCacheData {
+};
+
+struct FPCGPerExecutionCachePCGData : public FPCGPerExecutionCacheData {
+};
+
 class UPCGPin : public UObject {
     UPCGNode* node;
     FName Label;
@@ -101931,7 +104680,7 @@ struct FPCGPinDependencyExpression {
 struct FPCGPinProperties {
     FName Label;
     EPCGPinUsage Usage;
-    EPCGDataType AllowedTypes;
+    FPCGDataTypeIdentifier AllowedTypes;
     bool bAllowMultipleData;
     EPCGPinStatus PinStatus;
     bool bInvisiblePin;
@@ -101986,17 +104735,15 @@ struct FPCGPointArray {
 class UPCGPointArrayData : public UPCGBasePointData {
     FPCGPointArray PointArray;
     UPCGPointArrayData* ParentData;
-    EPCGPointNativeProperties InheritedProperties;
+    uint32_t InheritedProperties;
 };
 
 class UPCGPointData : public UPCGBasePointData {
     TArray<FPCGPoint> Points;
 
-    int32_t GetNumPoints() const;
     FPCGPoint GetPoint(int32_t Index) const;
     TArray<FPCGPoint> GetPoints() const;
     TArray<FPCGPoint> GetPointsCopy() const;
-    bool IsEmpty() const;
     void SetPoints(const TArray<FPCGPoint>& InPoints);
 };
 
@@ -102012,9 +104759,15 @@ class UPCGPointExtentsModifierSettings : public UPCGSettings {
 };
 
 class UPCGPointFromMeshSettings : public UPCGSettings {
-    TSoftObjectPtr<UStaticMesh> StaticMesh;
+    TSoftObjectPtr<UObject> Mesh;
     FName MeshPathAttributeName;
     bool bSynchronousLoad;
+};
+
+struct FPCGPointInputRange {
+    UPCGBasePointData* PointData;
+    int32_t RangeStartIndex;
+    int32_t RangeSize;
 };
 
 class UPCGPointMatchAndSetSettings : public UPCGSettings {
@@ -102038,6 +104791,12 @@ class UPCGPointNeighborhoodSettings : public UPCGSettings {
     bool bWeightedAverage;
 };
 
+struct FPCGPointOutputRange {
+    UPCGBasePointData* PointData;
+    int32_t RangeStartIndex;
+    int32_t RangeSize;
+};
+
 class UPCGPolyLineData : public UPCGSpatialDataWithPointCache {
 
     float GetAlphaAtDistance(int32_t SegmentIndex, double Distance) const;
@@ -102049,6 +104808,7 @@ class UPCGPolyLineData : public UPCGSpatialDataWithPointCache {
     FVector GetLocationAtAlpha(float alpha) const;
     FVector GetLocationAtDistance(int32_t SegmentIndex, double Distance, bool bWorldSpace) const;
     int32_t GetNumSegments() const;
+    int32_t GetNumVertices() const;
     double GetSegmentLength(int32_t SegmentIndex) const;
     void GetTangentsAtSegmentStart(int32_t SegmentIndex, FVector& OutArriveTangent, FVector& OutLeaveTangent) const;
     FTransform GetTransform() const;
@@ -102056,6 +104816,22 @@ class UPCGPolyLineData : public UPCGSpatialDataWithPointCache {
     bool IsClosed() const;
     FTransform K2_GetTransformAtDistance(int32_t SegmentIndex, double Distance, FBox& OutBounds, bool bWorldSpace) const;
     void WriteMetadataToPoint(float InputKey, FPCGPoint& OutPoint, UPCGMetadata* OutMetadata) const;
+};
+
+class UPCGPolygon2DData : public UPCGPolyLineData {
+    TArray<int64_t> VertexEntryKeys;
+    FTransform Transform;
+};
+
+class UPCGPolygon2DInteriorSurfaceData : public UPCGSurfaceData {
+    UPCGPolygon2DData* Polygon;
+};
+
+class UPCGPolygon2DOperationSettings : public UPCGSettings {
+    EPCGPolygonOperation Operation;
+    EPCGPolygonOperationMetadataMode MetadataMode;
+    double SplineMaxDiscretizationError;
+    bool bQuiet;
 };
 
 struct FPCGPreConfiguredSettingsInfo : public FPCGPreconfiguredInfo {
@@ -102113,45 +104889,8 @@ class UPCGProceduralISMComponent : public UStaticMeshComponent {
     void SetNumInstances(int32_t InNumInstances);
 };
 
-struct FPCGProceduralISMComponentDescriptor {
-    uint32_t Hash;
-    TSoftObjectPtr<UStaticMesh> StaticMesh;
-    TArray<UMaterialInterface*> OverrideMaterials;
-    UMaterialInterface* OverlayMaterial;
-    TArray<URuntimeVirtualTexture*> RuntimeVirtualTextures;
-    int32_t NumInstances;
-    int32_t NumCustomFloats;
-    FBox WorldBounds;
-    int32_t InstanceMinDrawDistance;
-    int32_t InstanceStartCullDistance;
-    int32_t InstanceEndCullDistance;
+struct FPCGProceduralISMComponentDescriptor : public FProceduralISMComponentDescriptor {
     TArray<FName> ComponentTags;
-    uint8_t Mobility;
-    ERuntimeVirtualTextureMainPassType VirtualTextureRenderPassType;
-    FLightingChannels LightingChannels;
-    ERendererStencilMask CustomDepthStencilWriteMask;
-    int32_t VirtualTextureCullMips;
-    int32_t TranslucencySortPriority;
-    int32_t CustomDepthStencilValue;
-    bool bVisibleInRayTracing;
-    int32_t RayTracingGroupId;
-    ERayTracingGroupCullingPriority RayTracingGroupCullingPriority;
-    bool bCastShadow;
-    bool bEmissiveLightSource;
-    bool bCastDynamicShadow;
-    bool bCastStaticShadow;
-    bool bCastContactShadow;
-    bool bCastShadowAsTwoSided;
-    bool bCastHiddenShadow;
-    bool bReceivesDecals;
-    bool bUseAsOccluder;
-    bool bRenderCustomDepth;
-    bool bEvaluateWorldPositionOffset;
-    bool bReverseCulling;
-    int32_t WorldPositionOffsetDisableDistance;
-    EShadowCacheInvalidationBehavior ShadowCacheInvalidationBehavior;
-    uint8_t DetailMode;
-    FBox LocalBounds;
 };
 
 class UPCGProjectionData : public UPCGSpatialDataWithPointCache {
@@ -102211,6 +104950,18 @@ class UPCGRandomChoiceSettings : public UPCGSettings {
     bool bHasCustomSeedSource;
     FPCGAttributePropertyInputSelector CustomSeedSource;
     bool bUseFirstAttributeOnly;
+};
+
+class UPCGRawBufferData : public UPCGData {
+    TArray<uint32_t> Data;
+};
+
+class UPCGRawBufferDataInterface : public UPCGExportableDataInterface {
+    bool bRequiresZeroInitialization;
+};
+
+class UPCGRawBufferDataProvider : public UPCGExportableDataProvider {
+    UPCGRawBufferData* DataToUpload;
 };
 
 class UPCGRemoveEmptyDataSettings : public UPCGSettings {
@@ -102280,18 +105031,34 @@ class UPCGSaveDataAssetSettings : public UPCGSettings {
     FLinearColor AssetColor;
 };
 
+class UPCGSaveTextureToAssetSettings : public UPCGSettings {
+    FPCGAssetExporterParameters ExporterParams;
+};
+
+class UPCGSceneCaptureSettings : public UPCGSettings {
+    uint8_t PixelFormat;
+    uint8_t CaptureSource;
+    float TexelSize;
+    bool bSkipReadbackToCPU;
+};
+
 class UPCGSchedulingPolicyBase : public UObject {
+    EPCGGridStreamingDependencyMode GridStreamingDependencyMode;
     TArray<EPCGHiGenGrid> GridsDependentOnWorldStreaming;
 };
 
 class UPCGSchedulingPolicyDistanceAndDirection : public UPCGSchedulingPolicyBase {
     bool bUseDistance;
-    float DistanceWeight;
     bool bUseDirection;
     float DirectionWeight;
     bool bUseFrustumCulling;
     float GenerateBoundsModifier;
     float CleanupBoundsModifier;
+    EPCGSchedulingPolicyNetworkMode NetworkMode;
+    float DistanceWeight;
+
+    float GetDistanceWeight_DEPRECATED() const;
+    void SetDistanceWeight_DEPRECATED(float Value);
 };
 
 struct FPCGSelectGrammarCriteriaAttributeNames {
@@ -102334,6 +105101,7 @@ struct FPCGSelectionKey {
     UClass* SelectionClass;
     FSoftObjectPath ObjectPath;
     UClass* OptionalExtraDependency;
+    FInstancedStruct CustomKey;
 };
 
 struct FPCGSelfPruningParameters {
@@ -102355,6 +105123,7 @@ class UPCGSettings : public UPCGSettingsInterface {
     bool bExecutionDependencyRequired;
     bool bUseSeed;
     TArray<FPCGSettingsOverridableParam> CachedOverridableParams;
+    UPropertyBag* OverriddenSettingsPropertyBag;
     bool bExecuteOnGPU;
     bool bDumpCookedHLSL;
     bool bDumpDataDescriptions;
@@ -102362,6 +105131,7 @@ class UPCGSettings : public UPCGSettingsInterface {
     int32_t DebugBufferSize;
 
     int32_t BP_GetTypeUnionOfIncidentEdges(const FName& PinLabel) const;
+    FPCGDataTypeIdentifier GetTypeUnionIDOfIncidentEdges(const FName& PinLabel) const;
     bool UseSeed() const;
 };
 
@@ -102383,6 +105153,8 @@ struct FPCGSettingsOverridableParam {
     UStruct* PropertyClass;
     TMap<int32_t, FPCGPropertyAliases> MapOfAliases;
     bool bHasNameClash;
+    bool bSupportsGPU;
+    bool bRequiresGPUReadback;
 };
 
 class UPCGSettingsWithDynamicInputs : public UPCGSettings {
@@ -102421,8 +105193,6 @@ struct FPCGSkinnedMeshPackedCustomData {
 };
 
 class UPCGSkinnedMeshSelector : public UObject {
-    FPCGAttributePropertyInputSelector BankAttribute;
-    FPCGAttributePropertyInputSelector SequenceIndexAttribute;
     FPCGAttributePropertyInputSelector MeshAttribute;
     FPCGSoftSkinnedMeshComponentDescriptor TemplateDescriptor;
     bool bUseAttributeMaterialOverrides;
@@ -102457,6 +105227,10 @@ class UPCGSkinnedMeshSpawnerSettings : public UPCGSettings {
     bool bWarnOnIdenticalSpawn;
 
     void SetInstancePackerType(UClass* InInstancePackerType);
+};
+
+struct FPCGSoftGraphExecutionSource {
+    TSoftObjectPtr<UObject> SoftObjectPtr;
 };
 
 struct FPCGSoftISMComponentDescriptor : public FSoftISMComponentDescriptor {
@@ -102499,6 +105273,7 @@ class UPCGSpatialData : public UPCGData {
     bool K2_SamplePoint(const FTransform& Transform, const FBox& Bounds, FPCGPoint& OutPoint, UPCGMetadata* OutMetadata) const;
     UPCGDifferenceData* K2_Subtract(const UPCGSpatialData* InOther) const;
     UPCGUnionData* K2_UnionWith(const UPCGSpatialData* InOther) const;
+    UPCGBasePointData* ToBasePointDataWithContext(const FPCGBlueprintContextHandle& ContextHandle) const;
     UPCGPointData* ToPointData() const;
     UPCGPointData* ToPointDataWithContext(FPCGContext& Context) const;
 };
@@ -102577,6 +105352,7 @@ class UPCGSpawnSplineMeshSettings : public UPCGSettings {
     bool bSynchronousLoad;
     TArray<FPCGObjectPropertyOverrideDescription> SplineMeshOverrideDescriptions;
     TArray<FPCGObjectPropertyOverrideDescription> SplineMeshParamsOverride;
+    TArray<FPCGObjectPropertyOverrideDescription> SplineMeshComponentOverride;
 };
 
 class UPCGSpawnSplineSettings : public UPCGSettings {
@@ -102590,13 +105366,7 @@ class UPCGSpawnSplineSettings : public UPCGSettings {
     FName ComponentReferenceAttributeName;
 };
 
-struct FPCGSpawnerPrimitive {
-    UPrimitiveComponent* Component;
-    int32_t NumInstances;
-};
-
 struct FPCGSpawnerPrimitives {
-    TArray<FPCGSpawnerPrimitive> Primitives;
 };
 
 class UPCGSplineData : public UPCGPolyLineData {
@@ -102614,6 +105384,15 @@ class UPCGSplineInteriorSurfaceData : public UPCGSurfaceData {
     FBox CachedBounds;
     TArray<FVector> CachedSplinePoints;
     TArray<FVector2D> CachedSplinePoints2D;
+};
+
+class UPCGSplineIntersectionSettings : public UPCGSettings {
+    EPCGSplineIntersectionType Type;
+    EPCGSplineIntersectionOutput Output;
+    bool bOutputSplineIndices;
+    FPCGAttributePropertyOutputSelector OriginatingSplineIndexAttribute;
+    FPCGAttributePropertyOutputSelector IntersectingSplineIndexAttribute;
+    double DistanceThreshold;
 };
 
 struct FPCGSplineMeshParams {
@@ -102697,6 +105476,7 @@ struct FPCGSplineStruct {
     FBoxSphereBounds Bounds;
     FSplineCurves SplineCurves;
     TArray<int64_t> ControlPointsEntryKeys;
+    FSpline Spline;
 };
 
 class UPCGSplineToSegmentSettings : public UPCGSettings {
@@ -102709,6 +105489,15 @@ class UPCGSplineToSegmentSettings : public UPCGSettings {
 class UPCGSplitPointsSettings : public UPCGSettings {
     float SplitPosition;
     EPCGSplitAxis SplitAxis;
+};
+
+class UPCGSplitSplinesSettings : public UPCGSettings {
+    EPCGSplitSplineMode Mode;
+    bool bUseConstant;
+    double Constant;
+    FPCGAttributePropertyInputSelector Attribute;
+    bool bShouldOutputOriginatingSplineIndex;
+    FPCGAttributePropertyOutputSelector OutputOriginatingSplineIndex;
 };
 
 struct FPCGStack {
@@ -102753,6 +105542,7 @@ class UPCGStaticMeshSpawnerDataProvider : public UPCGComputeDataProvider {
 };
 
 class UPCGStaticMeshSpawnerKernel : public UPCGComputeKernel {
+    bool bUseRawInstanceCountsBuffer;
 };
 
 class UPCGStaticMeshSpawnerSettings : public UPCGSettings {
@@ -102871,6 +105661,8 @@ class UPCGSwitchSettings : public UPCGControlFlowSettings {
     FString StringSelection;
     TArray<FString> StringOptions;
     FEnumSelector EnumSelection;
+    TMap<int64_t, FName> EnumValueToPinLabelMapping;
+    TArray<FName> CachedPinLabels;
 };
 
 struct FPCGTaggedData {
@@ -102930,6 +105722,16 @@ class UPCGTextureSamplerSettings : public UPCGSettings {
 
     EPCGTextureDensityFunction GetDensityFunctionEquivalent() const;
     void SetDensityFunctionEquivalent(EPCGTextureDensityFunction DensityFunction);
+};
+
+class UPCGTransformPointsDataInterface : public UPCGComputeDataInterface {
+};
+
+class UPCGTransformPointsDataProvider : public UPCGComputeDataProvider {
+    int32_t AttributeId;
+};
+
+class UPCGTransformPointsKernel : public UPCGComputeKernel {
 };
 
 class UPCGTransformPointsSettings : public UPCGSettings {
@@ -103022,7 +105824,7 @@ class UPCGVirtualTextureData : public UPCGSurfaceData {
 class UPCGVirtualTextureDataInterface : public UPCGComputeDataInterface {
 };
 
-class UPCGVirtualTextureDataProvider : public UComputeDataProvider {
+class UPCGVirtualTextureDataProvider : public UPCGComputeDataProvider {
     TArray<URuntimeVirtualTexture*> VirtualTextures;
 };
 
@@ -103080,6 +105882,7 @@ struct FPCGWeightedByCategoryEntryList {
 class APCGWorldActor : public AActor {
     uint32_t PartitionGridSize;
     UPCGLandscapeCache* LandscapeCacheObject;
+    bool bTreatPlayerControllersAsGenerationSources;
     bool bEnableWorldPartitionGenerationSources;
 
     int64_t BP_GetPCGGridSize() const;
@@ -103241,14 +106044,6 @@ class UPCGCreateEmptyDynamicMeshSettings : public UPCGDynamicMeshBaseSettings {
 class UPCGDynamicMeshBaseSettings : public UPCGSettings {
 };
 
-class UPCGDynamicMeshData : public UPCGSpatialData {
-    UDynamicMesh* DynamicMesh;
-    TArray<UMaterialInterface*> Materials;
-
-    void K2_Initialize(UDynamicMesh* InMesh, const TArray<UMaterialInterface*>& InMaterials, bool bCanTakeOwnership);
-    void SetMaterials(const TArray<UMaterialInterface*>& InMaterials);
-};
-
 class UPCGDynamicMeshManagedComponent : public UPCGManagedComponent {
     uint64_t DataUID;
 };
@@ -103257,7 +106052,7 @@ class UPCGDynamicMeshTransformSettings : public UPCGDynamicMeshBaseSettings {
     FTransform Transform;
 };
 
-class UPCGGeometryBlueprintElement : public UPCGBlueprintElement {
+class UPCGGeometryBlueprintElement : public UPCGBlueprintBaseElement {
 
     UPCGDynamicMeshData* CopyOrStealInputData(const FPCGTaggedData& InTaggedData) const;
     void ProcessDynamicMesh(UDynamicMesh* InDynMesh, TArray<FString>& OutTags);
@@ -103305,6 +106100,8 @@ class UPCGPrimitiveCrossSectionSettings : public UPCGSettings {
     double TierMergingThreshold;
     bool bEnableMinAreaCulling;
     double MinAreaCullingThreshold;
+    bool bEnableMinHeightCulling;
+    double MinHeightCullingThreshold;
     bool bRemoveRedundantSections;
 };
 
@@ -103802,6 +106599,16 @@ struct FAnimNode_RigidBodyWithControl : public FAnimNode_SkeletalControlBase {
     ESimulationTiming SimulationTiming;
 };
 
+enum class EPhysicsControlKinematicTargetSpace {
+    World = 0,
+    Component = 1,
+    OffsetInBoneSpace = 2,
+    OffsetInWorldSpace = 3,
+    OffsetInComponentSpace = 4,
+    IgnoreTarget = 5,
+    EPhysicsControlKinematicTargetSpace_MAX = 6,
+};
+
 enum class EPhysicsControlType {
     WorldSpace = 0,
     ParentSpace = 1,
@@ -103928,8 +106735,9 @@ class UPhysicsControlComponent : public USceneComponent {
     bool bShowDebugBodyModifierList;
     FString DebugBodyModifierDetailFilter;
     float VelocityPredictionTime;
-    int32_t MaxNumControlsOrModifiersPerName;
     bool bWarnAboutInvalidNames;
+    int32_t MaxNumControlsOrModifiersPerName;
+    bool bAttemptToRecreateDisabledControls;
 
     void AddBodyModifierToSet(FPhysicsControlNames& NewSet, const FName BodyModifier, const FName Set);
     void AddBodyModifiersToSet(FPhysicsControlNames& NewSet, const TArray<FName>& BodyModifiers, const FName Set);
@@ -103950,11 +106758,11 @@ class UPhysicsControlComponent : public USceneComponent {
     bool CreateNamedBodyModifier(const FName Name, UPrimitiveComponent* Component, const FName BoneName, const FName Set, const FPhysicsControlModifierData BodyModifierData);
     bool CreateNamedControl(FName Name, UPrimitiveComponent* ParentComponent, const FName ParentBoneName, UPrimitiveComponent* ChildComponent, const FName ChildBoneName, const FPhysicsControlData ControlData, const FPhysicsControlTarget ControlTarget, const FName Set);
     void DestroyAllControlsAndBodyModifiers();
-    bool DestroyBodyModifier(const FName Name);
-    void DestroyBodyModifiers(const TArray<FName>& Names);
+    void DestroyBodyModifier(const FName Name, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
+    void DestroyBodyModifiers(const TArray<FName>& Names, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
     void DestroyBodyModifiersInSet(const FName Set);
-    bool DestroyControl(const FName Name);
-    void DestroyControls(const TArray<FName>& Names);
+    void DestroyControl(const FName Name, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void DestroyControls(const TArray<FName>& Names, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
     void DestroyControlsInSet(const FName Set);
     TArray<FName> GetAllBodyModifierNames() const;
     TArray<FName> GetAllControlNames() const;
@@ -103975,81 +106783,81 @@ class UPhysicsControlComponent : public USceneComponent {
     TMap<FName, FPhysicsControlLimbBones> GetLimbBonesFromSkeletalMesh(USkeletalMeshComponent* SkeletalMeshComponent, const TArray<FPhysicsControlLimbSetupData>& LimbSetupData) const;
     TArray<FName> GetSetsContainingBodyModifier(const FName Control) const;
     TArray<FName> GetSetsContainingControl(const FName Control) const;
-    bool InvokeControlProfile(FName ProfileName);
-    bool ResetBodyModifierToCachedBoneTransform(const FName Name, const EResetToCachedTargetBehavior Behavior);
+    bool InvokeControlProfile(const FName ProfileName, const FName ControlSetMask, const FName BodyModifierSetMask);
+    void ResetBodyModifierToCachedBoneTransform(const FName Name, const EResetToCachedTargetBehavior Behavior, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
     void ResetBodyModifiersInSetToCachedBoneTransforms(const FName SetName, const EResetToCachedTargetBehavior Behavior);
-    void ResetBodyModifiersToCachedBoneTransforms(const TArray<FName>& Names, const EResetToCachedTargetBehavior Behavior);
+    void ResetBodyModifiersToCachedBoneTransforms(const TArray<FName>& Names, const EResetToCachedTargetBehavior Behavior, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
     bool ResetControlPoint(const FName Name);
-    bool SetBodyModifierCollisionType(const FName Name, const uint8_t CollisionType);
-    bool SetBodyModifierData(const FName Name, const FPhysicsControlModifierData ModifierData);
-    void SetBodyModifierDatas(const TArray<FName>& Names, const FPhysicsControlModifierData ModifierData);
+    void SetBodyModifierCollisionType(const FName Name, const uint8_t CollisionType, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
+    void SetBodyModifierData(const FName Name, const FPhysicsControlModifierData ModifierData, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
+    void SetBodyModifierDatas(const TArray<FName>& Names, const FPhysicsControlModifierData ModifierData, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
     void SetBodyModifierDatasInSet(const FName Set, const FPhysicsControlModifierData ModifierData);
-    bool SetBodyModifierGravityMultiplier(const FName Name, const float GravityMultiplier);
+    void SetBodyModifierGravityMultiplier(const FName Name, const float GravityMultiplier, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
     bool SetBodyModifierKinematicTarget(const FName Name, const FVector KinematicTargetPosition, const FRotator KinematicTargetOrienation, const bool bMakeKinematic);
-    bool SetBodyModifierMovementType(const FName Name, const EPhysicsMovementType MovementType);
-    bool SetBodyModifierPhysicsBlendWeight(const FName Name, const float PhysicsBlendWeight);
-    bool SetBodyModifierSparseData(const FName Name, const FPhysicsControlModifierSparseData ModifierData);
-    void SetBodyModifierSparseDatas(const TArray<FName>& Names, const FPhysicsControlModifierSparseData ModifierData);
+    void SetBodyModifierKinematicTargetSpace(const FName Name, const EPhysicsControlKinematicTargetSpace KinematicTargetSpace, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
+    void SetBodyModifierMovementType(const FName Name, const EPhysicsMovementType MovementType, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
+    void SetBodyModifierPhysicsBlendWeight(const FName Name, const float PhysicsBlendWeight, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
+    void SetBodyModifierSparseData(const FName Name, const FPhysicsControlModifierSparseData ModifierData, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
+    void SetBodyModifierSparseDatas(const TArray<FName>& Names, const FPhysicsControlModifierSparseData ModifierData, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
     void SetBodyModifierSparseDatasInSet(const FName Set, const FPhysicsControlModifierSparseData ModifierData);
-    bool SetBodyModifierUpdateKinematicFromSimulation(const FName Name, const bool bUpdateKinematicFromSimulation);
-    bool SetBodyModifierUseSkeletalAnimation(const FName Name, const bool bUseSkeletalAnimation);
-    void SetBodyModifiersCollisionType(const TArray<FName>& Names, const uint8_t CollisionType);
-    void SetBodyModifiersGravityMultiplier(const TArray<FName>& Names, const float GravityMultiplier);
+    void SetBodyModifierUpdateKinematicFromSimulation(const FName Name, const bool bUpdateKinematicFromSimulation, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
+    void SetBodyModifiersCollisionType(const TArray<FName>& Names, const uint8_t CollisionType, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
+    void SetBodyModifiersGravityMultiplier(const TArray<FName>& Names, const float GravityMultiplier, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
     void SetBodyModifiersInSetCollisionType(const FName Set, const uint8_t CollisionType);
     void SetBodyModifiersInSetGravityMultiplier(const FName Set, const float GravityMultiplier);
+    void SetBodyModifiersInSetKinematicTargetSpace(const FName Set, const EPhysicsControlKinematicTargetSpace KinematicTargetSpace);
     void SetBodyModifiersInSetMovementType(const FName Set, const EPhysicsMovementType MovementType);
     void SetBodyModifiersInSetPhysicsBlendWeight(const FName Set, const float PhysicsBlendWeight);
     void SetBodyModifiersInSetUpdateKinematicFromSimulation(const FName Set, const bool bUpdateKinematicFromSimulation);
-    void SetBodyModifiersInSetUseSkeletalAnimation(const FName Set, const bool bUseSkeletalAnimation);
-    void SetBodyModifiersMovementType(const TArray<FName>& Names, const EPhysicsMovementType MovementType);
-    void SetBodyModifiersPhysicsBlendWeight(const TArray<FName>& Names, const float PhysicsBlendWeight);
-    void SetBodyModifiersUpdateKinematicFromSimulation(const TArray<FName>& Names, const bool bUpdateKinematicFromSimulation);
-    void SetBodyModifiersUseSkeletalAnimation(const TArray<FName>& Names, const bool bUseSkeletalAnimation);
+    void SetBodyModifiersKinematicTargetSpace(const TArray<FName>& Names, const EPhysicsControlKinematicTargetSpace KinematicTargetSpace, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
+    void SetBodyModifiersMovementType(const TArray<FName>& Names, const EPhysicsMovementType MovementType, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
+    void SetBodyModifiersPhysicsBlendWeight(const TArray<FName>& Names, const float PhysicsBlendWeight, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
+    void SetBodyModifiersUpdateKinematicFromSimulation(const TArray<FName>& Names, const bool bUpdateKinematicFromSimulation, const bool bApplyToModifiersWithName, const bool bApplyToSetsWithName);
     bool SetCachedBoneData(const USkeletalMeshComponent* SkeletalMeshComponent, const FName BoneName, const FTransform& TM);
     void SetCachedBoneVelocitiesToZero();
-    bool SetControlAngularData(const FName Name, const float Strength, const float DampingRatio, const float ExtraDamping, const float MaxTorque, const bool bEnableControl);
-    bool SetControlData(const FName Name, const FPhysicsControlData ControlData);
-    void SetControlDatas(const TArray<FName>& Names, const FPhysicsControlData ControlData);
+    void SetControlAngularData(const FName Name, const float Strength, const float DampingRatio, const float ExtraDamping, const float MaxTorque, const bool bEnableControl, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlData(const FName Name, const FPhysicsControlData ControlData, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlDatas(const TArray<FName>& Names, const FPhysicsControlData ControlData, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
     void SetControlDatasInSet(const FName Set, const FPhysicsControlData ControlData);
-    bool SetControlDisableCollision(const FName Name, const bool bDisableCollision);
-    bool SetControlEnabled(const FName Name, const bool bEnable);
-    bool SetControlLinearData(const FName Name, const float Strength, const float DampingRatio, const float ExtraDamping, const float MaxForce, const bool bEnableControl);
-    bool SetControlMultiplier(const FName Name, const FPhysicsControlMultiplier ControlMultiplier, const bool bEnableControl);
-    void SetControlMultipliers(const TArray<FName>& Names, const FPhysicsControlMultiplier ControlMultiplier, const bool bEnableControl);
+    void SetControlDisableCollision(const FName Name, const bool bDisableCollision, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlEnabled(const FName Name, const bool bEnable, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlLinearData(const FName Name, const float Strength, const float DampingRatio, const float ExtraDamping, const float MaxForce, const bool bEnableControl, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlMultiplier(const FName Name, const FPhysicsControlMultiplier ControlMultiplier, const bool bEnableControl, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlMultipliers(const TArray<FName>& Names, const FPhysicsControlMultiplier ControlMultiplier, const bool bEnableControl, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
     void SetControlMultipliersInSet(const FName Set, const FPhysicsControlMultiplier ControlMultiplier, const bool bEnableControl);
-    bool SetControlParent(const FName Name, UPrimitiveComponent* ParentComponent, const FName ParentBoneName);
-    void SetControlParents(const TArray<FName>& Names, UPrimitiveComponent* ParentComponent, const FName ParentBoneName);
+    void SetControlParent(const FName Name, UPrimitiveComponent* ParentComponent, const FName ParentBoneName, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlParents(const TArray<FName>& Names, UPrimitiveComponent* ParentComponent, const FName ParentBoneName, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
     void SetControlParentsInSet(const FName Set, UPrimitiveComponent* ParentComponent, const FName ParentBoneName);
-    bool SetControlPoint(const FName Name, const FVector position);
-    bool SetControlSparseData(const FName Name, const FPhysicsControlSparseData ControlData);
-    void SetControlSparseDatas(const TArray<FName>& Names, const FPhysicsControlSparseData ControlData);
+    bool SetControlPoint(const FName Name, const FVector Position);
+    void SetControlSparseData(const FName Name, const FPhysicsControlSparseData ControlData, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlSparseDatas(const TArray<FName>& Names, const FPhysicsControlSparseData ControlData, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
     void SetControlSparseDatasInSet(const FName Set, const FPhysicsControlSparseData ControlData);
-    bool SetControlSparseMultiplier(const FName Name, const FPhysicsControlSparseMultiplier ControlMultiplier, const bool bEnableControl);
-    void SetControlSparseMultipliers(const TArray<FName>& Names, const FPhysicsControlSparseMultiplier ControlMultiplier, const bool bEnableControl);
+    void SetControlSparseMultiplier(const FName Name, const FPhysicsControlSparseMultiplier ControlMultiplier, const bool bEnableControl, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlSparseMultipliers(const TArray<FName>& Names, const FPhysicsControlSparseMultiplier ControlMultiplier, const bool bEnableControl, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
     void SetControlSparseMultipliersInSet(const FName Set, const FPhysicsControlSparseMultiplier ControlMultiplier, const bool bEnableControl);
-    bool SetControlTarget(const FName Name, const FPhysicsControlTarget ControlTarget, const bool bEnableControl);
-    bool SetControlTargetOrientation(const FName Name, const FRotator Orientation, const float AngularVelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget);
-    void SetControlTargetOrientations(const TArray<FName>& Names, const FRotator Orientation, const float AngularVelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget);
+    void SetControlTarget(const FName Name, const FPhysicsControlTarget ControlTarget, const bool bEnableControl, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlTargetOrientation(const FName Name, const FRotator Orientation, const float AngularVelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlTargetOrientations(const TArray<FName>& Names, const FRotator Orientation, const float AngularVelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
     bool SetControlTargetOrientationsFromArray(const TArray<FName>& Names, const TArray<FRotator>& Orientations, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget);
     void SetControlTargetOrientationsInSet(const FName SetName, const FRotator Orientation, const float AngularVelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget);
     bool SetControlTargetPoses(const FName Name, const FVector ParentPosition, const FRotator ParentOrientation, const FVector ChildPosition, const FRotator ChildOrientation, const float VelocityDeltaTime, const bool bEnableControl);
-    bool SetControlTargetPosition(const FName Name, const FVector position, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget);
-    bool SetControlTargetPositionAndOrientation(const FName Name, const FVector position, const FRotator Orientation, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget);
-    void SetControlTargetPositions(const TArray<FName>& Names, const FVector position, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget);
-    void SetControlTargetPositionsAndOrientations(const TArray<FName>& Names, const FVector position, const FRotator Orientation, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget);
+    void SetControlTargetPosition(const FName Name, const FVector Position, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlTargetPositionAndOrientation(const FName Name, const FVector Position, const FRotator Orientation, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlTargetPositions(const TArray<FName>& Names, const FVector Position, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlTargetPositionsAndOrientations(const TArray<FName>& Names, const FVector Position, const FRotator Orientation, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
     bool SetControlTargetPositionsAndOrientationsFromArray(const TArray<FName>& Names, const TArray<FVector>& Positions, const TArray<FRotator>& Orientations, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget);
-    void SetControlTargetPositionsAndOrientationsInSet(const FName SetName, const FVector position, const FRotator Orientation, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget);
+    void SetControlTargetPositionsAndOrientationsInSet(const FName SetName, const FVector Position, const FRotator Orientation, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget);
     bool SetControlTargetPositionsFromArray(const TArray<FName>& Names, const TArray<FVector>& Positions, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget);
-    void SetControlTargetPositionsInSet(const FName SetName, const FVector position, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget);
-    void SetControlTargets(const TArray<FName>& Names, const FPhysicsControlTarget ControlTarget, const bool bEnableControl);
+    void SetControlTargetPositionsInSet(const FName SetName, const FVector Position, const float VelocityDeltaTime, const bool bEnableControl, const bool bApplyControlPointToTarget);
+    void SetControlTargets(const TArray<FName>& Names, const FPhysicsControlTarget ControlTarget, const bool bEnableControl, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
     void SetControlTargetsInSet(const FName Set, const FPhysicsControlTarget ControlTarget, const bool bEnableControl);
-    bool SetControlUseSkeletalAnimation(const FName Name, const bool bUseSkeletalAnimation, const float SkeletalAnimationVelocityMultiplier);
-    void SetControlsDisableCollision(const TArray<FName>& Names, const bool bDisableCollision);
-    void SetControlsEnabled(const TArray<FName>& Names, const bool bEnable);
+    void SetControlUseSkeletalAnimation(const FName Name, const bool bUseSkeletalAnimation, const float AngularTargetVelocityMultiplier, const float LinearTargetVelocityMultiplier, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlsDisableCollision(const TArray<FName>& Names, const bool bDisableCollision, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
+    void SetControlsEnabled(const TArray<FName>& Names, const bool bEnable, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
     void SetControlsInSetDisableCollision(const FName Set, const bool bDisableCollision);
     void SetControlsInSetEnabled(const FName Set, const bool bEnable);
-    void SetControlsInSetUseSkeletalAnimation(const FName Set, const bool bUseSkeletalAnimation, const float SkeletalAnimationVelocityMultiplier);
-    void SetControlsUseSkeletalAnimation(const TArray<FName>& Names, const bool bUseSkeletalAnimation, const float SkeletalAnimationVelocityMultiplier);
+    void SetControlsInSetUseSkeletalAnimation(const FName Set, const bool bUseSkeletalAnimation, const float AngularTargetVelocityMultiplier, const float LinearTargetVelocityMultiplier);
+    void SetControlsUseSkeletalAnimation(const TArray<FName>& Names, const bool bUseSkeletalAnimation, const float AngularTargetVelocityMultiplier, const float LinearTargetVelocityMultiplier, const bool bApplyToControlsWithName, const bool bApplyToSetsWithName);
     void UpdateControls(float DeltaTime);
     void UpdateTargetCaches(float DeltaTime);
 };
@@ -104072,6 +106880,7 @@ struct FPhysicsControlCreationData {
 };
 
 struct FPhysicsControlData {
+    bool bEnabled;
     float LinearStrength;
     float LinearDampingRatio;
     float LinearExtraDamping;
@@ -104082,9 +106891,7 @@ struct FPhysicsControlData {
     float MaxTorque;
     float LinearTargetVelocityMultiplier;
     float AngularTargetVelocityMultiplier;
-    float SkeletalAnimationVelocityMultiplier;
     FVector CustomControlPoint;
-    bool bEnabled;
     bool bUseCustomControlPoint;
     bool bUseSkeletalAnimation;
     bool bDisableCollision;
@@ -104115,9 +106922,9 @@ struct FPhysicsControlLimbSetupData {
 struct FPhysicsControlModifierData {
     EPhysicsMovementType MovementType;
     uint8_t CollisionType;
+    EPhysicsControlKinematicTargetSpace KinematicTargetSpace;
     float GravityMultiplier;
     float PhysicsBlendWeight;
-    bool bUseSkeletalAnimation;
     bool bUpdateKinematicFromSimulation;
 };
 
@@ -104126,13 +106933,13 @@ struct FPhysicsControlModifierSparseData {
     uint8_t CollisionType;
     float GravityMultiplier;
     float PhysicsBlendWeight;
-    bool bUseSkeletalAnimation;
+    EPhysicsControlKinematicTargetSpace KinematicTargetSpace;
     bool bUpdateKinematicFromSimulation;
     bool bEnableMovementType;
     bool bEnableCollisionType;
     bool bEnableGravityMultiplier;
     bool bEnablePhysicsBlendWeight;
-    bool bEnablebUseSkeletalAnimation;
+    bool bEnableKinematicTargetSpace;
     bool bEnablebUpdateKinematicFromSimulation;
 };
 
@@ -104187,7 +106994,6 @@ struct FPhysicsControlSparseData {
     float MaxTorque;
     float LinearTargetVelocityMultiplier;
     float AngularTargetVelocityMultiplier;
-    float SkeletalAnimationVelocityMultiplier;
     FVector CustomControlPoint;
     bool bEnabled;
     bool bUseCustomControlPoint;
@@ -104204,7 +107010,6 @@ struct FPhysicsControlSparseData {
     bool bEnableMaxTorque;
     bool bEnableLinearTargetVelocityMultiplier;
     bool bEnableAngularTargetVelocityMultiplier;
-    bool bEnableSkeletalAnimationVelocityMultiplier;
     bool bEnableCustomControlPoint;
     bool bEnablebEnabled;
     bool bEnablebUseCustomControlPoint;
@@ -104252,7 +107057,6 @@ struct FRigidBodyControlTargets {
 struct FRigidBodyKinematicTarget {
     FVector TargetPosition;
     FRotator TargetOrientation;
-    bool bUseSkeletalAnimation;
 };
 
 struct FRigidBodyKinematicTargets {
@@ -104516,6 +107320,12 @@ struct FAnimNode_MotionMatching : public FAnimNode_BlendStack_Standalone {
     FPoseSearchEvent EventToSearch;
     FMotionMatchingState MotionMatchingState;
     TArray<UPoseSearchDatabase*> DatabasesToSearch;
+    TArray<FPoseSearchInteractionAvailability> Availabilities;
+    bool bValidateResultAgainstAvailabilities;
+    bool bKeepInteractionAlive;
+    bool bWarpUsingRootBone;
+    float WarpingTranslationRatio;
+    float WarpingRotationRatio;
 };
 
 struct FAnimNode_MotionMatchingInteraction : public FAnimNode_BlendStack_Standalone {
@@ -104600,10 +107410,6 @@ class UAnimNotify_PoseSearchEvent : public UAnimNotify_PoseSearchBase {
 };
 
 struct FChooserParameterPoseHistoryBase : public FChooserParameterBase {
-};
-
-struct FChooserPoseSearchRowData {
-    UAnimationAsset* ResultAsset;
 };
 
 enum class EComponentStrippingVector {
@@ -104790,11 +107596,19 @@ struct FPoseSearchBone {
 };
 
 struct FPoseSearchColumn : public FChooserColumnBase {
+    UPoseSearchDatabase* InternalDatabase;
+    float PoseReselectHistory;
+    int32_t MaxNumberOfResults;
+    FInstancedStruct InterruptMode;
     FInstancedStruct InputValue;
+    FPoseSearchColumnNullInputValue NullInputValue;
     FInstancedStruct OutputStartTime;
     FInstancedStruct OutputMirror;
+    FInstancedStruct OutputForceBlendTo;
     FInstancedStruct OutputCost;
-    TArray<FChooserPoseSearchRowData> RowValues;
+};
+
+struct FPoseSearchColumnNullInputValue : public FChooserParameterBase {
 };
 
 struct FPoseSearchContinuingProperties {
@@ -104804,6 +107618,7 @@ struct FPoseSearchContinuingProperties {
     FVector PlayingAssetBlendParameters;
     EPoseSearchInterruptMode InterruptMode;
     bool bIsContinuingInteraction;
+    UPoseSearchDatabase* PlayingAssetDatabase;
 };
 
 struct FPoseSearchCost {
@@ -104817,7 +107632,7 @@ class UPoseSearchDatabase : public UDataAsset {
     float LoopingCostBias;
     float ContinuingInteractionCostBias;
     TArray<FInstancedStruct> AnimationAssets;
-    UChooserTable* Chooser;
+    TArray<FPoseSearchDatabaseAnimationAsset> DatabaseAnimationAssets;
     TArray<FName> Tags;
     EPoseSearchMode PoseSearchMode;
     int32_t KDTreeQueryNumNeighbors;
@@ -104833,6 +107648,10 @@ struct FPoseSearchDatabaseAnimComposite : public FPoseSearchDatabaseAnimationAss
 
 struct FPoseSearchDatabaseAnimMontage : public FPoseSearchDatabaseAnimationAssetBase {
     UAnimMontage* AnimMontage;
+};
+
+struct FPoseSearchDatabaseAnimationAsset : public FPoseSearchDatabaseAnimationAssetBase {
+    UObject* AnimAsset;
 };
 
 struct FPoseSearchDatabaseAnimationAssetBase {
@@ -104893,7 +107712,7 @@ class UPoseSearchFeatureChannel_Distance : public UPoseSearchFeatureChannel {
     EInputQueryPose InputQueryPose;
     EPermutationTimeType PermutationTimeType;
 
-    float BP_GetDistance(const UAnimInstance* AnimInstance) const;
+    float BP_GetDistance(FChooserEvaluationContext& Context) const;
 };
 
 class UPoseSearchFeatureChannel_FilterCrashingLegs : public UPoseSearchFeatureChannel {
@@ -105030,6 +107849,7 @@ class UPoseSearchHistoryCollectorAnimNodeLibrary : public UBlueprintFunctionLibr
     static FPoseSearchHistoryCollectorAnimNodeReference ConvertToPoseHistoryNode(const FAnimNodeReference& node, EAnimNodeReferenceConversionResult& Result);
     static void ConvertToPoseHistoryNodePure(const FAnimNodeReference& node, FPoseSearchHistoryCollectorAnimNodeReference& PoseSearchHistoryCollectorNode, bool& Result);
     static void GetPoseHistoryNodeTransformTrajectory(const FPoseSearchHistoryCollectorAnimNodeReference& PoseSearchHistoryCollectorNode, FTransformTrajectory& Trajectory);
+    static FPoseHistoryReference GetPoseHistoryReference(const FPoseSearchHistoryCollectorAnimNodeReference& node);
     static void SetPoseHistoryNodeTransformTrajectory(const FPoseSearchHistoryCollectorAnimNodeReference& PoseSearchHistoryCollectorNode, const FTransformTrajectory& Trajectory);
 };
 
@@ -105086,7 +107906,7 @@ class UPoseSearchInteractionLibrary : public UBlueprintFunctionLibrary {
 };
 
 class UPoseSearchInteractionSubsystem : public UTickableWorldSubsystem {
-    TArray<FPoseSearchInteractionAnimContextAvailabilities> AnimContextsAvailabilities;
+    TArray<FPoseSearchInteractionAnimContextAvailabilities> AnimContextsAvailabilitiesBuffer;
 };
 
 class UPoseSearchLibrary : public UBlueprintFunctionLibrary {
@@ -105106,7 +107926,7 @@ struct FPoseSearchQueryTrajectory {
 
 struct FPoseSearchQueryTrajectorySample {
     FQuat Facing;
-    FVector position;
+    FVector Position;
     float AccumulatedSeconds;
 };
 
@@ -105120,12 +107940,10 @@ struct FPoseSearchRoledSkeleton {
 };
 
 class UPoseSearchSchema : public UDataAsset {
-    USkeleton* Skeleton;
     int32_t SampleRate;
     TArray<FPoseSearchRoledSkeleton> Skeletons;
     TArray<UPoseSearchFeatureChannel*> Channels;
     TArray<UPoseSearchFeatureChannel*> FinalizedChannels;
-    UMirrorDataTable* MirrorDataTable;
     int32_t SchemaCardinality;
     bool bAddDataPadding;
     bool bInjectAdditionalDebugChannels;
@@ -105349,7 +108167,7 @@ struct FProcMeshTangent {
 };
 
 struct FProcMeshVertex {
-    FVector position;
+    FVector Position;
     FVector Normal;
     FProcMeshTangent Tangent;
     FColor Color;
@@ -105465,10 +108283,11 @@ class IPropertyBindingBindingCollectionOwner : public UInterface {
 struct FPropertyBindingCopyInfo {
     FPropertyBindingPropertyIndirection SourceIndirection;
     FPropertyBindingPropertyIndirection TargetIndirection;
+    FInstancedStruct SourceDataHandle;
     UStruct* SourceStructType;
     int32_t CopySize;
-    FInstancedStruct SourceDataHandle;
     EPropertyCopyType Type;
+    bool bCopyFromTargetToSource;
 };
 
 struct FPropertyBindingCopyInfoBatch {
@@ -105667,15 +108486,6 @@ enum class ESparseVolumeTexturePreviewAttribute {
     ESVTPA_AttributesB_B = 6,
     ESVTPA_AttributesB_A = 7,
     ESVTPA_MAX = 8,
-};
-
-class UMaterialCacheStackProvider : public UObject {
-};
-
-class UMaterialCacheVirtualTexture : public UTexture {
-    TWeakObjectPtr<UPrimitiveComponent> OwningComponent;
-    TWeakObjectPtr<UMaterialCacheStackProvider> MaterialStackProvider;
-    FIntPoint TileCount;
 };
 
 class ASparseVolumeTextureViewer : public AInfo {
@@ -106018,9 +108828,10 @@ enum class EGender {
 
 enum class ELodUpdateOption {
     LOD0Only = 0,
-    LOD1AndHigher = 1,
-    All = 2,
-    ELodUpdateOption_MAX = 3,
+    LOD0AndLOD1Only = 1,
+    LOD1AndHigher = 2,
+    All = 3,
+    ELodUpdateOption_MAX = 4,
 };
 
 enum class ERigLogicCalculationType {
@@ -106149,7 +108960,7 @@ struct FTextureCoordinate {
 };
 
 struct FVertexLayout {
-    int32_t position;
+    int32_t Position;
     int32_t TextureCoordinate;
     int32_t Normal;
 };
@@ -106238,15 +109049,6 @@ enum class ERigVMAnimEasingType {
     BounceEaseOut = 29,
     BounceEaseInOut = 30,
     ERigVMAnimEasingType_MAX = 31,
-};
-
-enum class ERigVMBreakpointAction {
-    None = 0,
-    Resume = 1,
-    StepOver = 2,
-    StepInto = 3,
-    StepOut = 4,
-    Max = 5,
 };
 
 enum class ERigVMClampSpatialMode {
@@ -106551,6 +109353,8 @@ struct FRigVMBinaryOp : public FRigVMBaseOp {
 
 class URigVMBlueprintGeneratedClass : public UBlueprintGeneratedClass {
     FRigVMGraphFunctionStore GraphFunctionStore;
+    TArray<FName> SupportedEventNames;
+    FRigVMVariant AssetVariant;
 };
 
 struct FRigVMBranchInfo {
@@ -106560,9 +109364,6 @@ struct FRigVMBranchInfo {
     int32_t ArgumentIndex;
     int32_t FirstInstruction;
     int32_t LastInstruction;
-};
-
-struct FRigVMBreakpoint {
 };
 
 struct FRigVMByteCode {
@@ -106996,6 +109797,27 @@ struct FRigVMFunction_ControlFlowBranch : public FRigVMFunction_ControlFlowBase 
     FName BlockToRun;
 };
 
+struct FRigVMFunction_DampFloat : public FRigVMFunction_MathBase {
+    float Value;
+    float Target;
+    float SmoothingTime;
+    float Result;
+};
+
+struct FRigVMFunction_DampQuaternion : public FRigVMFunction_MathBase {
+    FQuat Value;
+    FQuat Target;
+    float SmoothingTime;
+    FQuat Result;
+};
+
+struct FRigVMFunction_DampVector : public FRigVMFunction_MathBase {
+    FVector Value;
+    FVector Target;
+    float SmoothingTime;
+    FVector Result;
+};
+
 struct FRigVMFunction_DebugArc : public FRigVMFunction_DebugBaseMutable {
     FTransform Transform;
     FLinearColor Color;
@@ -107175,6 +109997,12 @@ struct FRigVMFunction_GetDeltaTime : public FRigVMFunction_AnimBase {
     float Result;
 };
 
+struct FRigVMFunction_GetNameNumericSuffix : public FRigVMFunction_NameBase {
+    FName Name;
+    int32_t Suffix;
+    bool Success;
+};
+
 struct FRigVMFunction_GetWorldTime : public FRigVMFunction_AnimBase {
     float Year;
     float Month;
@@ -107187,6 +110015,16 @@ struct FRigVMFunction_GetWorldTime : public FRigVMFunction_AnimBase {
 };
 
 struct FRigVMFunction_IsHostBeingDebugged : public FRigVMStruct {
+    bool Result;
+};
+
+struct FRigVMFunction_IsNameValid : public FRigVMFunction_NameBase {
+    FName Value;
+    bool Result;
+};
+
+struct FRigVMFunction_IsNone : public FRigVMFunction_NameBase {
+    FName Name;
     bool Result;
 };
 
@@ -107335,13 +110173,13 @@ struct FRigVMFunction_MathBoxGetCenter : public FRigVMFunction_MathBoxBase {
 
 struct FRigVMFunction_MathBoxGetClosestPointTo : public FRigVMFunction_MathBoxBase {
     FBox Box;
-    FVector position;
+    FVector Position;
     FVector Result;
 };
 
 struct FRigVMFunction_MathBoxGetDistance : public FRigVMFunction_MathBoxBase {
     FBox Box;
-    FVector position;
+    FVector Position;
     bool Square;
     bool Valid;
     float Distance;
@@ -107360,7 +110198,7 @@ struct FRigVMFunction_MathBoxGetVolume : public FRigVMFunction_MathBoxBase {
 
 struct FRigVMFunction_MathBoxIsInside : public FRigVMFunction_MathBoxBase {
     FBox Box;
-    FVector position;
+    FVector Position;
     bool Result;
 };
 
@@ -108840,7 +111678,7 @@ struct FRigVMFunction_NoiseFloat : public FRigVMFunction_MathBase {
 };
 
 struct FRigVMFunction_NoiseVector : public FRigVMFunction_MathBase {
-    FVector position;
+    FVector Position;
     FVector Speed;
     FVector Frequency;
     float Minimum;
@@ -108898,6 +111736,27 @@ struct FRigVMFunction_SimBase : public FRigVMStruct {
 };
 
 struct FRigVMFunction_SimBaseMutable : public FRigVMStructMutable {
+};
+
+struct FRigVMFunction_SpringDampFloat : public FRigVMFunction_MathMutableBase {
+    float Value;
+    float ValueVelocity;
+    float Target;
+    float SmoothingTime;
+};
+
+struct FRigVMFunction_SpringDampQuat : public FRigVMFunction_MathMutableBase {
+    FQuat Value;
+    FVector ValueVelocity;
+    FQuat Target;
+    float SmoothingTime;
+};
+
+struct FRigVMFunction_SpringDampVector : public FRigVMFunction_MathMutableBase {
+    FVector Value;
+    FVector ValueVelocity;
+    FVector Target;
+    float SmoothingTime;
 };
 
 struct FRigVMFunction_StartsWith : public FRigVMFunction_NameBase {
@@ -108994,6 +111853,14 @@ struct FRigVMFunction_StringStartsWith : public FRigVMFunction_StringBase {
     bool Result;
 };
 
+struct FRigVMFunction_StringToInteger : public FRigVMFunction_StringBase {
+    FString Value;
+    bool ChopLeft;
+    bool ChopRight;
+    int32_t Result;
+    bool Success;
+};
+
 struct FRigVMFunction_StringToLowercase : public FRigVMFunction_StringBase {
     FString Value;
     FString Result;
@@ -109085,7 +111952,7 @@ struct FRigVMFunction_VerletIntegrateVector : public FRigVMFunction_SimBase {
     float Damp;
     float Blend;
     FVector Force;
-    FVector position;
+    FVector Position;
     FVector Velocity;
     FVector Acceleration;
     FRigVMSimPoint Point;
@@ -109304,6 +112171,7 @@ class URigVMHost : public UObject {
 };
 
 struct FRigVMInstruction {
+    int32_t Index;
     int32_t ByteCodeIndex;
     ERigVMOpCode OpCode;
     uint8_t OperandAlignment;
@@ -109463,7 +112331,7 @@ struct FRigVMSimPoint {
     float Size;
     float LinearDamping;
     float InheritMotion;
-    FVector position;
+    FVector Position;
     FVector LinearVelocity;
 };
 
@@ -109513,6 +112381,12 @@ struct FRigVMUnaryOp : public FRigVMBaseOp {
 
 struct FRigVMUnknownType {
     uint32_t Hash;
+};
+
+struct FRigVMUserDefinedTypesInfo {
+    TMap<FString, FSoftObjectPath> StructGuidToPathName;
+    TMap<FString, FSoftObjectPath> EnumToPathName;
+    TSet<UObject*> TypesInUse;
 };
 
 struct FRigVMUserWorkflow {
@@ -109677,6 +112551,7 @@ class UScriptableInteractiveTool : public UInteractiveTool {
     FText ToolCategory;
     FText ToolTooltip;
     FString CustomIconPath;
+    UTexture2D* ToolIconTexture;
     bool bShowToolInEditor;
     EScriptableToolShutdownType ToolShutdownType;
     EScriptableToolStartupRequirements ToolStartupRequirements;
@@ -109694,6 +112569,7 @@ class UScriptableInteractiveTool : public UInteractiveTool {
     UScriptableToolTriangleSet* DefaultTriangleSet;
     TArray<UScriptableToolTriangleSet*> TriangleSets;
     UPreviewGeometry* ToolDrawableGeometry;
+    UUserWidget* ToolPanelToolHeaderWidget;
     FScriptableToolGroupSet GroupTags;
 
     UScriptableToolLineSet* AddLineSet();
@@ -109711,6 +112587,7 @@ class UScriptableInteractiveTool : public UInteractiveTool {
     UScriptableToolLineSet* GetDefaultLineSet() const;
     UScriptableToolPointSet* GetDefaultPointSet() const;
     UScriptableToolTriangleSet* GetDefaultTriangleSet() const;
+    AActor* GetDrawableGeometryActor() const;
     FTransform GetGizmoTransform(FString Identifier);
     TArray<UToolTarget*> GetToolTargets() const;
     UWorld* GetToolWorld();
@@ -109726,10 +112603,12 @@ class UScriptableInteractiveTool : public UInteractiveTool {
     void RequestToolShutdown(bool bAccept, bool bShowUserPopupMessage, FText UserMessage);
     UScriptableInteractiveToolPropertySet* RestorePropertySetSettings(UScriptableInteractiveToolPropertySet* PropertySet, FString SaveKey);
     UScriptableInteractiveToolPropertySet* SavePropertySetSettings(UScriptableInteractiveToolPropertySet* PropertySet, FString SaveKey);
+    void SetFocusInViewport();
     void SetGizmoTransform(FString Identifier, FTransform NewTransform, bool bUndoable);
     void SetGizmoVisible(FString Identifier, bool bVisible);
     void SetOverlayWidget(UUserWidget* Widget, bool bMakeDraggable);
     void SetPropertySetVisibleByName(FString Identifier, bool bVisible);
+    void SetToolPanelToolHeaderWidget(UUserWidget* Widget);
     UScriptableInteractiveToolPropertySet* WatchBoolProperty(UScriptableInteractiveToolPropertySet* PropertySet, FString PropertyName, const FDelegate& OnModified);
     UScriptableInteractiveToolPropertySet* WatchEnumProperty(UScriptableInteractiveToolPropertySet* PropertySet, FString PropertyName, const FDelegate& OnModified);
     UScriptableInteractiveToolPropertySet* WatchFloatProperty(UScriptableInteractiveToolPropertySet* PropertySet, FString PropertyName, const FDelegate& OnModified);
@@ -109743,6 +112622,8 @@ class UScriptableInteractiveTool : public UInteractiveTool {
 class UScriptableInteractiveToolPropertySet : public UInteractiveToolPropertySet {
 
     UScriptableInteractiveTool* GetOwningTool(EToolsFrameworkOutcomePins& Outcome);
+    UScriptableInteractiveToolPropertySet* SetPropertyAsHidden(FString PropertyName, bool bHidden);
+    UScriptableInteractiveToolPropertySet* SetPropertyAsReadOnly(FString PropertyName, bool bReadOnly);
 };
 
 class UScriptableModularBehaviorTool : public UScriptableInteractiveTool {
@@ -109869,6 +112750,7 @@ class UScriptableToolLine : public UObject {
 class UScriptableToolLineSet : public UObject {
     UPreviewGeometry* ToolDrawableGeometry;
     ULineSetComponent* LineSet;
+    TWeakObjectPtr<ULineSetComponent> WeakLineSet;
     TArray<UScriptableToolLine*> LineComponents;
 
     UScriptableToolLine* AddLine();
@@ -109909,13 +112791,14 @@ class UScriptableToolPoint : public UObject {
 
     void SetPointColor(FColor Color);
     void SetPointDepthBias(float DepthBias);
-    void SetPointPosition(FVector position);
+    void SetPointPosition(FVector Position);
     void SetPointSize(float Thickness);
 };
 
 class UScriptableToolPointSet : public UObject {
     UPreviewGeometry* ToolDrawableGeometry;
     UPointSetComponent* PointSet;
+    TWeakObjectPtr<UPointSetComponent> WeakPointSet;
     TArray<UScriptableToolPoint*> PointComponents;
 
     UScriptableToolPoint* AddPoint();
@@ -109981,6 +112864,7 @@ class UScriptableToolTriangle : public UObject {
 class UScriptableToolTriangleSet : public UObject {
     UPreviewGeometry* ToolDrawableGeometry;
     UTriangleSetComponent* TriangleSet;
+    TWeakObjectPtr<UTriangleSetComponent> WeakTriangleSet;
     TArray<UScriptableToolTriangle*> TriangleComponents;
     TArray<UScriptableToolQuad*> QuadComponents;
 
@@ -109991,6 +112875,9 @@ class UScriptableToolTriangleSet : public UObject {
     void RemoveTriangle(UScriptableToolTriangle* Triangle);
     void SetAllTrianglesColor(FColor Color);
     void SetAllTrianglesMaterial(UMaterialInterface* Material);
+};
+
+class UScriptableToolViewportFocusAPI : public UScriptableToolContextObject {
 };
 
 class UScriptableToolViewportWidgetAPI : public UScriptableToolContextObject {
@@ -110756,7 +113643,7 @@ class UMovieScenePropertyTrackExtensions : public UBlueprintFunctionLibrary {
     static FString GetPropertyPath(UMovieScenePropertyTrack* Track);
     static FName GetUniqueTrackName(UMovieScenePropertyTrack* Track);
     static void SetByteTrackEnum(UMovieSceneByteTrack* Track, UEnum* InEnum);
-    static void SetObjectPropertyClass(UMovieSceneObjectPropertyTrack* Track, UClass* PropertyClass);
+    static void SetObjectPropertyClass(UMovieSceneObjectPropertyTrack* Track, UClass* PropertyClass, bool bInClassProperty);
     static void SetPropertyNameAndPath(UMovieScenePropertyTrack* Track, const FName& InPropertyName, FString InPropertyPath);
 };
 
@@ -111031,6 +113918,27 @@ class UMovieSceneScriptingStringKey : public UMovieSceneScriptingKey {
     void SetValue(FString InNewValue);
 };
 
+class UMovieSceneScriptingTextChannel : public UMovieSceneScriptingChannel {
+
+    UMovieSceneScriptingTextKey* AddKey(const FFrameNumber& InTime, FText NewValue, float SubFrame, EMovieSceneTimeUnit TimeUnit);
+    FText GetDefault() const;
+    TArray<UMovieSceneScriptingKey*> GetKeys() const;
+    TArray<UMovieSceneScriptingKey*> GetKeysByIndex(const TArray<int32_t>& Indices) const;
+    bool HasDefault() const;
+    void RemoveDefault();
+    void RemoveKey(UMovieSceneScriptingKey* Key);
+    void SetDefault(FText InDefaultValue);
+    void Transform(FFrameNumber OffsetFrame, double Scale, FFrameNumber PivotFrame, FSequencerScriptingRange ScriptingRange, EMovieSceneTimeUnit TimeUnit);
+};
+
+class UMovieSceneScriptingTextKey : public UMovieSceneScriptingKey {
+
+    FFrameTime GetTime(EMovieSceneTimeUnit TimeUnit) const;
+    FText GetValue() const;
+    void SetTime(const FFrameNumber& NewFrameNumber, float SubFrame, EMovieSceneTimeUnit TimeUnit);
+    void SetValue(const FText& InNewValue);
+};
+
 class UMovieSceneSectionExtensions : public UBlueprintFunctionLibrary {
 
     static TArray<UMovieSceneScriptingChannel*> GetAllChannels(UMovieSceneSection* Section);
@@ -111083,6 +113991,7 @@ class UMovieSceneSequenceExtensions : public UBlueprintFunctionLibrary {
     static FMovieSceneObjectBindingID GetBindingID(UMovieSceneSequence* sequence, const FMovieSceneBindingProxy& InBinding);
     static TArray<FMovieSceneBindingProxy> GetBindings(UMovieSceneSequence* sequence);
     static EUpdateClockSource GetClockSource(UMovieSceneSequence* InSequence);
+    static UMovieSceneClock* GetCustomClock(UMovieSceneSequence* InSequence);
     static FFrameRate GetDisplayRate(UMovieSceneSequence* sequence);
     static EMovieSceneEvaluationType GetEvaluationType(UMovieSceneSequence* InSequence);
     static TArray<FMovieSceneMarkedFrame> GetMarkedFrames(UMovieSceneSequence* sequence);
@@ -112216,6 +115125,20 @@ enum class EWidgetClipping {
     EWidgetClipping_MAX = 5,
 };
 
+enum class EWidgetNavigationRoutingPolicy {
+    AcceptFocus = 0,
+    RouteToTopMostChild = 1,
+    RouteToBottomMostChild = 2,
+    RouteToLeftMostChild = 3,
+    RouteToRightMostChild = 4,
+    RouteToTopLeftChild = 5,
+    RouteToTopRightChild = 6,
+    RouteToBottomLeftChild = 7,
+    RouteToBottomRightChild = 8,
+    MAX = 9,
+    Default = 0,
+};
+
 enum class EWidgetPixelSnapping {
     Inherit = 0,
     Disabled = 1,
@@ -112333,6 +115256,18 @@ struct FMotionEvent : public FInputEvent {
 };
 
 struct FNavigationEvent : public FInputEvent {
+};
+
+struct FNavigationMethod {
+};
+
+struct FNavigationMethodOrthogonal : public FNavigationMethod {
+};
+
+struct FNavigationMethodProximity : public FNavigationMethod {
+    float AlignmentFactor;
+    float SearchAngleDegrees;
+    float OverlapThreshold;
 };
 
 struct FPointerEvent : public FInputEvent {
@@ -112583,6 +115518,8 @@ struct FToolBarStyle : public FSlateWidgetStyle {
     FDeprecateSlateVector2D IconSize;
     bool bShowLabels;
     float ButtonContentMaxWidth;
+    float ButtonTextMinWidth;
+    float ButtonTextMaxWidth;
     float ButtonContentFillWidth;
     float ComboContentMinWidth;
     float ComboContentMaxWidth;
@@ -112645,10 +115582,21 @@ struct FWrapButtonStyle {
     TOptional<FMargin> SeparatorPadding;
 };
 
+enum class ESlatePostResolution {
+    Full = 0,
+    Half = 1,
+    ESlatePostResolution_MAX = 2,
+};
+
 class USlateFXSubsystem : public UEngineSubsystem {
     TMap<ESlatePostRT, USlateRHIPostBufferProcessor*> SlatePostBufferProcessors;
 
     USlateRHIPostBufferProcessor* GetSlatePostProcessor(ESlatePostRT InPostBufferBit);
+};
+
+class USlateFontBlueprintLibrary : public UObject {
+
+    static FSlateFontInfo MakeSlateFontInfo(const UObject* FontObject, UObject* FontMaterial, FFontOutlineSettings OutlineSettings, FName TypefaceFontName, float Size, int32_t LetterSpacing, float SkewAmount, bool bForceMonospaced, bool bMaterialIsStencil, float MonospacedWidth);
 };
 
 class USlatePostBufferBlur : public USlateRHIPostBufferProcessor {
@@ -112657,6 +115605,7 @@ class USlatePostBufferBlur : public USlateRHIPostBufferProcessor {
 
 struct FSlatePostSettings {
     bool bEnabled;
+    ESlatePostResolution Resolution;
     UClass* PostProcessorClass;
     FString PathToSlatePostRT;
     UTextureRenderTarget2D* CachedSlatePostRT;
@@ -113119,6 +116068,8 @@ struct FSmartObjectSlotEntranceLocationResult {
 };
 
 struct FSmartObjectSlotHandle {
+    FSmartObjectHandle SmartObjectHandle;
+    int32_t SlotIndex;
 };
 
 struct FSmartObjectSlotIndex {
@@ -113321,6 +116272,7 @@ struct FCompactStateTransition {
     EStateTreeSelectionFallback Fallback;
     uint8_t ConditionsNum;
     bool bTransitionEnabled;
+    bool bReactivateTargetState;
     bool bConsumeEventOnSelect;
 };
 
@@ -113404,14 +116356,6 @@ enum class EStateTreeBlueprintPropertyCategory {
     EStateTreeBlueprintPropertyCategory_MAX = 5,
 };
 
-enum class EStateTreeBreakpointType {
-    Unset = 0,
-    OnEnter = 1,
-    OnExit = 2,
-    OnTransition = 3,
-    EStateTreeBreakpointType_MAX = 4,
-};
-
 enum class EStateTreeConditionEvaluationMode {
     Evaluated = 0,
     ForcedTrue = 1,
@@ -113427,22 +116371,27 @@ enum class EStateTreeDataSourceType {
     ActiveInstanceDataObject = 4,
     SharedInstanceData = 5,
     SharedInstanceDataObject = 6,
-    ContextData = 7,
-    ExternalData = 8,
-    GlobalParameterData = 9,
-    SubtreeParameterData = 10,
-    StateParameterData = 11,
-    TransitionEvent = 12,
-    StateEvent = 13,
-    ExternalGlobalParameterData = 14,
-    EStateTreeDataSourceType_MAX = 15,
+    EvaluationScopeInstanceData = 7,
+    EvaluationScopeInstanceDataObject = 8,
+    ExecutionRuntimeData = 9,
+    ExecutionRuntimeDataObject = 10,
+    ContextData = 11,
+    ExternalData = 12,
+    GlobalParameterData = 13,
+    SubtreeParameterData = 14,
+    StateParameterData = 15,
+    TransitionEvent = 16,
+    StateEvent = 17,
+    ExternalGlobalParameterData = 18,
+    EStateTreeDataSourceType_MAX = 19,
 };
 
 enum class EStateTreeExpressionOperand {
     Copy = 0,
     And = 1,
     Or = 2,
-    EStateTreeExpressionOperand_MAX = 3,
+    Multiply = 3,
+    EStateTreeExpressionOperand_MAX = 4,
 };
 
 enum class EStateTreeExternalDataRequirement {
@@ -113552,6 +116501,15 @@ enum class EStateTreeStateSelectionBehavior {
     EStateTreeStateSelectionBehavior_MAX = 7,
 };
 
+enum class EStateTreeStateSelectionRules {
+    None = 0,
+    CompletedTransitionStatesCreateNewStates = 1,
+    CompletedStateBeforeTransitionSourceFailsTransition = 2,
+    ReselectedStateCreatesNewStates = 4,
+    Default = 3,
+    EStateTreeStateSelectionRules_MAX = 5,
+};
+
 enum class EStateTreeStateType {
     State = 0,
     Group = 1,
@@ -113565,6 +116523,13 @@ enum class EStateTreeTaskCompletionType {
     All = 0,
     Any = 1,
     EStateTreeTaskCompletionType_MAX = 2,
+};
+
+enum class EStateTreeTraceAnalysisStatus {
+    Started = 0,
+    Stopped = 1,
+    Cleared = 2,
+    EStateTreeTraceAnalysisStatus_MAX = 3,
 };
 
 enum class EStateTreeTraceEventType {
@@ -113597,7 +116562,8 @@ enum class EStateTreeTraceStatus {
     TracesStarted = 0,
     StoppingTrace = 1,
     TracesStopped = 2,
-    EStateTreeTraceStatus_MAX = 3,
+    Cleared = 3,
+    EStateTreeTraceStatus_MAX = 4,
 };
 
 enum class EStateTreeTransitionPriority {
@@ -113664,6 +116630,30 @@ enum class EStateTreeUpdatePhase {
     EStateTreeUpdatePhase_MAX = 20,
 };
 
+enum class ETickReason {
+    None = 0,
+    ScheduledTickRequest = 1,
+    Forced = 2,
+    StateCustomTickRate = 3,
+    TaskTicking = 4,
+    TransitionTicking = 5,
+    TransitionRequest = 6,
+    Event = 7,
+    CompletedState = 8,
+    DelayedTransition = 9,
+    Delegate = 10,
+    ETickReason_MAX = 11,
+};
+
+struct FExecutionFrameHandle {
+    UStateTree* StateTree;
+    FStateTreeStateHandle RootState;
+};
+
+struct FExecutionRuntimeData {
+    FInstanceContainer Instances;
+};
+
 struct FGameplayTagContainerMatchCondition : public FStateTreeConditionCommonBase {
     EGameplayContainerMatchType MatchType;
     bool bExactMatch;
@@ -113694,6 +116684,16 @@ struct FGameplayTagQueryConditionInstanceData {
     FGameplayTagContainer TagContainer;
 };
 
+struct FInstanceContainer {
+    FInstancedStructContainer InstanceStructs;
+};
+
+struct FRecordedActiveState {
+    UStateTree* StateTree;
+    FStateTreeStateHandle State;
+    int32_t EventIndex;
+};
+
 struct FRecordedStateTreeExecutionFrame {
     UStateTree* StateTree;
     FStateTreeStateHandle RootState;
@@ -113702,13 +116702,9 @@ struct FRecordedStateTreeExecutionFrame {
 };
 
 struct FRecordedStateTreeTransitionResult {
-    TArray<FRecordedStateTreeExecutionFrame> NextActiveFrames;
-    TArray<FStateTreeEvent> NextActiveFrameEvents;
-    FStateTreeStateHandle SourceState;
-    FStateTreeStateHandle TargetState;
+    TArray<FRecordedActiveState> States;
+    TArray<FStateTreeEvent> Events;
     EStateTreeTransitionPriority Priority;
-    UStateTree* SourceStateTree;
-    FStateTreeStateHandle SourceRootState;
 };
 
 class UStateTree : public UDataAsset {
@@ -113719,9 +116715,12 @@ class UStateTree : public UDataAsset {
     TArray<FCompactStateTransition> Transitions;
     FInstancedStructContainer nodes;
     FStateTreeInstanceData DefaultInstanceData;
+    FInstanceContainer DefaultEvaluationScopeInstanceData;
+    FInstanceContainer DefaultExecutionRuntimeData;
     FStateTreeInstanceData SharedInstanceData;
     TArray<FStateTreeExternalDataDesc> ContextDataDescs;
     FStateTreePropertyBindings PropertyBindings;
+    TArray<UStateTreeExtension*> Extensions;
     TArray<FStateTreeStateIdToHandle> IDToStateMappings;
     TArray<FStateTreeNodeIdToIndex> IDToNodeMappings;
     TArray<FStateTreeTransitionIdToIndex> IDToTransitionMappings;
@@ -113737,6 +116736,8 @@ class UStateTree : public UDataAsset {
     EStateTreeTaskCompletionType CompletionGlobalTasksControl;
     EStateTreeParameterDataType ParameterDataType;
     bool bHasGlobalTransitionTasks;
+
+    UStateTreeExtension* K2_GetExtension(UClass* ExtensionType) const;
 };
 
 struct FStateTreeAbsoluteFloatPropertyFunction : public FStateTreePropertyFunctionCommonBase {
@@ -113860,6 +116861,15 @@ struct FStateTreeCompareIntCondition : public FStateTreeConditionCommonBase {
 struct FStateTreeCompareIntConditionInstanceData {
     int32_t Left;
     int32_t Right;
+};
+
+struct FStateTreeCompareNameCondition : public FStateTreeConditionCommonBase {
+    bool bInvert;
+};
+
+struct FStateTreeCompareNameConditionInstanceData {
+    FName Left;
+    FName Right;
 };
 
 struct FStateTreeConditionBase : public FStateTreeNodeBase {
@@ -113997,9 +117007,11 @@ struct FStateTreeExecutionFrame {
     FStateTreeIndex16 ExternalDataBaseIndex;
     FStateTreeIndex16 GlobalInstanceIndexBase;
     FStateTreeIndex16 ActiveInstanceIndexBase;
+    FStateTreeIndex16 ExecutionRuntimeIndexBase;
     FStateTreeDataHandle StateParameterDataHandle;
     FStateTreeDataHandle GlobalParameterDataHandle;
     bool bIsGlobalFrame;
+    bool bHaveEntered;
 };
 
 struct FStateTreeExecutionState {
@@ -114007,15 +117019,15 @@ struct FStateTreeExecutionState {
     TArray<FStateTreeTransitionDelayedState> DelayedTransitions;
     FRandomStream RandomStream;
     FInstancedStruct ExecutionExtension;
-    FStateTreeIndex16 EnterStateFailedFrameIndex;
-    FStateTreeIndex16 EnterStateFailedTaskIndex;
-    FStateTreeIndex16 LastExitedNodeIndex;
     EStateTreeRunStatus LastTickStatus;
     EStateTreeRunStatus TreeRunStatus;
     EStateTreeRunStatus RequestedStop;
     EStateTreeUpdatePhase CurrentPhase;
     uint16_t StateChangeCount;
     bool bHasPendingCompletedState;
+};
+
+class UStateTreeExtension : public UObject {
 };
 
 struct FStateTreeExternalDataDesc {
@@ -114070,6 +117082,7 @@ struct FStateTreeInstanceObjectWrapper {
 struct FStateTreeInstanceStorage {
     FInstancedStructContainer InstanceStructs;
     FStateTreeExecutionState ExecutionState;
+    FInstanceContainer ExecutionRuntimeData;
     TArray<FStateTreeTemporaryInstanceData> TemporaryInstances;
     TArray<FStateTreeTransitionRequest> TransitionRequests;
     FInstancedPropertyBag GlobalParameters;
@@ -114092,8 +117105,8 @@ struct FStateTreeMakeIntervalPropertyFunction : public FStateTreePropertyFunctio
 };
 
 struct FStateTreeMakeIntervalPropertyFunctionInstanceData {
-    float min;
-    float max;
+    float Min;
+    float Max;
     FFloatInterval Result;
 };
 
@@ -114106,7 +117119,9 @@ struct FStateTreeMultiplyIntPropertyFunction : public FStateTreePropertyFunction
 struct FStateTreeNodeBase {
     FName Name;
     FStateTreeIndex16 BindingsBatch;
+    FStateTreeIndex16 OutputBindingsBatch;
     FStateTreeIndex16 InstanceTemplateIndex;
+    FStateTreeIndex16 ExecutionRuntimeTemplateIndex;
     FStateTreeDataHandle InstanceDataHandle;
 };
 
@@ -114172,6 +117187,7 @@ struct FStateTreePropertyFunctionCommonBase : public FStateTreePropertyFunctionB
 
 struct FStateTreePropertyPathBinding : public FPropertyBindingBinding {
     FStateTreeDataHandle SourceDataHandle;
+    bool bIsOutputBinding;
 };
 
 struct FStateTreePropertyRef {
@@ -114329,15 +117345,15 @@ struct FStateTreeTransitionRequest {
 };
 
 struct FStateTreeTransitionResult {
-    TArray<FStateTreeExecutionFrame> NextActiveFrames;
-    FStateTreeStateHandle SourceState;
     FStateTreeStateHandle TargetState;
     FStateTreeStateHandle CurrentState;
     EStateTreeRunStatus CurrentRunStatus;
     EStateTreeStateChangeType ChangeType;
     EStateTreeTransitionPriority Priority;
+    TArray<FStateTreeExecutionFrame> NextActiveFrames;
     UStateTree* SourceStateTree;
     FStateTreeStateHandle SourceRootState;
+    FStateTreeStateHandle SourceState;
 };
 
 struct FStateTreeTransitionSource {
@@ -114354,7 +117370,7 @@ class UStaticMeshDescription : public UMeshDescriptionBase {
 struct FUVMapSettings {
     FVector Size;
     FVector2D UVTile;
-    FVector position;
+    FVector Position;
     FRotator Rotation;
     FVector Scale;
 };
@@ -114580,7 +117596,6 @@ struct FConstructSettings {
     float StickyTargetThresholdAngle;
     float StickyTargetDistanceMultiplier;
     int32_t RotationStep;
-    float ConstructionSpeed;
     float ConstructFinishDuration;
     TSoftObjectPtr<UMaterialInterface> GhostOverlayMaterial;
     TSoftObjectPtr<UMaterialInterface> GhostMaterialOverride;
@@ -114706,7 +117721,21 @@ enum class EGhostPrimitiveType {
     Box = 3,
     Sphere = 4,
     Capsule = 5,
-    EGhostPrimitiveType_MAX = 6,
+    Anchor = 6,
+    EGhostPrimitiveType_MAX = 7,
+};
+
+enum class EIgnisCoilMood {
+    Neutral = 0,
+    Alerted = 1,
+    Scared = 2,
+    EIgnisCoilMood_MAX = 3,
+};
+
+enum class EIgnisCoilState {
+    Idle = 0,
+    Shutdown = 1,
+    EIgnisCoilState_MAX = 2,
 };
 
 enum class EInstablePlantState {
@@ -114723,21 +117752,15 @@ enum class EInstablePlantTriggerPolicy {
     EInstablePlantTriggerPolicy_MAX = 2,
 };
 
-struct FEMTTorsionComponentExtraInfo {
-    bool bLocalized;
-    FColor TintColor;
-    FString ExtraInfo;
-    FText ExtraInfoFormatData;
-};
-
 enum class EPlatform {
     Undefined = 0,
     Windows = 1,
     XboxSeriesS = 2,
     XboxSeriesX = 3,
     PS5 = 4,
-    Mac = 5,
-    EPlatform_MAX = 6,
+    PS5Pro = 5,
+    Mac = 6,
+    EPlatform_MAX = 7,
 };
 
 enum class ESN2AllowBackgroundAudioSetting {
@@ -114788,6 +117811,14 @@ enum class ESN2BuilderGhostFlags {
     ESN2BuilderGhostFlags_MAX = 65,
 };
 
+enum class ESN2ChassisState {
+    Collapsed = 0,
+    Deployed = 1,
+    Collapsing = 2,
+    Deploying = 3,
+    ESN2ChassisState_MAX = 4,
+};
+
 enum class ESN2ControllerLayoutSetting {
     Classic = 0,
     Alternate = 1,
@@ -114801,6 +117832,15 @@ enum class ESN2ControllerOrientation {
     Right = 2,
     UpsideDown = 3,
     ESN2ControllerOrientation_MAX = 4,
+};
+
+enum class ESN2DynamicResourceDestructionDirection {
+    None = 0,
+    PlayerForwardVector = 1,
+    ResourceUpVector = 2,
+    ResourceDownVector = 3,
+    ResourceForwardVector = 4,
+    ESN2DynamicResourceDestructionDirection_MAX = 5,
 };
 
 enum class ESN2EditBrushMode {
@@ -114888,10 +117928,26 @@ enum class ESN2ProcessorState {
     ESN2ProcessorState_MAX = 5,
 };
 
+enum class ESN2ResourceCrusherState {
+    Ready = 0,
+    Busy = 1,
+    Paused = 2,
+    NoPower = 3,
+    ESN2ResourceCrusherState_MAX = 4,
+};
+
 enum class ESN2StartupConsoleCommandExecuteTime {
     PlayerGameStarted = 0,
     PlayerInitializationIsDone = 1,
     ESN2StartupConsoleCommandExecuteTime_MAX = 2,
+};
+
+enum class ESN2TadpoleUnstuckResult {
+    Succeeded = 0,
+    NoTadpole = 1,
+    NoValidLocation = 2,
+    Failed = 3,
+    ESN2TadpoleUnstuckResult_MAX = 4,
 };
 
 enum class ESN2WorldBuilderProjectState {
@@ -114933,6 +117989,13 @@ enum class ETrackedStoryGoalState {
     ReadyToPlay = 2,
     Played = 3,
     ETrackedStoryGoalState_MAX = 4,
+};
+
+enum class EUWEHarvestDifficultyLevel {
+    Easy = 0,
+    Medium = 1,
+    Hard = 2,
+    EUWEHarvestDifficultyLevel_MAX = 3,
 };
 
 enum class EUWEPlacementVolumeObjectType {
@@ -115003,7 +118066,7 @@ struct FRefineryClientServerMessage {
     UUWECraftingRecipe* NewRecipe;
 };
 
-class USN2AIDirectorDebugger : public UUWEImGuiComponent {
+class USN2AIDirectorDiagnostic : public UUWEImGuiComponent {
 };
 
 struct FSN2AIMovementGymLaunchOptions {
@@ -115012,7 +118075,20 @@ struct FSN2AIMovementGymLaunchOptions {
     bool Mode2D;
 };
 
+class USN2AbilityCondition_HasInterface : public UUWEAbilityCondition {
+    UClass* InterfaceClass;
+    bool bAnyComponent;
+};
+
 class USN2AbilityCondition_IsCarryingAllowed : public UUWEAbilityCondition {
+};
+
+class USN2AbilityCondition_IsInWater : public UUWEAbilityCondition {
+    float CheckRadius;
+};
+
+class USN2AbilityCondition_IsInsideOfBase : public UUWEAbilityCondition {
+    float CheckRadius;
 };
 
 class USN2AbilityInputDebugger : public UUWEImGuiComponent {
@@ -115074,6 +118150,7 @@ class USN2AbilityTask_StartMove : public UAbilityTask {
 class USN2AbilityTask_UpdateBaseEdit : public UAbilityTask {
     FMulticastInlineDelegate OnBrushChanged;
     USN2ItemBrushActionData* ActionData;
+    TScriptInterface<IUWEBaseEditAction> UsedEditAction;
     EUWEEditActionLegality EditActionLegality;
     TWeakObjectPtr<ASN2BuilderGhost> Ghost;
     ASN2BuilderGhost* ActorPreviewGhost;
@@ -115119,6 +118196,7 @@ class USN2AbilityTask_UpdateDeconstructGroupSelection : public UAbilityTask {
     ASN2BuilderGhost* HoveredActorGhost;
     TWeakObjectPtr<AActor> HoveredActor;
     FUWECachedActorHiddenState CachedHoveredActorHiddenState;
+    TArray<UUWEPawnAttachmentOwner*> BoundAttachmentOwners;
     UMaterialInstanceDynamic* GhostMaterial;
     UMaterialInstanceDynamic* OverlayMaterial;
     UObject* EditAction;
@@ -115131,6 +118209,8 @@ class USN2AbilityTask_UpdateDeconstructGroupSelection : public UAbilityTask {
     FTransform GetSpawnTransform();
     void HideFeedback();
     bool IsLegal();
+    void OnHoveredAttachmentAttachFinished(AActor* Actor, const FName& SlotName);
+    void OnHoveredAttachmentTransitionStarted(AActor* Actor, const FName& SlotName);
     void PauseTask();
     void RestoreHoveredActorHiddenState();
     void ResumeTask();
@@ -115343,6 +118423,15 @@ class USN2AbilityTask_WaitHoverTargetLost : public UAbilityTask {
     static USN2AbilityTask_WaitHoverTargetLost* WaitHoverTargetLost(UGameplayAbility* OwningAbility, bool bSticky, float TargetLossRange, float TargetLossAngle);
 };
 
+class USN2AbilityTask_WaitInputHeld : public UAbilityTask {
+    FMulticastInlineDelegate OnHeld;
+    FMulticastInlineDelegate OnReleasedEarly;
+    UInputAction* InputAction;
+
+    void OnInputComponentChanged(UEnhancedInputComponent* OldInputComponent, UEnhancedInputComponent* NewInputComponent);
+    static USN2AbilityTask_WaitInputHeld* WaitInputHeld(UGameplayAbility* OwningAbility, float HoldDuration, UInputAction* InputAction);
+};
+
 class USN2AbilityTask_WaitInputPressMultiple : public UAbilityTask {
     FMulticastInlineDelegate OnPress;
 
@@ -115360,6 +118449,13 @@ class USN2AbilityTask_WaitStickyTargetLost : public UAbilityTask {
 
     void TargetLostDelegate__DelegateSignature();
     static USN2AbilityTask_WaitStickyTargetLost* WaitStickyTargetLost(UGameplayAbility* OwningAbility, USceneComponent* InScanTarget, float InTargetLossAngle, float InMaxRange, FVector HitLocation, bool CheckLOS, float OutOfRangeTimeLimit, float OutOfFOVTimeLimit, float OutOfLOSTimeLimit);
+};
+
+class USN2AbilityTask_WaitUnstuckTadpoleResult : public UAbilityTask {
+    FMulticastInlineDelegate OnCompleted;
+    FMulticastInlineDelegate OnCancelled;
+
+    static USN2AbilityTask_WaitUnstuckTadpoleResult* WaitUnstuckTadpoleResult(UGameplayAbility* OwningAbility);
 };
 
 class USN2AccumulateRadiation : public USN2GameplayEffectExecutionCalculation {
@@ -115412,6 +118508,7 @@ class USN2AdaptationsPlayerStateComponent : public UActorComponent {
     void OnAdaptationInstalled__DelegateSignature(const FUWEPlayerAdaptation& Adaptation);
     void OnAdaptationRemoved__DelegateSignature(const FUWEPlayerAdaptation& Adaptation);
     void OnAdaptationsInitialized__DelegateSignature();
+    void OnClientPlayerReady();
     void OnPawnSet(APlayerState* Player, APawn* NewPawn, APawn* OldPawn);
     void SetAdaptationEnabled(FUWEPlayerAdaptation Adaptation, bool bEnabled);
 };
@@ -115467,6 +118564,13 @@ class USN2AnimationComponent : public UActorComponent {
 
 class ASN2AnimationComponentTicker : public AUWEAggregatedComponentTickerBase {
     TSet<USN2AnimationComponent*> Components;
+};
+
+struct FSN2AnimationLocalDeltas {
+    FVector VelocityDelta;
+    double SpeedDelta;
+    FVector SteeringAccelerationDelta;
+    FRotator RotationDelta;
 };
 
 struct FSN2AppliedBaseChanges {
@@ -115608,7 +118712,12 @@ class USN2AxumVisibilityComponent : public UActorComponent {
     void OnTagChanged(FGameplayTag GameplayTag, int32_t I);
 };
 
+class USN2BarricadeHoverTargetModifier : public USN2HoverTargetModifier {
+};
+
 class USN2BaseAnimInstance : public UAnimInstance {
+    FMulticastInlineDelegate OnBlueprintMontageNotifyBegin;
+    FMulticastInlineDelegate OnBlueprintMontageNotifyEnd;
     FGameplayTagBlueprintPropertyMap GameplayTagPropertyMap;
     bool bReceiveAnimationLimits;
     bool bReceiveAnimationWorldData;
@@ -115618,11 +118727,14 @@ class USN2BaseAnimInstance : public UAnimInstance {
     FUWEAIMovementAnimationWorldData CachedAnimationWorldData;
     FUWEAIMovementAnimationLocalData CachedAnimationLocalData;
     FUWEAIMovementAnimationRelativeData CachedAnimationRelativeData;
+    FSN2AnimationLocalDeltas CachedAnimationLocalDeltas;
 
     void HandleAnimationLimitsUpdated(const FUWEAIMovementAnimationLimits& Limits);
     void HandleAnimationLocalDataUpdated(const FUWEAIMovementAnimationLocalData& LocalData);
     void HandleAnimationRelativeDataUpdated(const FUWEAIMovementAnimationRelativeData& RelativeData);
     void HandleAnimationWorldDataUpdated(const FUWEAIMovementAnimationWorldData& WorldData);
+    void HandlePlayMontageNotifyBegin(FName NotifyName, const FBranchingPointNotifyPayload& BranchingPointPayload);
+    void HandlePlayMontageNotifyEnd(FName NotifyName, const FBranchingPointNotifyPayload& BranchingPointPayload);
     void OnAscReady();
 };
 
@@ -115633,6 +118745,8 @@ struct FSN2BaseCellInfo {
 };
 
 class ASN2BaseCharacter : public ACharacter {
+    UMaterialInstance* OutlineMaterial;
+    UMaterialInstanceDynamic* DynamicOutlineMaterial;
     UUWEPawnAttachmentOwner* AttachedToOwner;
     UUWECollisionImpactComponent* CollisionImpactComponent;
     UAIPerceptionStimuliSourceComponent* AIPerceptionStimuliSourceComponent;
@@ -115697,8 +118811,8 @@ class USN2BaseEditAbility : public USN2BuilderActionAbility {
     void ReworkedSpawnGhost(USN2ItemBrushActionData* ActionData, USN2AbilityTask_UpdateBaseEdit* SelectionTask);
     void ServerDeconstructActor(AActor* ActorToDeconstruct, FGuid TargetGUID);
     void ServerSpawnConstructionGhost(FSN2ConstructableParams ConstructableParams, FTransform Transform, const TArray<FSN2BuilderBlockingShape> BlockingShapes, const TArray<AActor*> ActorsToIgnore, FGuid GhostGUID, int32_t CreatingPlayerID);
-    void SpawnGhostFromClassOnServer(FText Name, FTransform SpawnTransform, TSoftClassPtr<AActor> ActorToSpawn, EBuilderPlacementSurface AllowedSurfaces, EBuilderPlacementZone AllowedZones, const TArray<FSN2BuilderBlockingShape>& BlockingShapes, const TArray<AActor*>& ActorsToIgnore, TArray<FUWESculpturalBaseCellCost> Costs, FGuid TargetGUID, float BuildTime);
-    void SpawnGhostFromEditActionOnServer(FText Name, FTransform SpawnTransform, TSoftClassPtr<AActor> ActorToSpawn, TScriptInterface<IUWEBaseEditAction> EditAction, EBuilderPlacementSurface AllowedSurfaces, EBuilderPlacementZone AllowedZones, TArray<FUWESculpturalBaseCellCost> Costs, const TArray<FSN2BuilderBlockingShape>& BlockingShapes, const TArray<AActor*>& ActorsToIgnore, FGuid TargetGUID, float BuildTime, bool ForDeconstruct, bool IsEmbeddedActor, bool UseSoftLock);
+    void SpawnGhostFromClassOnServer(FText Name, FTransform SpawnTransform, TSoftClassPtr<AActor> ActorToSpawn, EBuilderPlacementSurface AllowedSurfaces, EBuilderPlacementZone AllowedZones, const TArray<FSN2BuilderBlockingShape>& BlockingShapes, const TArray<AActor*>& ActorsToIgnore, TArray<FUWESculpturalBaseCellCost> Costs, FGuid TargetGUID);
+    void SpawnGhostFromEditActionOnServer(FText Name, FTransform SpawnTransform, TSoftClassPtr<AActor> ActorToSpawn, TScriptInterface<IUWEBaseEditAction> EditAction, EBuilderPlacementSurface AllowedSurfaces, EBuilderPlacementZone AllowedZones, TArray<FUWESculpturalBaseCellCost> Costs, const TArray<FSN2BuilderBlockingShape>& BlockingShapes, const TArray<AActor*>& ActorsToIgnore, FGuid TargetGUID, bool ForDeconstruct, bool IsEmbeddedActor, bool UseSoftLock);
 };
 
 class ASN2BaseEquippable : public AUWEBaseEquippable {
@@ -115708,6 +118822,7 @@ class ASN2BaseItem : public AUWEBaseItem {
 };
 
 class USN2BasePowerViewModel : public UMVVMViewModelBase {
+    FMulticastInlineDelegate OnPowerChanged;
     bool IsInBase;
     bool ShowPowerHUD;
     float CurrentPower;
@@ -115722,6 +118837,7 @@ class USN2BasePowerViewModel : public UMVVMViewModelBase {
     float GetPowerGenerationPercent() const;
     float GetPowerNormalized() const;
     float GetStoredPowerConsumptionPercent() const;
+    void OnPowerStateChanged__DelegateSignature(bool bHasPower);
 };
 
 class USN2BaseRefundScreenViewModel : public UMVVMViewModelBase {
@@ -115754,7 +118870,6 @@ class ASN2BaseScannerStation : public AActor {
     int32_t MaxPointScaleAtCount;
     int32_t MaxPointCount;
     float UpdateInterval;
-    float FiltersUpdateInterval;
     float MinDistanceToCreateNewPoints;
     FString ScreenInteractionPrimaryTextString;
     FGameplayTag ScreenInteractionTypeTag;
@@ -115767,7 +118882,6 @@ class ASN2BaseScannerStation : public AActor {
     TArray<FSN2ActiveScannerPoint> ActivePoints;
     int32_t LastPointCount;
     TArray<FTransform> PointTransforms;
-    TArray<FUWESeededResourceInfo> ResourceBuffer;
     TMap<FIntVector, FSN2ActiveScannerPoint> ActivePointMap;
     UCommonActivatableWidget* ScreenWidget;
     UUWEWaitDistanceExceeded* DistanceTask;
@@ -115782,7 +118896,6 @@ class ASN2BaseScannerStation : public AActor {
     float GetScanRadius() const;
     void OnActiveFilterChanged__DelegateSignature(USN2BaseScannerStationFilterDataAsset* ActiveFilter);
     void OnAllowedFiltersChanged__DelegateSignature(const TArray<USN2BaseScannerStationFilterDataAsset*>& AllowedFilters);
-    void OnFilterUnlocked(FUWEEventKey EventKey, int32_t OldValue, int32_t NewValue);
     void OnPowerStateChanged(bool bNewIsPowered);
     void OnRep_ActiveFilter();
     void OnRep_ActivePoints(const TArray<FSN2ActiveScannerPoint>& PriorPoints);
@@ -115790,7 +118903,6 @@ class ASN2BaseScannerStation : public AActor {
     void OnRep_SelectedPointIndex();
     void OnWidgetPopped(uint8_t LayerId, bool bIsLast, UClass* Class);
     void SetSelectedPointData(FVector PointCloudWorldLocation, FSN2ActiveScannerPoint Info);
-    void UpdatePoints();
 };
 
 class USN2BaseScannerStationFilterDataAsset : public UUWEPrimaryDataAssetBase {
@@ -115997,7 +119109,7 @@ struct FSN2BlightNodeCreatureSpawnPoint {
     FTransform LocalTransform;
 };
 
-class ASN2BlightNodeDamagePoint : public AUWEGameplayActor {
+class ASN2BlightNodeDamagePoint : public AUWEStaticGameplayActor {
     FMulticastInlineDelegate OnBroken;
     FMulticastInlineDelegate OnInvincibilityChanged;
     bool Broken;
@@ -116081,6 +119193,7 @@ class USN2BuilderActionData : public UUWEActorDataAsset {
     TSoftObjectPtr<UUWECraftingRecipeCategory> RecipeCategory;
     int32_t OrderingIndex;
     FGameplayTag EventTag;
+    bool DuplicatesRecipe;
     bool ShowShowRecipeCategory;
     bool bShowRecipeCategory;
     FText Name;
@@ -116098,7 +119211,7 @@ class USN2BuilderActionData : public UUWEActorDataAsset {
 };
 
 struct FSN2BuilderBlockingShape {
-    FVector position;
+    FVector Position;
     FQuat Rotation;
     FVector BoxExtent;
     int32_t ObjectsBlockedBy;
@@ -116255,7 +119368,6 @@ class USN2BuilderMoveAbility : public USN2BuilderActionAbility {
 
     bool AbilityIsActive() const;
     void ClientSetStartMoveState(const FStartMoveState MoveState);
-    void OnRep_PlaceholderGhost();
     void ServerCancelMove();
     void ServerMove(const FTransform Transform, const FRotator FRotator, const FSN2GhostPlacement GhostPlacement);
     void ServerStartMove(AActor* InMoveActor);
@@ -116381,6 +119493,33 @@ struct FSN2CancelTipHandle {
 struct FSN2CannotBuildReason {
 };
 
+class USN2CharacterCustomizationDiagnostic : public UUWEImGuiComponent {
+};
+
+class USN2CharacterCustomizationViewModel : public UMVVMViewModelBase {
+    int32_t CustomizationStep;
+    TArray<UUWEPlayerCustomizationItemDA*> Bodies;
+    TArray<UUWEPlayerCustomizationItemDA*> Hairs;
+    FUWEPlayerCustomizationSet CustomizationSet;
+    ASN2CustomizationPreviewCharacter* PreviewModel;
+    int32_t DayNumber;
+    int32_t PioneerNumber;
+    int32_t PioneerNumberOffset;
+    int32_t BodyIndex;
+    int32_t HairIndex;
+    ASN2PlayerState* PlayerState;
+
+    void ApplyCustomization(UUWEPlayerCustomizationItemDA* Item);
+    void ApplyCustomizationParameter(FName Name, float Value);
+    void ConfirmCustomization();
+    static TArray<FColor> GetColorsFromAtlas(UCurveLinearColorAtlas* Atlas);
+    float GetCustomizationParameterValue(FName Name);
+    int32_t GetSelectedBodyIndex() const;
+    int32_t GetSelectedHairIndex() const;
+    void InitializeForPlayer(ASN2PlayerState* InPlayerState);
+    void SetWorldRenderingEnabled(bool WorldRenderingEnabled);
+};
+
 struct FSN2CharacterHeadHairPart : public FSN2CharacterPart {
     TArray<FLinearColor> HairColors;
     UTexture2D* Thumbnail;
@@ -116472,10 +119611,12 @@ class USN2CheatManager : public USN2BaseCheatManager {
     ASkeletalMeshActor* BuildableMaterialSkelPreviewActor;
 
     void AIDirectorDebugger(FString TagName);
+    void AddBeacon(FString NameAndCoordinates);
     void AddBiomod(FString BiomodName);
     void AddCue(FString TagName);
     void AddCueTarget(FString TagName);
     void AddCurrency(FString Currency, int32_t Amount);
+    void AddFloodVolumeEffect(float FillRate);
     void AddGlobalTag(FString TagName);
     void AddGlobalTagInternal(const FGameplayTag& Tag);
     void AddTag(FString TagName);
@@ -116507,11 +119648,11 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void BaseToggleFreePlacement();
     void BaseToggleSelectionDebug();
     void BaseToggleSelectionHighlight();
+    void BaseToggleSnappingDebug();
     void BaseToggleSupportCheck();
     void BioBedAssign(int32_t BedNumber);
     void BioBedSpawn(int32_t BedNumber);
     void BioBedUnassign();
-    void Blind();
     void BuildAllForPSO();
     void BuilderShowPlacementDebug();
     void CameraCoords(FString Coordinates);
@@ -116520,6 +119661,7 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void ClearBiomods();
     void ClearDebugCommandHistory();
     void ClearDialogue();
+    void ClearFloodVolume();
     void ClearFreeCamAttachment();
     void ClearLockedCameraAxis();
     void ClearNotifications();
@@ -116543,9 +119685,10 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void DayNight(float NewTime);
     void DayOnly(bool ShouldStopTransition);
     void DebugDrawStimulus();
+    void DebugWorldInteractionFX();
     void DefloodSubmarine();
     void DestroyAllActorsOfClass(FString ClassName);
-    void DestroyCreatures(FString CreatureName, float Amount);
+    void DestroyCreatures(FString CreatureName);
     void DisableUGC(bool bDisabled);
     void DisplaySaveSlots(const TArray<FUWESlotInfoSimple>& SaveSlots) const;
     void DumpAllGotoNames();
@@ -116560,6 +119703,7 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void ExecuteForAll(FString Cmd);
     void FastBuild(float Value);
     void FastSwim();
+    void FillFloodVolume();
     void ForceProcessExit();
     void ForceQuickProcessExit();
     void ForwardToServer(EForwardExecPinsEnum& OutputPins);
@@ -116582,6 +119726,7 @@ class USN2CheatManager : public USN2BaseCheatManager {
     bool HasItemType(UUWEItemType* ItemType) const;
     bool HasTag(const FGameplayTag& Tag) const;
     void Heal(float HealAmount);
+    void HealMe();
     void HealTarget(float HealAmount);
     void HideHud();
     void HideModal();
@@ -116609,6 +119754,7 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void Night();
     void NoClip();
     void NoCost();
+    void Nosuffocate();
     void NotifyAll(FString InfoString) const;
     void NotifyPlayer(FString InfoString, bool PrintLog) const;
     void ObserverCamera();
@@ -116619,6 +119765,7 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void PlayVideoTour(FString JsonFilename);
     void PlayerStart(FString PlayerStartTag);
     void PrintAllWeatherTypes();
+    void PrintSimulatingPhysicsObjects();
     void PrintTargetActorMemoryFootprint();
     void RecordVideoTour(const FName& Filename);
     void RemediateTarget();
@@ -116647,6 +119794,8 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void SetCurrentWeather(const FString WeatherName);
     void SetDayNumber(int32_t NewDayNumber);
     void SetFOV(float Angle);
+    void SetFloodVolumeFill(float NormalizedFillLevel);
+    void SetFloodVolumeHeight(float FloodHeight);
     void SetFocusDistance(float Distance);
     void SetInteractionHighlightEnabled(bool Enabled);
     void SetNextWeather(const FString WeatherName);
@@ -116662,6 +119811,7 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void ShowPDA();
     void SimulateNetworkDisconnect();
     void SimulateNetworkReconnect();
+    void Sink();
     void Slowmode();
     void Spawn(FString ItemNameAndQuantity);
     void SpawnAll();
@@ -116672,7 +119822,10 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void StartingItems();
     void StopVideoTour();
     void StoryGoalDebugger(FString TagName);
+    void Surface();
     void SwimSpeed(float NewSpeed);
+    void SwimStop();
+    void SwimTo(FString Target);
     void TestNotifyLocalPlayer(int32_t SeverityLevel);
     void ThirdPerson();
     void Thirst();
@@ -116707,19 +119860,34 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void UnlockStoryGoal(FString TagName);
     void UnpossessAllCreatures();
     void Unstuck();
+    void UnstuckTadpole();
     void VideoToursRunTest(FString Filename);
     void Warp(float X, float Y, float Z);
     void WorldPopRemove(FString ResourceName);
     void WreckTrident();
     void equip(FString TagName);
     void ffe(bool bAffectsLeftLarge, bool bAffectsLeftSmall, bool bAffectsRightLarge, bool bAffectsRightSmall, float Intensity);
-    void surface();
+    void seafrog();
 };
 
 class ASN2CheatStation : public AActor {
     TArray<TScriptInterface<IUWEUnlockableAsset>> UnlockableAssets;
 
     void UnlockUnlockablesForPlayer(APlayerState* PlayerState);
+};
+
+class USN2ClimbingViewModel : public UMVVMViewModelBase {
+    bool bShowClimbingUI;
+    bool bCanClimb;
+    UObject* WorldContextObject;
+    UAbilitySystemComponent* CachedAbilitySystem;
+    ASN2Tadpole* CachedTadpole;
+    ASN2PlayerController* CachedPlayerController;
+
+    void OnChassisAttached(AActor* Chassis);
+    void OnChassisDetached(AActor* Chassis);
+    void OnLocalClientReady();
+    void OnPossessedPawnChanged(APawn* OldPawn, APawn* NewPawn);
 };
 
 class USN2CollisionDamageComponent : public UActorComponent {
@@ -116793,12 +119961,12 @@ struct FSN2ConstructActorOverrideKey {
 class USN2ConstructableComponent : public UActorComponent {
     FMulticastInlineDelegate OnConstructionFinished;
     FMulticastInlineDelegate OnProgressChanged;
-    float ConstructionProgress;
     TArray<FUWESculpturalBaseCellCost> PaidCost;
     TArray<FUWESculpturalBaseCellCost> UnpaidCost;
     FSN2ConstructableParams ConstructableParams;
     TWeakObjectPtr<AUWEBaseRefundActor> RefundOverflowActor;
     UUWESaveHandle* SaveHandle;
+    float ConstructionProgress;
 
     FSN2BuilderConstructionInfo GetConstructionInfo(ASN2BuilderTool* builder);
     float GetConstructionProgress() const;
@@ -116814,13 +119982,13 @@ class USN2ConstructableComponent : public UActorComponent {
 
 struct FSN2ConstructableParams {
     FText Name;
-    float BuildTime;
     TArray<FUWESculpturalBaseCellCost> ResourceCost;
     TSoftClassPtr<AActor> ActorClassToConstruct;
     TSoftClassPtr<ASN2GhostCustomizer> GhostCustomizer;
     FSerializedEditAction SerializedEditAction;
     bool bSpawnAsDynamicItem;
     bool ApplyInverseEditOnDeconstruct;
+    bool AllowArchivedEdits;
     bool IsEmbeddedActor;
     bool UseSoftLock;
     FSN2GhostPlacement Placement;
@@ -116858,7 +120026,7 @@ struct FSN2ControlRigLimbAutoIKData {
 class USN2CoordsDiagnostic : public UUWEImGuiComponent {
 };
 
-class ASN2CoralDome : public AUWEGameplayActor {
+class ASN2CoralDome : public AUWEStaticGameplayActor {
 };
 
 class USN2CraftingCategoryContainer : public UUserWidget {
@@ -116908,6 +120076,15 @@ class USN2CraftingStatics : public UBlueprintFunctionLibrary {
 
     static TArray<UUWECraftingRecipe*> GetAllowedRecipes(UUWECrafterComponent* CrafterComponentRef);
     static void UnlockAllNonEntitlementRecipes(APlayerState* PS);
+};
+
+class USN2CreatureAnimInstance : public USN2BaseAnimInstance {
+    bool bReceiveTentacleData;
+    FUWETentacleAnimData CachedTentacleData;
+    bool bAnyTentaclePoseCaptured;
+    TArray<FName> CapturedTailBoneNames;
+    TArray<FTransform> CapturedTailBoneTransforms;
+    TArray<float> CapturedTailBoneBlendAlphas;
 };
 
 class USN2CreatureAnimationComponent : public USN2AnimationComponent {
@@ -116975,6 +120152,7 @@ class USN2CreatureAnimationComponent : public USN2AnimationComponent {
 
 class USN2CrushDamageCalc : public UGameplayModMagnitudeCalculation {
     float SN2CrushDamageDepthMultiplier;
+    float SN2MaxCrushDamagePerTick;
 };
 
 class USN2CustomizationItemViewModel : public UMVVMViewModelBase {
@@ -116986,6 +120164,11 @@ class USN2CustomizationItemViewModel : public UMVVMViewModelBase {
 
 struct FSN2CustomizationItemViewModelArray {
     TArray<USN2CustomizationItemViewModel*> Items;
+};
+
+class ASN2CustomizationPreviewCharacter : public AActor {
+
+    void SetCustomization(FUWEPlayerCustomizationSet CustomizationSet);
 };
 
 class ASN2CycleEngineModeButton : public ASN2SubmarineStation {
@@ -117231,41 +120414,81 @@ struct FSN2DynamicMaterialInfo {
     UMaterialInstanceDynamic* MaterialInstance;
 };
 
-class ASN2EMTTool : public AUWEEnergyTool {
+class ASN2DynamicResourceDestructible : public AActor {
+    UGeometryCollectionComponent* GeometryCollection;
+    UDecalComponent* Decal;
+    FSN2DynamicResourceFieldSettings FieldSettings;
+    float UnderwaterLinearDamping;
+    float UnderwaterAngularDamping;
+    float AirLinearDamping;
+    float AirAngularDamping;
+    bool bTriggerOnBeginPlay;
+    float Lifetime;
+    bool bShowDecal;
+    ESN2DynamicResourceDestructionDirection ResourceDestructionDirection;
+    UFieldSystemMetaDataProcessingResolution* ProcessingResolutionMetaData;
+    bool bEnableDebugLogging;
+
+    UGeometryCollectionComponent* GetGeometryCollection() const;
+    void OnGeometryCollectionBroken(const FChaosBreakEvent& BreakEvent);
+    void TriggerDestruction();
 };
 
-class USN2EMTTorsionAbility : public USN2TargetedAbility {
-    float SN2EMTTorsionInteractDistance;
-    float SN2EMTTorsionTargetLossAngle;
-    float Multiplier;
-    FString PrimaryText;
-
-    void OnAbilityActiveTick(float DeltaTime);
-    void OnEnergyDepleted();
-    void OnTargetLost();
+struct FSN2DynamicResourceFieldSettings {
+    float Radius;
+    float MotionRadiusScale;
+    FVector LocalFieldOffset;
+    float ExternalStrain;
+    bool bActivateDynamicState;
+    bool bUseVelocity;
+    bool bApplyRadial;
+    bool bApplyDirectional;
+    bool bApplyAngular;
+    FVector2D RadialMagnitudeRange;
+    FVector2D DirectionalMagnitudeRange;
+    FVector TorqueVectorOverride;
+    FVector2D TorqueForceMultRange;
+    float DirectionConeMinDegrees;
+    float DirectionConeMaxDegrees;
+    bool bUseNoise;
+    FVector2D NoiseMinMax;
+    float NoiseScaleBase;
+    FVector2D NoiseScaleMultRange;
+    float FieldLifespan;
+    bool bUseDecay;
+    float DecayAmount;
+    float DecayDelay;
+    float MaxDecayAmount;
 };
 
-class ISN2EMTTorsionComponentExtraInfoInterface : public UInterface {
-
-    FEMTTorsionComponentExtraInfo GetEMTPointExtraInfo() const;
+class USN2EMTHoverTargetModifier : public USN2HoverTargetModifier {
+    UUWEItemType* EMTItemType;
+    UUWECraftingRecipe* EMTRecipe;
 };
 
 class USN2EMTTorsionPointComponent : public UStaticMeshComponent {
     FMulticastInlineDelegate OnApplyTorsion;
+    FMulticastInlineDelegate OnTorsionCancelled;
     float PointVisualTurnSpeed;
     FText NegativeTorsionStringKey;
     FText PositiveTorsionStringKey;
     AActor* InteractingActor;
     FGameplayTag TorsionedGCLoopTag;
+    FGameplayTag TorsionedFailLoopTag;
+    bool PosTorsionEnabled;
+    bool NegTorsionEnabled;
     float VisualRotation;
 
     void ApplyTorsion(float Multiplier, float DeltaTime);
-    void ClearInteractingActor();
+    void ClearInteractingActor(AActor* Instigator);
     bool HasInteractingActor() const;
-    void NativeTorsionApplied(float Torsion, float DeltaTime);
+    void NativeTorsionApplied(float Torsion, float DeltaTime, const USN2EMTTorsionPointComponent* Point);
     void OnRep_InteractingActor();
-    void SN2OnApplyTorsion__DelegateSignature(float Torsion, float DeltaTime);
+    void SN2OnApplyTorsion__DelegateSignature(float Torsion, float DeltaTime, const USN2EMTTorsionPointComponent* Point);
+    void SN2OnTorsionCancelled__DelegateSignature(const USN2EMTTorsionPointComponent* Point);
     void SetInteractingActor(AActor* NewActor);
+    void SetTorsionEnabled_Neg(bool NewEnabled);
+    void SetTorsionEnabled_Pos(bool NewEnabled);
     void TryGetExtraInfo(bool& bHasExtraInfo, FEMTTorsionComponentExtraInfo& ExtraInfo) const;
 };
 
@@ -117315,6 +120538,7 @@ struct FSN2EditBrushKey {
     FString EditorLabel;
     bool IsNearbyBase;
     bool MustHitBuildAhead;
+    FGameplayTagContainer AllowedEditLayers;
     FGameplayTagContainer BrushTypes;
     FGameplayTagContainer ProhibitedBrushTypes;
     FGameplayTag BaseBrushType;
@@ -117474,6 +120698,7 @@ class USN2FeedbackViewModel : public UMVVMViewModelBase {
     UTexture2D* Screenshot;
     FSaveInfo LastSaveInfo;
 
+    void CancelFeedback();
     bool Initialize(UObject* WorldContext);
     void OnSaveInfoRetrieved(FSaveInfo SaveInfo);
     void OnScreenShotCaptured(UTexture2D* Texture);
@@ -117572,6 +120797,7 @@ class ASN2GameState : public AUWEGameStateBase {
     USN2BlightNodesGameStateComponent* BlightNodesGameStateComponent;
     UUWEScannedActorsGameStateComponent* ScannedActorsGameStateComponent;
     UUWEBuilderItemsCullingComponent* BuilderItemsCullingComponent;
+    USN2HarpGameStateComponent* HarpGameStateComponent;
     UClass* TimeOfDayComponentClass;
 
     void OnRep_GameSessionId();
@@ -117625,6 +120851,7 @@ class ASN2GhostCustomizer : public AActor {
     bool IsPlacementLegal;
     TArray<FGameplayTag> CannotActivateReasons;
 
+    bool OverridePlacement(const FSN2GhostPlacement& PlacementIn, FTransform& TransformOut, EBuilderPlacementSurface& SurfaceOut);
     void UpdateMeshes(const FSN2GhostPlacement& Placement, bool IsPersistent);
 };
 
@@ -117660,6 +120887,7 @@ struct FSN2GhostPrimitive {
     float SphereRadius;
     float CapsuleHalfHeight;
     float CapsuleRadius;
+    EAnchorOrientation AnchorOrientation;
     FName ShapeCollisionProfile;
     FTransform Transform;
 };
@@ -117691,6 +120919,32 @@ class USN2HUDViewModel : public UMVVMViewModelBase {
 
     void SetAreRadialBarsVisible(bool bValue);
     static USN2HUDViewModel* TryGetHUDViewModel(UObject* WorldContext);
+};
+
+class USN2HarpDiagnostic : public UUWEImGuiComponent {
+};
+
+class USN2HarpGameStateComponent : public UActorComponent {
+    TSoftObjectPtr<UUWEStoryGoal> HarpFirstTimeStoryGoal;
+    TSoftObjectPtr<UUWEDialogueNode> HarpStartedDialogueNode;
+    TSoftObjectPtr<UUWEDialogueNode> HarpEndedDialogueNode;
+    UUWESaveHandle* SaveHandle;
+    float HarpTotalPlayTime;
+    FVector HarpLocation;
+    double HarpEndServerWorldTime;
+    bool bIsTuning;
+
+    void ActivateHarp(FVector InHarpLocation, float InHarpTotalPlayTime);
+    void DeactivateHarp();
+    FVector GetHarpLocation() const;
+    float GetHarpRemainingPlayTime() const;
+    float GetHarpRemainingPlayTimeNormalized() const;
+    float GetHarpTotalPlayTime() const;
+    bool IsHarpActive() const;
+    bool IsHarpTuning() const;
+    void OnGlobalTagAdded(const FGameplayTag& GameplayTag);
+    void OnGlobalTagRemoved(const FGameplayTag& GameplayTag);
+    void SetIsTuning(const bool InbIsTuning);
 };
 
 struct FSN2HealthDepletedSnapshotData {
@@ -117730,7 +120984,7 @@ class USN2HoverTargetModifier : public UObject {
 class USN2HoverTargetViewModel : public UMVVMViewModelBase {
     AActor* HoveredActor;
     float HoveredActorDistance;
-    TWeakObjectPtr<UPrimitiveComponent> HoveredComponent;
+    UPrimitiveComponent* HoveredComponent;
     FText HoveredActorName;
     FGameplayTag InteractionType;
     bool IsInventoryFull;
@@ -117752,6 +121006,32 @@ class USN2HoverTargetViewModel : public UMVVMViewModelBase {
 };
 
 class USN2HumanoidAnimationComponent : public USN2AnimationComponent {
+};
+
+class ASN2IgnisCoil : public AUWEStaticGameplayActor {
+    FMulticastInlineDelegate OnStateChanged;
+    FMulticastInlineDelegate OnMoodChanged;
+    float PlayerDetectionRadius;
+    float AlertedRange;
+    float ScaredRange;
+    float ShutdownRange;
+    EIgnisCoilState CurrentState;
+    EIgnisCoilMood CurrentMood;
+    UUWESaveComponent* SaveComponent;
+    UUWESaveHandle* SaveHandle;
+
+    void BPOnSeedPickedup();
+    void BPOnSeedRipened();
+    EIgnisCoilMood GetIgnisCoilMood() const;
+    EIgnisCoilState GetIgnisCoilState() const;
+    void OnMoodChanged__DelegateSignature(EIgnisCoilMood NewMood);
+    void OnRep_CurrentMood();
+    void OnRep_CurrentState();
+    void OnSeedPickedup(UUWESeedGrowerComponent* SeedGrower, AActor* Seed);
+    void OnSeedRipened(AActor* Seed);
+    void OnStateChanged__DelegateSignature(EIgnisCoilState NewState);
+    void SetIgnisCoilMood(EIgnisCoilMood NewMood);
+    void SetIgnisCoilState(EIgnisCoilState NewState);
 };
 
 class USN2ImpactBounceCameraAnimation : public UUWECameraAnimation {
@@ -118004,6 +121284,22 @@ class ASN2LobbyGameMode : public AUWELobbyGameMode {
     void ProcessSystemMessageQueue();
 };
 
+class USN2LocalEquipmentAbilitiesViewModel : public UMVVMViewModelBase {
+    TArray<UUWEActiveAbilityViewModel*> ActiveEquipmentAbilityVMs;
+    UObject* WorldContextObject;
+    TWeakObjectPtr<UUWEEquipmentComponent> EquipmentComponent;
+    TWeakObjectPtr<UUWEAbilitySystemComponent> ASC;
+    TSet<UUWEActiveAbilityViewModel*> CachedEquipmentAbilityVMs;
+
+    void OnAbilityActivated(UGameplayAbility* GameplayAbility);
+    void OnAbilityCommit(UGameplayAbility* GameplayAbility);
+    void OnAbilityEnded(UGameplayAbility* GameplayAbility);
+    void OnAbilityGiven(const UUWEAbilitySystemComponent* ASC, const FGameplayAbilitySpecHandle& AbilitySpecHandle);
+    void OnChangedEquipment();
+    void OnLocalClientReady();
+    static USN2LocalEquipmentAbilitiesViewModel* TryGetEquipmentAbilitiesViewModel(UObject* WorldContext);
+};
+
 class USN2LocalPlayer : public ULocalPlayer {
     USN2SettingsShared* SharedSettings;
     USN2SettingsDebug* DebugSettings;
@@ -118011,6 +121307,7 @@ class USN2LocalPlayer : public ULocalPlayer {
     USN2SettingsDebug* GetDebugSettings() const;
     USN2SettingsLocal* GetLocalSettings() const;
     USN2SettingsShared* GetSharedSettings() const;
+    void OnInputUserSettingsInitialized(const UEnhancedInputUserSettings* Settings);
 };
 
 class USN2LocalSettings : public UDeveloperSettings {
@@ -118132,19 +121429,6 @@ class USN2MovableComponent : public UActorComponent {
 class USN2MoveModeAbility : public UUWEGameplayAbility {
 };
 
-class ASN2MoverSubmersible : public AActor {
-    UStaticMeshComponent* CollisionMesh;
-    UUWEMoverComponent* SubMoverComponent;
-    UUWEPawnAttachmentOwner* PawnAttachmentOwner;
-    APawn* PilotingPawn;
-
-    void OnPawnDetachFinished(AActor* Actor, const FName& SlotName);
-    void OnRep_PilotingPawn();
-    void OnSubmersibleBeginOverlap(AActor* OverlappedActor, AActor* OtherActor);
-    void StartPiloting(APawn* RequestingPawn);
-    void StopPiloting();
-};
-
 class USN2MultitoolHoverTargetModifier : public USN2HoverTargetModifier {
     UUWEItemType* MultitoolItemType;
     UUWECraftingRecipe* MultitoolRecipe;
@@ -118167,6 +121451,24 @@ class ASN2ObserverPawn : public ADefaultPawn {
     APawn* PreviousPawn;
 };
 
+class USN2OffscreenCreatureIndicatorWidget : public UWidget {
+    FSlateBrush IndicatorBrush;
+    float BrushRotation;
+    float FadeTime;
+    float EdgeMargin;
+    TArray<UClass*> CreatureClasses;
+    float MinSpeed;
+    float SpeedInterpSpeed;
+    float MaxDistance;
+    float BlinkStartDistance;
+    float BlinkMinFrequency;
+    float BlinkMaxFrequency;
+    float BlinkFadeTime;
+
+    void SetCreatureClasses(const TArray<UClass*>& InClasses);
+    void SetIndicatorBrush(const FSlateBrush& InBrush);
+};
+
 class USN2OutOfBoundsCheckComponent : public UUWEOutOfBoundsCheckComponent {
 
     void OnRespawned();
@@ -118174,24 +121476,23 @@ class USN2OutOfBoundsCheckComponent : public UUWEOutOfBoundsCheckComponent {
 };
 
 class USN2OverheatingViewModel : public UMVVMViewModelBase {
-    float CurrentHeatPercent;
+    float OverheatingPercent;
     bool bIsOverheated;
     bool bShowOverheatingUI;
+    float OverheatingTimePercent;
     UObject* WorldContextObject;
-    USN2SeafrogOverheatingComponent* CachedOverheatingComponent;
+    UUWEOverheatingSetComponent* CachedOverheatingSet;
     ASN2Tadpole* CachedTadpole;
+    ASN2PlayerController* CachedPlayerController;
 
     void OnChassisAttached(AActor* Chassis);
     void OnChassisDetached(AActor* Chassis);
     void OnLocalClientReady();
     void OnOverheatedChanged(bool IsOverheated);
-    void OnOverheatingChanged(float OverheatingPercent);
-    void OnPawnChanged(APawn* NewPawn);
     void OnPossessedPawnChanged(APawn* OldPawn, APawn* NewPawn);
-    void TryCleanupDelegates();
 };
 
-class ASN2OxygenBubble : public AUWEGameplayActor {
+class ASN2OxygenBubble : public AActor {
     USphereComponent* SphereComponent;
     UStaticMeshComponent* Mesh;
     TSoftClassPtr<UGameplayEffect> ApplyGameplayEffect;
@@ -118277,6 +121578,9 @@ class USN2PerformanceSettings : public UDeveloperSettingsBackedByCVars {
 };
 
 class USN2PhotosyntheticCalculation : public UGameplayModMagnitudeCalculation {
+};
+
+class USN2PhysicalAnimationDiagnostic : public UUWEImGuiComponent {
 };
 
 class ASN2PickupItem : public ASN2BaseItem {
@@ -118688,6 +121992,7 @@ class ASN2PlayerCharacter : public ASN2BaseCharacter {
     UUWEBiomodCrafterInteractionComponent* BiomodCrafterInteractionComponent;
     USN2ProcessorStationInteractionComponent* ProcessorStationInteractionComponent;
     USN2BioreactorInteractionComponent* BioreactorInteractionComponent;
+    USN2ResourceCrusherInteractionComponent* ResourceCrusherInteractionComponent;
     UUWEAbilitySystemTagChangeAnalytics* TagChangeAnalytics;
     UUWEPawnAttachmentOwner* AttachmentOwnerComponent;
     UUWEGameplayCueDataHarvester* GameplayCueDataHarvester;
@@ -118700,8 +122005,6 @@ class ASN2PlayerCharacter : public ASN2BaseCharacter {
     int32_t SN2PlayerMaxToolbarSize;
     float CloseToGroundThreshold;
     bool bIsCloseToGround;
-    UMaterialInstance* OutlineMaterial;
-    UMaterialInstanceDynamic* DynamicOutlineMaterial;
     UUWEFirstPersonCamera* CameraComponent;
     UCameraComponent* FirstPersonCamera;
     FUWEPlayerCameraManagerSettings DefaultPlayerCameraManagerConfig;
@@ -118716,6 +122019,7 @@ class ASN2PlayerCharacter : public ASN2BaseCharacter {
     float CraftingInventorySearchRange;
     float RecentlySubmergedTagDuration;
     float InBaseGracePeriod;
+    float DeepWaterWadingHeightThreshold;
     FGameplayTagContainer FirstTimeEquippedItems;
     TArray<FSN2CharacterPartEntry> CharacterParts;
     float HeadVolumeTrackerOffsetZ;
@@ -118749,6 +122053,7 @@ class ASN2PlayerCharacter : public ASN2BaseCharacter {
     float GetDepthInCurrentVolume();
     float GetDepthInOcean();
     float GetDepthMetersSanitized();
+    UVolumeTrackerComponent* GetFeetVolumeTracker() const;
     UUWEInventoryComponent* GetInventory();
     FRotator GetLocalBaseAimRotationNormalized() const;
     ASN2SubmarineOxygenator* GetOxygenator();
@@ -118779,7 +122084,6 @@ class ASN2PlayerCharacter : public ASN2BaseCharacter {
     void SetPlayerDefaults();
     void StartCraftingSourcesAsyncUpdateLoop();
     void StoreCarryable(AActor* Actor);
-    bool TryTeleportToBiobed();
     bool TryTeleportToPlayerStart();
     void UpdateBlueprintMeshVisibility(bool ShouldBeHidden);
     void UpdateMaxSpeed();
@@ -118805,16 +122109,20 @@ class ASN2PlayerController : public AUWEGameplayPlayerController {
     FMulticastInlineDelegate OnPlayerStateSet;
     FMulticastInlineDelegate OnGameStateSet;
     FMulticastInlineDelegate OnPlayerPerspectiveChanged;
+    TMap<FString, int32_t> LoadingScreenOverrides;
     UUWEGameplayMessageRouterComponent* GameplayMessageRouterComponent;
     UUWEBaseReplicatorComponent* BaseReplicatorComponent;
+    UUWEEventTrackerReplicatorComponent* EventTrackerReplicatorComponent;
     UUWESubmarinePilotComponent* PilotComponent;
     AActor* DebugTarget;
     ESN2PlayerPerspective CurrentPerspective;
     float CameraOffset;
     bool bPlayerStateAcknowledged;
     bool bInitialPawnRestartDelayed;
+    bool bCellIsActiveForClient;
     FName ForceFeedbackMultiplierSettingsName;
 
+    void AddShouldShowLoadingScreenOverride(FString Reason);
     void Cheat(FString Command);
     void ClientPushScreenToLayer(UClass* ActivatableWidgetClass, uint8_t Layer);
     UUWEAbilitySystemComponent* GetASC() const;
@@ -118824,13 +122132,14 @@ class ASN2PlayerController : public AUWEGameplayPlayerController {
     void InitialPawnRestartDelayed();
     void InitialPawnRestartReady();
     bool IsNetworkConnected() const;
-    void OnBaseReplicationComplete();
     void OnBeginWaitingForInitialPawnStart();
     void OnPlayerPerspectiveChanged__DelegateSignature();
     void OnPossessedPawnChangedFunction(APawn* PawnOld, APawn* PawnNew);
     void OnStopWaitingForInitialPawnStart();
     void OnWidgetPopped(uint8_t LayerId, bool IsLast, UClass* WidgetClass);
     void OnWidgetPushed(uint8_t LayerId, bool IsFirst, UClass* WidgetClass);
+    void RemoveShouldShowLoadingScreenOverride(FString Reason);
+    void ServerAcknowledgeCellIsActive();
     void ServerAcknowledgePlayerState();
     void ServerCheat(FString Command);
     void ServerSetDebugTarget(AActor* InDebugTarget);
@@ -118889,7 +122198,9 @@ class USN2PlayerInfoViewModel : public UMVVMViewModelBase {
     bool bUnStuckAllowed;
     bool bShouldShowCheats;
     bool bPlaytestBuild;
+    FText CondensedBuildInfo;
 
+    FText GetCondensedBuildInfo() const;
     void HandlePlayerNameChanged(FString NewName);
     void Initialize(ASN2PlayerState* InPlayerState);
     void OnCheatTagChanged(FGameplayTag GameplayTag, int32_t I);
@@ -118926,6 +122237,8 @@ struct FSN2PlayerRecord {
 };
 
 class USN2PlayerReviveInteractionCapsule : public UCapsuleComponent {
+
+    void OnDownedTagChanged(FGameplayTag GameplayTag, int32_t TagCount);
 };
 
 class ASN2PlayerStart : public AUWEPlayerStart {
@@ -118986,12 +122299,15 @@ class ASN2PlayerState : public AUWEGameplayPlayerState {
     UUWEEventTrackerComponent* EventTrackerComponent;
     FString ClientSessionId;
     FUWEClientSessionInfo ClientSessionInfo;
-    FUWEPlayerCustomizationSet CustomizationSet;
     TSoftObjectPtr<UUWEPlayerCustomizationSetDA> DefaultCustomizationSet;
     UUWEInGameCurrencyPlayerStateComponent* InGameCurrencyComponent;
     UUWEAIDirectorPlayerStateComponent* AIDirectorComponent;
     float SessionTimeActiveSeconds;
     FUniqueNetIdRepl PlatformUniqueNetId;
+    FUWEPlayerCustomizationSet CustomizationSet;
+    UCurveLinearColorAtlas* ColorAtlasForPlayerColor;
+    FColor PlayerColor;
+    FName ColorZoneForPlayerColor;
     FGameplayTagContainer ScannedActorTags;
     ASN2GameplayAbilityTargetActor_HoverTarget* GATAHoverTarget;
     FTimerHandle PlayerStatusTimerHandle;
@@ -119455,10 +122771,12 @@ class USN2RecipeRequirementViewModel : public UMVVMViewModelBase {
     FText ItemName;
     int32_t NumRequired;
     int32_t NumAvailable;
+    bool bShowNumRequiredCount;
     bool bShowNumAvailableCount;
     TSoftObjectPtr<UTexture2D> Thumbnail;
 
     bool CheckItemNameSubstringExceedsCharacterLimit(int32_t CharacterLimit);
+    void Initialize(UUWEItemType* InItemType, int32_t Num, bool bShowNumAvailable, bool bShowNumRequired);
     void OnAssetUnlockRequirementsMet__DelegateSignature();
     void OnAssetUnlocked(FUWEEventKey EventKey, int32_t OldValue, int32_t NewValue);
 };
@@ -119541,6 +122859,12 @@ class USN2RecipesListViewModel : public UMVVMViewModelBase {
     void OnUnlockableUnlocked(FUWEEventKey EventKey, int32_t OldValue, int32_t NewValue);
     void Refresh();
     void SetBlueprintsCategory(UUWECraftingRecipeCategory* InBlueprintCategory);
+};
+
+class USN2RecipesViewmodelsDiagnostic : public UUWEImGuiComponent {
+    USN2RecipesListViewModel* PDARecipesListViewModel;
+    USN2RecipesListViewModel* FabricatorRecipesListViewModel;
+    USN2RecipesListViewModel* BuilderRecipesListViewModel;
 };
 
 class ASN2Refinery : public AActor {
@@ -119640,6 +122964,101 @@ class USN2ResonatorHoverTargetModifier : public USN2HoverTargetModifier {
     UUWECraftingRecipe* FeedbackResonatorRecipe;
     UUWEItemType* SonicResonatorItemType;
     UUWECraftingRecipe* SonicResonatorRecipe;
+};
+
+class ASN2ResourceCrusher : public AActor {
+    FMulticastInlineDelegate OnCrushProgressChanged;
+    FMulticastInlineDelegate OnCrusherStateChanged;
+    FMulticastInlineDelegate OnManualPausedChanged;
+    FMulticastInlineDelegate OnCrusherOutputInventoryFullChanged;
+    FMulticastInlineDelegate OnPendingOutputChanged;
+    USkeletalMeshComponent* ResourceCrusherMesh;
+    UBoxComponent* CrushCollisionBox;
+    UUWEInventoryComponent* OutputInventory;
+    USN2InteractWidgetBoxComponent* InteractBoxComponent;
+    UUWEAssetDataComponent* AssetDataComponent;
+    UUWEPoweredApplianceComponent* PoweredApplianceComponent;
+    UUWESaveComponent* SaveComponent;
+    UUWEFMODAudioComponent* CrushingSound;
+    float PushForceSqrt;
+    FGameplayTagContainer AbilityTagsToCancelOnReject;
+    float CrushingContinuousPowerConsumption;
+    float CrushPowerRetryInterval;
+    float CrushTickInterval;
+    float QuickCrushTime;
+    UNiagaraSystem* CrushingVfx;
+    FName CrushingVfxSocket;
+    FText NotCrushableNotification;
+    FText CrushInProgressNotification;
+    FText NoPowerNotification;
+    UUWECrushableData* ActiveCrushableData;
+    TArray<UUWEItemType*> PendingOutputItems;
+    UNiagaraComponent* CrushingVfxComponent;
+    bool bManualPaused;
+    float CrushElapsedTime;
+    float CrushDuration;
+    int32_t OutputItemsProduced;
+
+    void BP_OnCrusherStateChanged(ESN2ResourceCrusherState NewCrusherState);
+    void FinishCrushResource();
+    float GetCrushProgress() const;
+    float GetCrushTimeRemaining() const;
+    ESN2ResourceCrusherState GetCrusherState() const;
+    TArray<UUWEItemType*> GetPendingOutputItems() const;
+    bool IsCrushing() const;
+    bool IsManuallyPaused() const;
+    bool IsOutputInventoryFull() const;
+    bool IsPowered() const;
+    void OnActorEnteredCrusher(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32_t OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
+    void OnCrushProgressChanged__DelegateSignature(float TimeRemaining, float Progress);
+    void OnCrusherOutputInventoryFullChanged__DelegateSignature(bool bNewIsOutputInventoryFull);
+    void OnCrusherStateChanged__DelegateSignature(ESN2ResourceCrusherState NewCrusherState);
+    void OnCrushingVfxFinished(UNiagaraComponent* FinishedComponent);
+    void OnManualPausedChanged__DelegateSignature(bool bNewManualPaused);
+    void OnOutputInventoryChanged();
+    void OnPendingOutputChanged__DelegateSignature(const TArray<UUWEItemType*>& NewPendingItems);
+    void OnPowerSystemChanged(UUWEPowerSystemComponent* NewPowerSystem);
+    void OnPowerSystemSimUpdated(const FUWEPowerSimulationState& State);
+    void OnPoweredStateChanged(bool bNewIsPowered);
+    void OnRep_ActiveCrushableData();
+    void OnRep_CrushElapsedTime() const;
+    void OnRep_ManualPaused();
+    void OnRep_PendingOutputItems();
+    void ResetCrusher();
+    void TickCrushProgress();
+    void ToggleCrushPause();
+    void TryCrushOrRejectActor(AActor* Actor, bool bNotifyInstigator);
+    void TryStartCrushFromOverlaps();
+};
+
+class USN2ResourceCrusherDiagnostic : public UUWEImGuiComponent {
+};
+
+class USN2ResourceCrusherInteractionComponent : public UActorComponent {
+
+    void ServerToggleCrushPause(ASN2ResourceCrusher* ResourceCrusher);
+    void ToggleCrushPause(ASN2ResourceCrusher* ResourceCrusher);
+};
+
+class USN2ResourceCrusherViewModel : public UMVVMViewModelBase {
+    ASN2ResourceCrusher* ResourceCrusher;
+    USN2ResourceCrusherInteractionComponent* InteractionComponent;
+    USN2InventoryScreenViewModel* InventoryViewModel;
+    ESN2ResourceCrusherState CrusherState;
+    bool bManualPaused;
+    float Progress;
+    float TimeRemaining;
+    bool bIsOutputInventoryFull;
+    TMap<UUWEItemType*, int32_t> PendingOutputItems;
+
+    void OnCrusherStateChanged(const ESN2ResourceCrusherState NewCrusherState);
+    void OnManualPausedChanged(const bool bNewManualPaused);
+    void OnOutputInventoryFullChanged(const bool bNewIsOutputInventoryFull);
+    void OnPendingOutputChanged(const TArray<UUWEItemType*>& NewPendingItems);
+    void OnProgressChanged(const float NewTimeRemaining, const float NewProgress);
+    void RefreshBindings();
+    void Teardown();
+    void ToggleCrushPause();
 };
 
 class USN2RespawnAttributes : public UGameplayEffectExecutionCalculation {
@@ -119875,44 +123294,16 @@ class USN2ScannerToolRadar : public USN2RadarDisplay {
 class USN2ScanningOrb : public UStaticMeshComponent {
 };
 
+class USN2SeafrogBendForwardsModifier : public UCameraModifier {
+    float AnchorDistance;
+};
+
 class USN2SeafrogCameraMotion : public UCameraModifier {
     TWeakObjectPtr<ASN2Tadpole> RegisteredToTadpole;
 
     void OnCharacterLanded(const FHitResult& Hit);
     void OnFootstepLeft(float Speed);
     void OnFootstepRight(float Speed);
-};
-
-class USN2SeafrogOverheatingComponent : public UActorComponent {
-    FMulticastInlineDelegate OnOverheatingPercentChanged;
-    FMulticastInlineDelegate OnOverheatedChanged;
-    float MaximumHeat;
-    float MinimumHeat;
-    float BaseHeatGainRate;
-    float RecoveryRate;
-    float OverheatRecoveryDelay;
-    float ClientInterpSpeed;
-    TMap<FGameplayTag, float> HeatModifiers;
-    FGameplayTag OverheatingTag;
-    UClass* OverheatedEffect;
-    UClass* OverheatingEffect;
-    float CurrentHeat;
-    ASN2PossessableVehicle* CachedVehicle;
-
-    void AddHeat(float Amount);
-    void AddHeatingSource(FName SourceName);
-    float GetCurrentHeat() const;
-    float GetCurrentHeatPercent() const;
-    float GetMaximumHeat() const;
-    bool IsHeatingActive() const;
-    bool IsOverheated() const;
-    void OnOverheatedChanged__DelegateSignature(bool bIsOverheated);
-    void OnOverheatingPercentChanged__DelegateSignature(float OverheatingPercent);
-    void OnPilotEntered(APawn* Pilot);
-    void OnPilotExited();
-    void OnRep_CurrentHeat();
-    void RemoveHeatingSource(FName SourceName);
-    void SetMinimumHeat(float Amount);
 };
 
 class USN2SettingBasedControllerOrientation : public UInputModifier {
@@ -119985,6 +123376,7 @@ class USN2SettingsLocal : public UGameUserSettings {
     float ResolutionScaleMax;
     bool bUseHeadphoneMode;
     FString AudioOutputDeviceId;
+    FString AudioInputDeviceId;
     float GammaValue;
     ESN2EnableMotionBlurSetting EnableMotionBlur;
     ESN2EnableChromaticAberrationSetting EnableChromaticAberration;
@@ -120005,6 +123397,9 @@ class USN2SettingsShared : public USaveGame {
     TMap<FName, USoundControlBus*> ControlBusMap;
     USoundControlBusMix* ControlBusMix;
     bool bSoundControlBusMixLoaded;
+    int32_t ControlSchemeVersion;
+    bool bInputMappingsResetPending;
+    bool bControlsResetNoticePending;
     ESN2AllowBackgroundAudioSetting AllowAudioInBackground;
     ESN2ControllerLayoutSetting ControllerLayout;
     double MouseSensitivityX;
@@ -120031,6 +123426,7 @@ class USN2SettingsShared : public USaveGame {
     bool EnableAnalytics;
     bool EnableAutoSaves;
     bool EnableProfanityFilter;
+    bool bForceRelayConnectionsEnabled;
     bool bCameraSwimBobbing;
     bool bShowOutlines;
     float GammaValue;
@@ -120109,8 +123505,10 @@ class USN2SettingsViewModel : public UMVVMViewModelBase {
     float CinematicsVolume;
     float VoiceChatVolume;
     bool AllowAudioInBackground;
-    TArray<FAudioOutputDeviceInfo> AvailableAudioDevices;
-    FString ActiveAudioDeviceId;
+    FText ActiveAudioOutputDevice;
+    int32_t ActiveAudioOutputDeviceIndex;
+    TArray<FText> AvailableAudioOutputDevices;
+    int32_t ActiveAudioInputDeviceIndex;
     int32_t VoiceChatMode;
     int32_t VoiceChatActivation;
     double MouseSensitivityX;
@@ -120151,6 +123549,7 @@ class USN2SettingsViewModel : public UMVVMViewModelBase {
     bool IsAnalyticsEnabled;
     bool IsAutoSaveEnabled;
     bool IsProfanityFilterEnabled;
+    bool IsForceRelayConnectionsEnabled;
     TArray<FText> InputPrompts;
     bool IsTwitchAccountLinked;
     bool IsSonarConnected;
@@ -120161,16 +123560,18 @@ class USN2SettingsViewModel : public UMVVMViewModelBase {
     void ApplyDebugInfoSettings();
     void ApplyGraphicsSettings();
     void ApplySettings();
+    TArray<FText> GetAudioInputDeviceOptions() const;
+    TArray<FText> GetAudioOutputDeviceOptions() const;
+    ESlateVisibility GetConsoleQualityPresetVisibility() const;
     bool GetDidDefaultsChange(const ESettingsTab SettingsTab) const;
     bool GetIsDLAAModeCompatible();
     static bool GetIsDLSSSupported();
     float GetResolutionScaleMaxRange() const;
     float GetResolutionScaleMinRange() const;
+    ESlateVisibility GetUnderwaterBlurVisibility() const;
     int32_t GetUpscalingMethod() const;
     TArray<FText> GetVoiceChatActivationOptions() const;
-    void HandleAudioOutputDevicesObtained(const TArray<FAudioOutputDeviceInfo>& ObtainedDevices);
-    void HandleMainAudioOutputDeviceObtained(FString CurrentDevice);
-    void HandleOnCompletedDeviceSwap(const FSwapAudioOutputResult& SwapResult);
+    void HandleAudioInputDevicesObtained(const TArray<FAudioInputDeviceInfo>& ObtainedDevices);
     void HandleOnSystemResolutionChanged(uint32_t ResX, uint32_t ResY);
     void InitializeRemappings();
     void KeepVideoSettings();
@@ -120184,7 +123585,7 @@ class USN2SettingsViewModel : public UMVVMViewModelBase {
     void RevertGraphicsSettings();
     void RevertToPriorVideoSettings();
     void RunHardwareBenchmark();
-    void SetActiveAudioOutputDevice(const FString AudioDeviceId);
+    void SetActiveAudioOutputDeviceByName(const FText& Name);
     void SetFOV(float InValue);
     void SetSonarConnectionVisibility(bool InValue);
     void SetTwitchAccountStatus(bool InValue);
@@ -120290,8 +123691,8 @@ class USN2Statics : public UBlueprintFunctionLibrary {
     static FGameplayTag GameplayTagFromString(FString String);
     static FQuat GetActorQuat(AActor* Actor);
     static FString GetActorTypeLink(AActor* Actor);
+    static FGameplayTagContainer GetAllChildTags(FGameplayTag ParentTag);
     static bool GetAnalyticsEnabled(UObject* WorldContextObject);
-    static UUWEBreakableData* GetBreakableDataForActor(const AActor* Actor);
     static bool GetCameraBobbingSetting(UObject* WorldContextObject);
     static float GetCameraShakesIntensitySetting(UObject* WorldContextObject);
     static float GetCameraSpeedToFOVSetting(UObject* WorldContextObject);
@@ -120328,7 +123729,6 @@ class USN2Statics : public UBlueprintFunctionLibrary {
     static UUWEPingData* GetPingDataForActor(const AActor* Actor);
     static ASN2PlayerCharacter* GetPlayerCharacterFromPlayerState(const ASN2PlayerState* PlayerState);
     static TArray<FString> GetPlayerNames(UObject* WorldContextObject);
-    static UUWEResonatableData* GetResonatableDataForActor(const AActor* Actor);
     static UUWEScanData* GetScanDataForActor(const AActor* Actor);
     static FText GetServerName(UObject* WorldContextObject);
     static bool GetShowOutlinesEnabled(UObject* WorldContextObject);
@@ -120338,7 +123738,7 @@ class USN2Statics : public UBlueprintFunctionLibrary {
     static float GetValueFromRuntimeCurve(const FRuntimeFloatCurve Curve, float Time);
     static float GetVolumeForBink();
     static UWindowManager* GetWindowManager(UObject* WorldContextObject);
-    static bool IsActorBreakable(const AActor* Actor);
+    static void IgnoreCollisionResponseForSeconds(UObject* WorldContextObject, AActor* Actor, float Time, uint8_t ChannelToIgnore);
     static bool IsActorCuttable(const AActor* Actor);
     static bool IsActorItemType(const AActor* Actor);
     static bool IsActorPingable(const AActor* Actor);
@@ -120355,9 +123755,13 @@ class USN2Statics : public UBlueprintFunctionLibrary {
     static void LogToScreen(FString Message, bool LongLasting);
     static void MinimizeGameWindow();
     static bool PlayerPickupActor(AActor* PlayerCharacter, AActor* Pickupable, const FHitResult& HitResult);
+    static bool ProcessPendingInputReset(UObject* WorldContextObject);
     static FUIActionBindingHandle RegisterGlobalUIAction(UCommonUserWidget* Widget, UInputAction* Action, FDelegate Callback, uint8_t KeyEvent);
+    static FUIActionBindingHandle RegisterGlobalUIActionPassthrough(UCommonUserWidget* Widget, UInputAction* Action);
     static void RemoveGameplayCue_NonReplicated(AActor* Target, const FGameplayTag GameplayCueTag, const FGameplayCueParameters& Parameters);
     static void SetActorEnableCollisionInSeconds(UObject* WorldContextObject, AActor* Actor, float Time, bool bNewEnableCollision);
+    static void SetCanEverAffectNavigation(UActorComponent* ActorComponent, bool bRelevant);
+    static void SetCanEverAffectNavigationToActor(AActor* Actor, bool bRelevant, bool bIncludeChildActors);
     static void SetHiddenInSeconds(UObject* WorldContextObject, AActor* Actor, float Time, bool bNewHidden);
     static AActor* SpawnItemWithImpulse(const UObject* WorldContextObject, UClass* ActorClass, const FTransform& ActorTransform, const FVector& Impulse);
     static void UnregisterGlobalUIAction(UCommonUserWidget* Widget, FUIActionBindingHandle Handle);
@@ -120502,7 +123906,7 @@ class ASN2SubmarineDrainage : public ASN2SubmarineStation {
     USN2EMTTorsionPointComponent* EmtTorsionPointComponent;
     UStaticMeshComponent* Mesh;
 
-    void OnApplyTorsion(float Torsion, float DeltaTime);
+    void OnApplyTorsion(float Torsion, float DeltaTime, const USN2EMTTorsionPointComponent* Point);
 };
 
 class USN2SubmarineEnergyConsumptionCalc : public UGameplayModMagnitudeCalculation {
@@ -120563,7 +123967,7 @@ class ASN2SubmarineOxygenator : public ASN2SubmarineStation {
 
     float GetFilterEfficiency() const;
     float GetOxygenLevel() const;
-    void OnApplyTorsion(float Torsion, float DeltaTime);
+    void OnApplyTorsion(float Torsion, float DeltaTime, const USN2EMTTorsionPointComponent* Point);
     void OnFilterEffieciencyChanged__DelegateSignature(float NewFilterEfficiency, float OldFilterEfficiency);
     void OnOxygenLevelChanged__DelegateSignature(float NewOxygenLevel);
     void OnPlayerEntered(ACharacter* Player);
@@ -120594,8 +123998,8 @@ class ASN2SubmarinePowerStation : public ASN2SubmarineStation {
     float GetAlignment() const;
     float GetEnergyPercentage() const;
     bool IsBreakerFlooded() const;
-    void OnApplyTorsionLeft(float Torsion, float DeltaTime);
-    void OnApplyTorsionRight(float Torsion, float DeltaTime);
+    void OnApplyTorsionLeft(float Torsion, float DeltaTime, const USN2EMTTorsionPointComponent* Point);
+    void OnApplyTorsionRight(float Torsion, float DeltaTime, const USN2EMTTorsionPointComponent* Point);
     void OnDamageTaken(float Damage);
     void OnForcePowerOff(FGameplayTag GameplayTag, int32_t TagCount);
     void OnInventoryChanged();
@@ -120682,6 +124086,20 @@ class ASN2Submersible : public ASN2PossessableVehicle {
     void ResetControllerRotation();
 };
 
+class ASN2SubmersibleActor : public APawn {
+    UStaticMeshComponent* CollisionMesh;
+    UUWEPawnAttachmentOwner* PawnAttachmentOwner;
+    UUWEMoverComponent* SubMoverComponent;
+    UUWEKinematicShoveComponent* ShoveComponent;
+    APawn* PilotingPawn;
+
+    void OnPawnDetachFinished(AActor* Actor, const FName& SlotName);
+    void OnRep_PilotingPawn();
+    void OnSubmersibleBeginOverlap(AActor* OverlappedActor, AActor* OtherActor);
+    void StartPiloting(APawn* RequestingPawn);
+    void StopPiloting();
+};
+
 struct FSN2SubmixEffectChainMap {
     TSoftObjectPtr<USoundSubmix> Submix;
     TArray<TSoftObjectPtr<USoundEffectSubmixPreset>> SubmixEffectChain;
@@ -120706,6 +124124,9 @@ class USN2SwimBobCameraAnimation : public UUWECameraAnimation {
     float SN2SwimBobAmount;
     float SN2SwimBobSpeed;
     float SN2SwimBobMinSpeedFraction;
+};
+
+class USN2SwimToComponent : public UActorComponent {
 };
 
 class USN2SwimTransistionCameraAnimation : public UUWECameraAnimation {
@@ -120751,6 +124172,7 @@ class ASN2Tadpole : public ASN2Submersible {
     float DefaultStrafeSpeedModifier;
     float DefaultSwimmingFriction;
     TSoftObjectPtr<UUWEItemType> PowerCellItemType;
+    UUWECarryableAttachPointComponent* CarryableAttachPoint;
     UUWELocalVelocitySampler* LeftExhaust;
     UUWELocalVelocitySampler* RightExhaust;
     UUWELocalVelocitySampler* BottomExhaust;
@@ -120760,28 +124182,25 @@ class ASN2Tadpole : public ASN2Submersible {
     USN2TadpoleInventoryRouterComponent* InventoryRouterComponent;
     UUWEInventoryComponent* PowerInventoryComponent;
     UUWEInventoryComponent* UpgradeInventoryComponent;
-    UUWEInventoryInteractionComponent* PowerInventoryInteraction;
-    UUWEInventoryInteractionComponent* UpgradeInventoryInteraction;
-    FMulticastInlineDelegate OnChassisOverlapBegin;
-    FMulticastInlineDelegate OnChassisOverlapEnd;
+    UUWEInventoryInteractionComponent* PowerInteraction;
+    UUWEInventoryInteractionComponent* UpgradeInteraction;
     FMulticastInlineDelegate OnChassisAttach;
     FMulticastInlineDelegate OnChassisDetach;
-    FMulticastInlineDelegate OnChassisFullyDetached;
-    FMulticastInlineDelegate OnChassisFullyAttached;
     FMulticastInlineDelegate OnMovementTypeChanged;
     FMulticastInlineDelegate OnFootstepLeft;
     FMulticastInlineDelegate OnFootstepRight;
     FName CameraSocketName;
-    AActor* CurrentChassis;
+    FMulticastInlineDelegate OnChassisStateChangedDelegate;
+    ASN2TadpoleChassis* CurrentChassis;
     TSoftClassPtr<AActor> CurrentChassisClass;
     FGuid ChassisSaveGuid;
     float ChassisDepenetrationAcceleration;
     EUWEVehicleMovementType MovementType;
     float MinSpeedForMotionSounds;
     AActor* SignalActor;
-    AActor* OverlappingChassis;
     FTimerHandle DetachTimerHandle;
-    AActor* AttachChassisAtBeginPlay;
+    ASN2TadpoleChassis* AttachChassisAtBeginPlay;
+    UUWEChildTransformThrottlerComponent* ChildTransformThrottleComponent;
 
     void AddInputRotator(const FRotator& InRotator);
     void AttachChassis(AActor* InChassis);
@@ -120789,16 +124208,21 @@ class ASN2Tadpole : public ASN2Submersible {
     void DetachCurrentChassis();
     float GetBankingModifier() const;
     AActor* GetCurrentChassis() const;
+    ASN2TadpoleChassis* GetCurrentDeployedChassis() const;
     EUWEVehicleMovementType GetMovementType() const;
+    void HandleChassisStateChanged(ESN2ChassisState NewState);
     void OnCapsuleHeightChanged(float HalfHeight);
+    void OnCarryableAttached(AActor* CarryableActor);
+    void OnCarryableDetached(AActor* CarryableActor);
     void OnChassisAttachmentProhibited(EChassisAttachmentProhibitedReason Reason);
+    void OnChassisStateChanged(ESN2ChassisState NewChassisState);
     void OnPowerCellAdded(const FUWEInventoryItem& InventoryItem);
     void OnPowerCellRemoved(const FUWEInventoryItem& InventoryItem);
-    void OnRep_CurrentChassis(AActor* OldChassis);
     void OnRep_MovementType(EUWEVehicleMovementType OldMovementType);
     void OnSignalCreated(AActor* InSignalActor);
     void OnUpgradeAdded(const FUWEInventoryItem& InventoryItem);
     void OnUpgradeRemoved(const FUWEInventoryItem& InventoryItem);
+    void SN2ChassisStateChanged__DelegateSignature(ESN2ChassisState NewChassisState);
     void SetMovemenType(EUWEVehicleMovementType InMovementType);
     void SetSignalActive(bool bActive);
     void TadpoleFootstep__DelegateSignature(float Speed);
@@ -120817,6 +124241,30 @@ class USN2TadpoleCameraSway : public UCameraModifier {
 
     void OnInputPitch(float Angle);
     void OnInputYaw(float Angle);
+};
+
+class ASN2TadpoleChassis : public AUWECarryableActor {
+    FMulticastInlineDelegate OnChassisStateChanged;
+    FMulticastInlineDelegate OnChassisAttachedDeployed;
+    UStaticMesh* CollapsedCollision;
+    UStaticMesh* DeployedCollision;
+    USceneComponent* CollapsedComponent;
+    USceneComponent* DeployedComponent;
+    UUWEAbilitySystemComponent* AbilitySystemComponent;
+    USN2TadpoleChassisComponent* ChassisComponent;
+    ESN2ChassisState ChassisState;
+    UUWEVehicleChassisData* ChassisData;
+    double timeChassisStateChanged;
+    TWeakObjectPtr<AActor> LastAttachParent;
+
+    void Collapse();
+    void Deploy();
+    ESN2ChassisState GetChassisState() const;
+    ASN2Tadpole* GetTadpole() const;
+    bool IsDeployed() const;
+    void OnPhysicsStateChanged(UPrimitiveComponent* ChangedComponent, EComponentPhysicsStateChange StateChange);
+    void OnRep_ChassisState(ESN2ChassisState OldChassisState);
+    void ResetWithState(ESN2ChassisState State);
 };
 
 class USN2TadpoleChassisComponent : public UActorComponent {
@@ -120839,16 +124287,13 @@ class USN2TadpoleChassisComponent : public UActorComponent {
     void SN2ChassisPowered__DelegateSignature();
 };
 
-class ASN2TadpoleChassis_Haul : public AUWEVehicleChassis {
-};
-
-class ASN2TadpoleChassis_ScoutRay : public AUWEVehicleChassis {
-};
-
-class ASN2TadpoleChassis_Seafrog : public AUWEVehicleChassis {
+class USN2TadpoleDebugger : public UUWEImGuiComponent {
 };
 
 class USN2TadpoleInventoryRouterComponent : public UUWEInventoryRouterComponent {
+};
+
+struct FSN2TadpoleUnstuckRequest {
 };
 
 class USN2TagChangeNotifier : public UActorComponent {
@@ -121042,6 +124487,9 @@ class USN2UnreadBadgeViewModel : public UMVVMViewModelBase {
     int32_t NumUnread;
 };
 
+class USN2UnstuckTadpoleSubsystem : public UUWEServerWorldSubsystem {
+};
+
 struct FSN2UseControllerRotationConfig {
 };
 
@@ -121175,7 +124623,7 @@ class ASN2WorldGameMode : public AUWEGameModeBase {
     USN2PlayersCustomSaveInfo* PlayersCustomSaveInfo;
     bool bWasEverMultiplayer;
     FUWEGameConfigSettings GameSettingsOverrides;
-    TArray<AController*> PendingRestartPlayers;
+    TArray<APlayerController*> PendingRestartPlayers;
 
     void OnPlayerReady__DelegateSignature(APlayerController* NewPlayer);
 };
@@ -121219,9 +124667,12 @@ class ASN2WorldHUD : public AHUD {
     USN2TeamViewModel* TeamViewModel;
     USN2FeedbackViewModel* FeedbackViewModel;
     USN2OverheatingViewModel* OverheatingViewModel;
+    USN2ClimbingViewModel* ClimbingViewModel;
     UUWETipsViewModel* TipsViewModel;
     USN2HeldInputViewModel* HeldInputViewModel;
     USN2DownedViewModel* DownedViewModel;
+    USN2LocalEquipmentAbilitiesViewModel* EquipmentAbilitiesViewModel;
+    UUWEEMTViewModel* EMTViewModel;
 
     void DatabankShowAll(bool NewValue);
     void HandleNextDebugTargetKey();
@@ -121238,8 +124689,6 @@ class ASN2WorldHUD : public AHUD {
 };
 
 class USN2WorldPartitionDiagnostic : public UUWEImGuiComponent {
-
-    void CaptureData();
 };
 
 struct FScannerPointData {
@@ -121267,7 +124716,7 @@ struct FSnappingSettings {
 
 struct FSpinningScannerPointData {
     int32_t UniqueSignalID;
-    FVector_NetQuantize position;
+    FVector_NetQuantize Position;
     FVector_NetQuantize Color;
     float DestroyTime;
 };
@@ -122674,6 +126123,13 @@ struct FTapDelayInfo {
     int32_t TapId;
 };
 
+class UFrameHitchSceneDecoration : public UObject {
+    FTakeMovieSceneHitchTimecodeCurves TargetTimecode;
+    FTakeMovieSceneHitchTimecodeCurves ActualTimecode;
+    FFrameRate TimecodeProviderFrameRate;
+    FFrameRate RecordFrameRate;
+};
+
 class UMovieSceneTakeSection : public UMovieSceneSection {
     FMovieSceneIntegerChannel HoursCurve;
     FMovieSceneIntegerChannel MinutesCurve;
@@ -122696,6 +126152,13 @@ class UMovieSceneTakeSettings : public UObject {
 
 class UMovieSceneTakeTrack : public UMovieSceneNameableTrack {
     TArray<UMovieSceneSection*> Sections;
+};
+
+struct FTakeMovieSceneHitchTimecodeCurves {
+    FMovieSceneIntegerChannel HoursCurve;
+    FMovieSceneIntegerChannel MinutesCurve;
+    FMovieSceneIntegerChannel SecondsCurve;
+    FMovieSceneIntegerChannel FramesCurve;
 };
 
 class UAbilityTask_PerformTargeting : public UAbilityTask {
@@ -122804,6 +126267,7 @@ class UTargetingSelectionTask_AOE : public UTargetingTask {
     FCollisionProfileName CollisionProfileName;
     TArray<uint8_t> CollisionObjectTypes;
     FVector DefaultSourceOffset;
+    FRotator DefaultSourceRotationOffset;
     bool bUseRelativeOffset;
     bool bIgnoreSourceActor;
     bool bIgnoreInstigatorActor;
@@ -122816,6 +126280,7 @@ class UTargetingSelectionTask_AOE : public UTargetingTask {
     FVector GetSourceLocation(const FTargetingRequestHandle& TargetingHandle) const;
     FVector GetSourceOffset(const FTargetingRequestHandle& TargetingHandle) const;
     FQuat GetSourceRotation(const FTargetingRequestHandle& TargetingHandle) const;
+    FRotator GetSourceRotationOffset(const FTargetingRequestHandle& TargetingHandle) const;
 };
 
 class UTargetingSelectionTask_SourceActor : public UTargetingTask {
@@ -123030,6 +126495,7 @@ class UTextureImportSettings : public UDeveloperSettings {
     bool bEnableFastMipFilter;
     ETextureImportFloatingPointFormat CompressedFormatForFloatTextures;
     ETextureImportPNGInfill PNGInfill;
+    bool bDoAutomaticTextureSettingsForNonPow2Textures;
 };
 
 class UTextureImportUserSettings : public UDeveloperSettings {
@@ -123039,6 +126505,9 @@ class UTextureImportUserSettings : public UDeveloperSettings {
 class UCatchupFixedRateCustomTimeStep : public UFixedFrameRateCustomTimeStep {
     FFrameRate FrameRate;
     double MaxCatchupSeconds;
+};
+
+class IClockedTimeStep : public UInterface {
 };
 
 enum class EFrameNumberDisplayFormats {
@@ -123083,6 +126552,14 @@ class UGenlockedTimecodeProvider : public UTimecodeProvider {
     bool bUseGenlockToCount;
 };
 
+class UMusicalTimeFunctionLibrary : public UBlueprintFunctionLibrary {
+
+    static void BarAndBeat(const FMusicalTime& InMusicalTime, int32_t& Bar, float& Beat);
+    static float FractionalBars(const FMusicalTime& InMusicalTime);
+    static float FractionalBeatsInBar(const FMusicalTime& InMusicalTime);
+    static bool IsValid(const FMusicalTime& InMusicalTime);
+};
+
 class UTimeManagementBlueprintLibrary : public UBlueprintFunctionLibrary {
 
     static FFrameNumber Add_FrameNumberFrameNumber(FFrameNumber A, FFrameNumber B);
@@ -123108,6 +126585,12 @@ class UTimeManagementBlueprintLibrary : public UBlueprintFunctionLibrary {
 class UTimeSynchronizationSource : public UObject {
     bool bUseForSynchronization;
     int32_t FrameOffset;
+};
+
+class UTimecodeRegressionProvider : public UTimecodeProvider {
+    int32_t NumSampledFrames;
+    UEngine* OwningEngine;
+    UTimecodeProvider* TimecodeImpl;
 };
 
 struct FTimedDataChannelSampleTime {
@@ -123145,10 +126628,10 @@ struct FDisplayNameColumn : public FEditorDataStorageColumn {
 };
 
 enum class ESCCModification {
-    Modified = 0,
-    Added = 1,
-    Removed = 2,
-    Conflicted = 3,
+    Conflicted = 0,
+    Modified = 1,
+    Added = 2,
+    Removed = 3,
     ESCCModification_MAX = 4,
 };
 
@@ -123158,7 +126641,17 @@ struct FEditorDataStorageColumn {
 class UEditorDataStorageFactory : public UObject {
 };
 
+struct FEditorDataStorageLevelTag : public FEditorDataStorageTag {
+};
+
 struct FEditorDataStorageTag {
+};
+
+struct FEditorDataStorageUObjectIdNameColumn : public FEditorDataStorageColumn {
+    FName IdName;
+};
+
+struct FEditorDataStorageUiDecoratorWidgetFactoryTag : public FEditorDataStorageTag {
 };
 
 struct FEditorDataStorageUrlColumn : public FEditorDataStorageColumn {
@@ -123169,6 +126662,12 @@ struct FEditorDataStorageWebImageColumn : public FEditorDataStorageColumn {
     FString UrlString;
     uint16_t Width;
     uint16_t Height;
+};
+
+struct FEditorDataStorageWorldTag : public FEditorDataStorageTag {
+};
+
+struct FFavoriteTag : public FEditorDataStorageTag {
 };
 
 struct FFolderTag : public FEditorDataStorageTag {
@@ -123254,8 +126753,17 @@ struct FTEDSProcessorTests_SecondaryTag : public FEditorDataStorageTag {
 struct FTableRowParentColumn : public FEditorDataStorageColumn {
 };
 
+struct FTedsDecoratorWidgetConstructor : public FTedsWidgetConstructorBase {
+};
+
 struct FTedsRowHandle {
     uint64_t RowHandle;
+};
+
+struct FTedsTypedElementColumn : public FEditorDataStorageColumn {
+};
+
+struct FTedsWidgetConstructorBase {
 };
 
 struct FTestColumnA : public FEditorDataStorageColumn {
@@ -123389,6 +126897,9 @@ struct FTypedElementLabelHashColumn : public FEditorDataStorageColumn {
     uint64_t LabelHash;
 };
 
+struct FTypedElementLevelColumn : public FEditorDataStorageColumn {
+};
+
 class UTypedElementListLibrary : public UObject {
 
     static bool Add(FScriptTypedElementListProxy ElementList, const FScriptTypedElementHandle& ElementHandle);
@@ -123501,7 +127012,7 @@ struct FTypedElementViewportOverlayColorColumn : public FEditorDataStorageColumn
     FColor OverlayColor;
 };
 
-struct FTypedElementWidgetConstructor {
+struct FTypedElementWidgetConstructor : public FTedsWidgetConstructorBase {
 };
 
 struct FTypedElementWorldColumn : public FEditorDataStorageColumn {
@@ -123511,6 +127022,10 @@ struct FUnresolvedTableRowParentColumn : public FEditorDataStorageColumn {
 };
 
 struct FVisibleInEditorColumn : public FEditorDataStorageColumn {
+};
+
+struct FWidgetConstructorNameColumn : public FEditorDataStorageColumn {
+    FName Name;
 };
 
 struct FWidgetFactoryColumn : public FEditorDataStorageColumn {
@@ -123532,6 +127047,9 @@ struct FWidgetPurposeNameColumn : public FEditorDataStorageColumn {
     FName Namespace;
     FName Name;
     FName Frame;
+};
+
+struct FWidgetPurposeReferenceColumn : public FEditorDataStorageColumn {
 };
 
 enum class ETypedElementChildInclusionMethod {
@@ -123771,8 +127289,10 @@ class UButton : public UContentWidget {
     FMulticastInlineDelegate OnReleased;
     FMulticastInlineDelegate OnHovered;
     FMulticastInlineDelegate OnUnHovered;
+    bool bAllowDragDrop;
 
     bool IsPressed() const;
+    void SetAllowDragDrop(bool bInAllowDragDrop);
     void SetBackgroundColor(FLinearColor InBackgroundColor);
     void SetClickMethod(uint8_t InClickMethod);
     void SetColorAndOpacity(FLinearColor InColorAndOpacity);
@@ -124055,6 +127575,14 @@ enum class ETickMode {
     ETickMode_MAX = 3,
 };
 
+enum class EUMGItemDropZone {
+    AboveItem = 0,
+    OntoItem = 1,
+    BelowItem = 2,
+    None = 3,
+    EUMGItemDropZone_MAX = 4,
+};
+
 enum class EUMGSequencePlayMode {
     Forward = 0,
     Reverse = 1,
@@ -124174,6 +127702,7 @@ class UEditableText : public UWidget {
     void SetMinimumDesiredWidth(float InMinDesiredWidth);
     void SetText(FText InText);
     void SetTextOverflowPolicy(ETextOverflowPolicy InOverflowPolicy);
+    void ToggleVirtualKeyboard(bool bShow);
 };
 
 class UEditableTextBox : public UWidget {
@@ -124250,7 +127779,7 @@ class UGameViewportSubsystem : public UEngineSubsystem {
     void RemoveWidget(UWidget* Widget);
     void SetWidgetSlot(UWidget* Widget, FGameViewportWidgetSlot Slot);
     static FGameViewportWidgetSlot SetWidgetSlotDesiredSize(FGameViewportWidgetSlot Slot, FVector2D Size);
-    static FGameViewportWidgetSlot SetWidgetSlotPosition(FGameViewportWidgetSlot Slot, const UWidget* Widget, FVector2D position, bool bRemoveDPIScale);
+    static FGameViewportWidgetSlot SetWidgetSlotPosition(FGameViewportWidgetSlot Slot, const UWidget* Widget, FVector2D Position, bool bRemoveDPIScale);
 };
 
 struct FGameViewportWidgetSlot {
@@ -124266,6 +127795,7 @@ class UGridPanel : public UPanelWidget {
     TArray<float> RowFill;
 
     UGridSlot* AddChildToGrid(UWidget* Content, int32_t InRow, int32_t InColumn);
+    void ClearFill();
     void SetColumnFill(int32_t ColumnIndex, float Coefficient);
     void SetRowFill(int32_t RowIndex, float Coefficient);
 };
@@ -124374,6 +127904,8 @@ class UInvalidationBox : public UContentWidget {
 class UListView : public UListViewBase {
     FTableViewStyle WidgetStyle;
     FScrollBarStyle ScrollBarStyle;
+    bool bEnableShadowBrush;
+    FScrollBoxStyle ShadowBrushStyle;
     uint8_t Orientation;
     uint8_t SelectionMode;
     EConsumeMouseWheel ConsumeMouseWheel;
@@ -124389,6 +127921,12 @@ class UListView : public UListViewBase {
     FMulticastInlineDelegate BP_OnEntryInitialized;
     FMulticastInlineDelegate BP_OnItemClicked;
     FMulticastInlineDelegate BP_OnItemDoubleClicked;
+    FMulticastInlineDelegate BP_OnItemDragDetected;
+    FMulticastInlineDelegate BP_OnItemDragEnter;
+    FMulticastInlineDelegate BP_OnItemDragLeave;
+    FMulticastInlineDelegate BP_OnItemAcceptDrop;
+    FMulticastInlineDelegate BP_OnItemDragCancelled;
+    FMulticastInlineDelegate BP_OnListViewDraggingStateChanged;
     FMulticastInlineDelegate BP_OnItemIsHoveredChanged;
     FMulticastInlineDelegate BP_OnItemSelectionChanged;
     FMulticastInlineDelegate BP_OnItemScrolledIntoView;
@@ -124444,17 +127982,29 @@ class UListViewBase : public UWidget {
     bool bEnableFixedLineOffset;
     float FixedLineScrollOffset;
     bool bAllowDragging;
+    bool bAllowDragDrop;
+    EDragPivot DragDropVisualPivot;
+    FVector2D DragDropVisualOffset;
+    UClass* DragDropVisualEntryClass;
+    UClass* DragDropOperationClass;
+    UWidget* DragVisualWidget;
+    bool bIsDragging;
     bool bSelectItemOnNavigation;
+    bool bAllowKeepPreselectedItems;
     FMulticastInlineDelegate BP_OnEntryReleased;
     FUserWidgetPool EntryWidgetPool;
 
+    void CancelListViewDragDrop();
+    UDragDropOperation* CreateDragDropOperation(UObject* Item);
     void EndInertialScrolling();
     TArray<UUserWidget*> GetDisplayedEntryWidgets() const;
+    bool GetIsDraggingListItem() const;
     float GetScrollOffset() const;
     void RegenerateAllEntries();
     void RequestRefresh();
     void ScrollToBottom();
     void ScrollToTop();
+    void SetAllowOverScroll(bool NewAllowOverscroll);
     void SetIsGamepadScrollingEnabled(bool bInIsGamepadScrollingEnabled);
     void SetIsPointerScrollingEnabled(bool bInIsPointerScrollingEnabled);
     void SetScrollOffset(const float InScrollOffset);
@@ -124491,6 +128041,10 @@ class UMenuAnchor : public UContentWidget {
 class UMouseCursorBinding : public UPropertyBinding {
 
     uint8_t GetValue() const;
+};
+
+class UMouseHoverComponent : public UUIComponent {
+    bool bIsHovered;
 };
 
 struct FMovieScene2DTransformMask {
@@ -124600,6 +128154,13 @@ class INamedSlotInterface : public UInterface {
 class UNativeWidgetHost : public UWidget {
 };
 
+class UNavigationUIComponent : public UUIComponent {
+    FName OnNavigationEntered;
+    FName OnNavigationExited;
+    FMulticastInlineDelegate OnNavigationEnteredDelegate;
+    FMulticastInlineDelegate OnNavigationExitedDelegate;
+};
+
 class UOverlay : public UPanelWidget {
 
     UOverlaySlot* AddChildToOverlay(UWidget* Content);
@@ -124681,6 +128242,7 @@ struct FQueuedWidgetAnimationTransition {
 struct FRadialBoxSettings {
     float StartingAngle;
     bool bDistributeItemsEvenly;
+    bool bClockwiseOrder;
     float AngleBetweenItems;
     float SectorCentralAngle;
 };
@@ -124780,6 +128342,15 @@ class UScaleBox : public UContentWidget {
     void SetUserSpecifiedScale(float InUserSpecifiedScale);
 };
 
+class UScaleBoxComponent : public UUIComponent {
+    uint8_t HorizontalAlignment;
+    uint8_t VerticalAlignment;
+    uint8_t Stretch;
+    uint8_t StretchDirection;
+    float UserSpecifiedScale;
+    bool IgnoreInheritedScale;
+};
+
 class UScaleBoxSlot : public UPanelSlot {
     uint8_t HorizontalAlignment;
     uint8_t VerticalAlignment;
@@ -124844,7 +128415,7 @@ class UScrollBox : public UPanelWidget {
     void ScrollToEnd();
     void ScrollToStart();
     void ScrollWidgetIntoView(UWidget* WidgetToFind, bool AnimateScroll, EDescendantScrollDestination ScrollDestination, float Padding);
-    void SetAllowOverscroll(bool NewAllowOverscroll);
+    void SetAllowOverScroll(bool NewAllowOverscroll);
     void SetAlwaysShowScrollbar(bool NewAlwaysShowScrollbar);
     void SetAnalogMouseWheelKey(FKey InMouseWheelKey);
     void SetAnimateWheelScrolling(bool bShouldAnimateWheelScrolling);
@@ -124920,6 +128491,37 @@ class USizeBox : public UContentWidget {
     void SetWidthOverride(float InWidthOverride);
 };
 
+class USizeBoxComponent : public UUIComponent {
+    FMargin Padding;
+    uint8_t HorizontalAlignment;
+    uint8_t VerticalAlignment;
+    float WidthOverride;
+    float HeightOverride;
+    float MinDesiredWidth;
+    float MinDesiredHeight;
+    float MaxDesiredWidth;
+    float MaxDesiredHeight;
+    float MinAspectRatio;
+    float MaxAspectRatio;
+    bool bOverride_WidthOverride;
+    bool bOverride_HeightOverride;
+    bool bOverride_MinDesiredWidth;
+    bool bOverride_MinDesiredHeight;
+    bool bOverride_MaxDesiredWidth;
+    bool bOverride_MaxDesiredHeight;
+    bool bOverride_MinAspectRatio;
+    bool bOverride_MaxAspectRatio;
+
+    void ClearHeightOverride();
+    void ClearMaxAspectRatio();
+    void ClearMaxDesiredHeight();
+    void ClearMaxDesiredWidth();
+    void ClearMinAspectRatio();
+    void ClearMinDesiredHeight();
+    void ClearMinDesiredWidth();
+    void ClearWidthOverride();
+};
+
 class USizeBoxSlot : public UPanelSlot {
     FMargin Padding;
     uint8_t HorizontalAlignment;
@@ -124945,19 +128547,19 @@ class USlateAccessibleWidgetData : public UObject {
 class USlateBlueprintLibrary : public UBlueprintFunctionLibrary {
 
     static FVector2D AbsoluteToLocal(const FGeometry& Geometry, FVector2D AbsoluteCoordinate);
-    static void AbsoluteToViewport(UObject* WorldContextObject, FVector2D AbsoluteDesktopCoordinate, FVector2D& PixelPosition, FVector2D& ViewportPosition);
+    static void AbsoluteToViewport(const UObject* WorldContextObject, FVector2D AbsoluteDesktopCoordinate, FVector2D& PixelPosition, FVector2D& ViewportPosition);
     static bool EqualEqual_SlateBrush(const FSlateBrush& A, const FSlateBrush& B);
     static FVector2D GetAbsoluteSize(const FGeometry& Geometry);
     static FVector2D GetLocalSize(const FGeometry& Geometry);
     static FVector2D GetLocalTopLeft(const FGeometry& Geometry);
     static bool IsUnderLocation(const FGeometry& Geometry, const FVector2D& AbsoluteCoordinate);
     static FVector2D LocalToAbsolute(const FGeometry& Geometry, FVector2D LocalCoordinate);
-    static void LocalToViewport(UObject* WorldContextObject, const FGeometry& Geometry, FVector2D LocalCoordinate, FVector2D& PixelPosition, FVector2D& ViewportPosition);
+    static void LocalToViewport(const UObject* WorldContextObject, const FGeometry& Geometry, FVector2D LocalCoordinate, FVector2D& PixelPosition, FVector2D& ViewportPosition);
     static float Scalar_AbsoluteToLocal(const FGeometry& Geometry, float AbsoluteScalar);
     static float Scalar_LocalToAbsolute(const FGeometry& Geometry, float LocalScalar);
-    static void ScreenToViewport(UObject* WorldContextObject, FVector2D ScreenPosition, FVector2D& ViewportPosition);
-    static void ScreenToWidgetAbsolute(UObject* WorldContextObject, FVector2D ScreenPosition, FVector2D& AbsoluteCoordinate, bool bIncludeWindowPosition);
-    static void ScreenToWidgetLocal(UObject* WorldContextObject, const FGeometry& Geometry, FVector2D ScreenPosition, FVector2D& LocalCoordinate, bool bIncludeWindowPosition);
+    static void ScreenToViewport(const UObject* WorldContextObject, FVector2D ScreenPosition, FVector2D& ViewportPosition);
+    static void ScreenToWidgetAbsolute(const UObject* WorldContextObject, FVector2D ScreenPosition, FVector2D& AbsoluteCoordinate, bool bIncludeWindowPosition);
+    static void ScreenToWidgetLocal(const UObject* WorldContextObject, const FGeometry& Geometry, FVector2D ScreenPosition, FVector2D& LocalCoordinate, bool bIncludeWindowPosition);
     static float TransformScalarAbsoluteToLocal(const FGeometry& Geometry, float AbsoluteScalar);
     static float TransformScalarLocalToAbsolute(const FGeometry& Geometry, float LocalScalar);
     static FVector2D TransformVectorAbsoluteToLocal(const FGeometry& Geometry, FVector2D AbsoluteVector);
@@ -124972,7 +128574,7 @@ struct FSlateChildSize {
 };
 
 struct FSlateMeshVertex {
-    FVector2f position;
+    FVector2f Position;
     FColor Color;
     FVector2f UV0;
     FVector2f UV1;
@@ -125230,6 +128832,7 @@ class UUMGSequencePlayer : public UObject {
 
 class UUMGSequenceTickManager : public UObject {
     TMap<TWeakObjectPtr<UUserWidget>, FSequenceTickManagerWidgetData> WeakUserWidgetData;
+    TArray<UUserWidget*> PendingUserWidgets;
     UMovieSceneEntitySystemLinker* Linker;
 };
 
@@ -125258,9 +128861,14 @@ class UUniformGridSlot : public UPanelSlot {
 
 class IUserListEntry : public UInterface {
 
+    void BP_OnEndEntryDropOperation(bool bSuccess);
+    void BP_OnEntryDragOverChanged(bool bIsDraggingOver);
+    void BP_OnEntryDragged(UDragDropOperation* Operation);
+    void BP_OnEntryDropped(UDragDropOperation* Operation);
     void BP_OnEntryReleased();
     void BP_OnItemExpansionChanged(bool bIsExpanded);
     void BP_OnItemSelectionChanged(bool bIsSelected);
+    void BP_OnUpdateEntryDropIndicator(EUMGItemDropZone DropZone);
 };
 
 class UUserListEntryLibrary : public UBlueprintFunctionLibrary {
@@ -125277,7 +128885,10 @@ class UUserObjectListEntry : public IUserListEntry {
 
 class UUserObjectListEntryLibrary : public UBlueprintFunctionLibrary {
 
+    static int32_t GetListItemIndex(TScriptInterface<UUserObjectListEntry> UserObjectListEntry);
     static UObject* GetListItemObject(TScriptInterface<UUserObjectListEntry> UserObjectListEntry);
+    static bool IsFirstWidget(TScriptInterface<UUserObjectListEntry> UserObjectListEntry);
+    static bool IsLastWidget(TScriptInterface<UUserObjectListEntry> UserObjectListEntry);
 };
 
 class UUserWidget : public UWidget {
@@ -125397,7 +129008,7 @@ class UUserWidget : public UWidget {
     void SetOwningPlayer(APlayerController* LocalPlayerController);
     void SetPadding(FMargin InPadding);
     void SetPlaybackSpeed(const UWidgetAnimation* InAnimation, float PlaybackSpeed);
-    void SetPositionInViewport(FVector2D position, bool bRemoveDPIScale);
+    void SetPositionInViewport(FVector2D Position, bool bRemoveDPIScale);
     void StopAllAnimations();
     void StopAnimation(const UWidgetAnimation* InAnimation);
     void StopAnimationsAndLatentActions();
@@ -125420,6 +129031,7 @@ class UUserWidgetExtension : public UObject {
 class UUserWidgetFunctionLibrary : public UBlueprintFunctionLibrary {
 
     static UUMGSequencePlayer* Conv_UMGSequencePlayer(const FWidgetAnimationHandle& WidgetAnimationHandle);
+    static UUserWidget* GetOuterUserWidget(const UWidget* Widget);
 };
 
 struct FUserWidgetPool {
@@ -125484,6 +129096,7 @@ class UWidget : public UVisual {
     bool bIsEnabled;
     bool bOverride_Cursor;
     bool bIsVolatile;
+    bool bWrappedByComponent;
     uint8_t Cursor;
     EWidgetClipping Clipping;
     ESlateVisibility Visibility;
@@ -125595,9 +129208,6 @@ class UWidgetAnimationDelegateBinding : public UDynamicBlueprintBinding {
 };
 
 struct FWidgetAnimationHandle {
-    TWeakObjectPtr<UUserWidget> WeakUserWidget;
-    int32_t StateIndex;
-    uint32_t StateSerial;
 };
 
 class UWidgetAnimationHandleFunctionLibrary : public UBlueprintFunctionLibrary {
@@ -125649,15 +129259,15 @@ class UWidgetBlueprintLibrary : public UBlueprintFunctionLibrary {
     static FEventReply DetectDrag(FEventReply& Reply, UWidget* WidgetDetectingDrag, FKey DragKey);
     static FEventReply DetectDragIfPressed(const FPointerEvent& PointerEvent, UWidget* WidgetDetectingDrag, FKey DragKey);
     static void DismissAllMenus();
-    static void DrawBox(FPaintContext& Context, FVector2D position, FVector2D Size, USlateBrushAsset* Brush, FLinearColor Tint);
+    static void DrawBox(FPaintContext& Context, FVector2D Position, FVector2D Size, USlateBrushAsset* Brush, FLinearColor Tint);
     static void DrawLine(FPaintContext& Context, FVector2D PositionA, FVector2D PositionB, FLinearColor Tint, bool bAntiAlias, float Thickness);
     static void DrawLines(FPaintContext& Context, const TArray<FVector2D>& Points, FLinearColor Tint, bool bAntiAlias, float Thickness);
     static void DrawSpline(FPaintContext& Context, FVector2D Start, FVector2D StartDir, FVector2D End, FVector2D EndDir, FLinearColor Tint, float Thickness);
-    static void DrawText(FPaintContext& Context, FString InString, FVector2D position, FLinearColor Tint);
-    static void DrawTextFormatted(FPaintContext& Context, const FText& Text, FVector2D position, UFont* Font, float FontSize, FName FontTypeFace, FLinearColor Tint);
+    static void DrawText(FPaintContext& Context, FString InString, FVector2D Position, FLinearColor Tint);
+    static void DrawTextFormatted(FPaintContext& Context, const FText& Text, FVector2D Position, UFont* Font, float FontSize, FName FontTypeFace, FLinearColor Tint);
     static FEventReply EndDragDrop(FEventReply& Reply);
-    static void GetAllWidgetsOfClass(UObject* WorldContextObject, TArray<UUserWidget*>& FoundWidgets, UClass* WidgetClass, bool TopLevelOnly);
-    static void GetAllWidgetsWithInterface(UObject* WorldContextObject, TArray<UUserWidget*>& FoundWidgets, UClass* Interface, bool TopLevelOnly);
+    static void GetAllWidgetsOfClass(const UObject* WorldContextObject, TArray<UUserWidget*>& FoundWidgets, UClass* WidgetClass, bool TopLevelOnly);
+    static void GetAllWidgetsWithInterface(const UObject* WorldContextObject, TArray<UUserWidget*>& FoundWidgets, UClass* Interface, bool TopLevelOnly);
     static UObject* GetBrushResource(const FSlateBrush& Brush);
     static UMaterialInterface* GetBrushResourceAsMaterial(const FSlateBrush& Brush);
     static UTexture2D* GetBrushResourceAsTexture2D(const FSlateBrush& Brush);
@@ -125668,7 +129278,7 @@ class UWidgetBlueprintLibrary : public UBlueprintFunctionLibrary {
     static FInputEvent GetInputEventFromNavigationEvent(const FNavigationEvent& Event);
     static FInputEvent GetInputEventFromPointerEvent(const FPointerEvent& Event);
     static FKeyEvent GetKeyEventFromAnalogInputEvent(const FAnalogInputEvent& Event);
-    static void GetSafeZonePadding(UObject* WorldContextObject, FVector4& SafePadding, FVector2D& SafePaddingScale, FVector4& SpillOverPadding);
+    static void GetSafeZonePadding(const UObject* WorldContextObject, FVector4& SafePadding, FVector2D& SafePaddingScale, FVector4& SpillOverPadding);
     static FEventReply Handled();
     static bool IsDragDropping();
     static FEventReply LockMouse(FEventReply& Reply, UWidget* CapturingWidget);
@@ -125684,7 +129294,7 @@ class UWidgetBlueprintLibrary : public UBlueprintFunctionLibrary {
     static void SetBrushResourceToTexture(FSlateBrush& Brush, UTexture2D* Texture);
     static void SetColorVisionDeficiencyType(EColorVisionDeficiency Type, float Severity, bool CorrectDeficiency, bool ShowCorrectionWithDeficiency);
     static void SetFocusToGameViewport();
-    static bool SetHardwareCursor(UObject* WorldContextObject, uint8_t CursorShape, FName CursorName, FVector2D HotSpot);
+    static bool SetHardwareCursor(const UObject* WorldContextObject, uint8_t CursorShape, FName CursorName, FVector2D HotSpot);
     static void SetInputMode_GameAndUIEx(APlayerController* PlayerController, UWidget* InWidgetToFocus, EMouseLockMode InMouseLockMode, bool bHideCursorDuringCapture, const bool bFlushInput);
     static void SetInputMode_GameOnly(APlayerController* PlayerController, const bool bFlushInput);
     static void SetInputMode_UIOnlyEx(APlayerController* PlayerController, UWidget* InWidgetToFocus, EMouseLockMode InMouseLockMode, const bool bFlushInput);
@@ -125846,14 +129456,14 @@ class UWidgetInteractionComponent : public USceneComponent {
 class UWidgetLayoutLibrary : public UBlueprintFunctionLibrary {
 
     static FVector2D GetMousePositionOnPlatform();
-    static FVector2D GetMousePositionOnViewport(UObject* WorldContextObject);
-    static bool GetMousePositionScaledByDPI(APlayerController* Player, float& LocationX, float& LocationY);
+    static FVector2D GetMousePositionOnViewport(const UObject* WorldContextObject);
+    static bool GetMousePositionScaledByDPI(const APlayerController* Player, float& LocationX, float& LocationY);
     static FGeometry GetPlayerScreenWidgetGeometry(APlayerController* PlayerController);
     static float GetViewportScale(const UObject* WorldContextObject);
-    static FVector2D GetViewportSize(UObject* WorldContextObject);
-    static FGeometry GetViewportWidgetGeometry(UObject* WorldContextObject);
-    static bool ProjectWorldLocationToWidgetPosition(APlayerController* PlayerController, FVector WorldLocation, FVector2D& ScreenPosition, bool bPlayerViewportRelative);
-    static void RemoveAllWidgets(UObject* WorldContextObject);
+    static FVector2D GetViewportSize(const UObject* WorldContextObject);
+    static FGeometry GetViewportWidgetGeometry(const UObject* WorldContextObject);
+    static bool ProjectWorldLocationToWidgetPosition(const APlayerController* PlayerController, FVector WorldLocation, FVector2D& ScreenPosition, bool bPlayerViewportRelative);
+    static void RemoveAllWidgets(const UObject* WorldContextObject);
     static UBorderSlot* SlotAsBorderSlot(UWidget* Widget);
     static UCanvasPanelSlot* SlotAsCanvasSlot(UWidget* Widget);
     static UGridSlot* SlotAsGridSlot(UWidget* Widget);
@@ -125877,6 +129487,8 @@ class UWidgetNavigation : public UObject {
     FWidgetNavigationData Right;
     FWidgetNavigationData Next;
     FWidgetNavigationData Previous;
+    EWidgetNavigationRoutingPolicy RoutingPolicy;
+    FInstancedStruct NavigationMethod;
 };
 
 struct FWidgetNavigationData {
@@ -126003,6 +129615,12 @@ enum class EUUWEBTTInterpolateToInterpolationType {
     Exponential = 0,
     Linear = 1,
     EUUWEBTTInterpolateToInterpolationType_MAX = 2,
+};
+
+enum class EUWEAIHabitationAreaLocation {
+    ClosestPoint = 0,
+    ClosestCenter = 1,
+    EUWEAIHabitationAreaLocation_MAX = 2,
 };
 
 enum class EUWEAILOD {
@@ -126189,16 +129807,12 @@ struct FUWEAIArchetypeProfile {
     FDataTableRowHandle ProfileRow;
 };
 
-struct FUWEAIAttackTicket {
+class UUWEAIArchetypeWarmupSubsystem : public UUWEServerWorldSubsystem {
 };
 
 struct FUWEAIAttackTicketData {
     int32_t AttackTicketCost;
     float AttackTicketCooldown;
-};
-
-struct FUWEAIAttackTicketPool {
-    TArray<FUWEAIAttackTicket> Tickets;
 };
 
 struct FUWEAIAttributeValues {
@@ -126318,6 +129932,7 @@ class UUWEAIDecisionComponent : public UActorComponent {
     TArray<FSmartObjectRequestResult> SmartObjects;
     TWeakObjectPtr<AActor> CurrentAttackTarget;
     TArray<int32_t> ReservedAttackTickets;
+    bool bPauseUtilityCalculation;
 
     AActor* GetDecisionTarget() const;
     FUWEAIDecisionTargetInfo GetDecisionTargetInfo() const;
@@ -126325,6 +129940,7 @@ class UUWEAIDecisionComponent : public UActorComponent {
     UUWEAIDecisionComponent* GetLeaderAIDecision() const;
     bool HasLeader() const;
     bool IsLeader() const;
+    void PauseUtilityCalculation(bool bPause);
     void SetDecisionTarget(const FUWEAIDecisionTargetInfo& InTarget);
     void SetParentActor(AActor* Parent);
 };
@@ -126341,20 +129957,6 @@ class UUWEAIDeveloperSettings : public UDeveloperSettings {
     FGameplayTag DefaultMovementStyle;
     FGameplayTag NeutralTag;
     TSoftObjectPtr<UDataTable> Profiles;
-};
-
-class UUWEAIDirectorPlayerStateComponent : public UActorComponent {
-    bool IsPlayerDetected;
-    float HighestAwareness;
-    TWeakObjectPtr<AActor> HighestAwarenessActor;
-};
-
-class UUWEAIDirectorSubsystem : public UTickableWorldSubsystem {
-    TArray<FUWEViewerInfo> Viewers;
-    TMap<uint32_t, FUWEViewerHandle> ViewerMap;
-    TMap<TWeakObjectPtr<AActor>, FUWEAIAttackTicketPool> AttackTicketPools;
-
-    void OnPlayerControllerEndPlay(AActor* Actor, uint8_t EndPlayReason);
 };
 
 struct FUWEAIFactorData {
@@ -126470,8 +130072,8 @@ class UUWEAILocomotionComponent : public UActorComponent {
 
     FVector GetClosestCenterOfCurrentHabitationArea(const FVector& Location);
     FVector GetClosestCenterOfHabitationArea(const FGameplayTag& HabitationAreaTag, const FVector& Location);
-    FVector GetClosestPointToCurrentHabitationArea(const FVector& Location);
-    FVector GetClosestPointToHabitationArea(const FGameplayTag& HabitationAreaTag, const FVector& Location);
+    FVector GetClosestPointToCurrentHabitationArea(const FVector& Location, float InflateValue);
+    FVector GetClosestPointToHabitationArea(const FGameplayTag& HabitationAreaTag, const FVector& Location, float InflateValue);
     FUWEHabitationArea GetCurrentHabitationArea() const;
     FGameplayTag GetCurrentHabitationAreaTag() const;
     USplineComponent* GetPatrolSplineComponent();
@@ -126570,6 +130172,7 @@ class UUWEAIPerceptionComponent : public UAIPerceptionComponent {
 
     FVector GetLastSensedLocation(AActor* PerceivedActor);
     float GetLoseSightRadius();
+    FVector GetPerceivedActorLocation(AActor* PerceivedActor);
     float GetSightRadius();
     bool IsCurrentlyPerceived(AActor* PerceivedActor);
     bool IsDetected(AActor* PerceivedActor);
@@ -126723,6 +130326,7 @@ class UUWEBTCUtilitySelector : public UBTCompositeNode {
 };
 
 class UUWEBTDAbortOnCollision : public UBTDecorator_BlackboardBase {
+    bool AbortOnStaticCollisionHit;
 };
 
 class UUWEBTDActorConditionBase : public UBTDecorator {
@@ -126899,6 +130503,9 @@ class UUWEBTSMovementStyle : public UBTService {
     FGameplayTag MovementStyle;
 };
 
+class UUWEBTSPauseBTUtilityCalculation : public UBTService {
+};
+
 class UUWEBTSPlaySound : public UBTService {
     FGameplayTag SoundTag;
     bool bLoop;
@@ -126939,6 +130546,7 @@ class UUWEBTSTargetAlteration : public UBTService {
 };
 
 class UUWEBTSUtility : public UBTService {
+    bool bDoCheckTargetInfo;
     bool bDoAsync;
 };
 
@@ -126951,6 +130559,14 @@ class UUWEBTTAttachmentSlotOperation : public UBTTaskNode {
     FUWEAITargetActorSelector AttachedPawnSelector;
     bool SucceedIfOperationIsAlreadyDone;
     bool FastForward;
+};
+
+class UUWEBTTFindHabitationArea : public UBTTaskNode {
+    FBlackboardKeySelector ResultLocationKey;
+    EUWEAIHabitationAreaLocation LocationType;
+    bool UseCurrentHabitationArea;
+    FGameplayTag HabitationAreaTag;
+    float InflateValue;
 };
 
 class UUWEBTTFindNavSurfaceGrid : public UBTTaskNode {
@@ -126983,8 +130599,10 @@ class UUWEBTTMoveTo : public UBTTask_BlackboardBase {
     FBlackboardKeySelector LookTargetKey;
     FGameplayTag MovementStyle;
     EUWEBTTMoveToNavigationType NavigationType;
-    bool PathfindingAllowPartialPath;
     bool PathfindingAllowFallbackToDirectSteering;
+    bool PathfindingProjectMovementOnPath;
+    bool PathfindingAllowPartialPath;
+    bool PathfindingApproachLastPathPoint;
     bool IncludeTargetRadiusInApproachDistance;
     bool IncludeAgentRadiusInApproachDistance;
     float ApproachDistance;
@@ -127116,15 +130734,6 @@ struct FUWESmartObjectData {
     FVector SlotLocation;
 };
 
-struct FUWEViewerHandle : public FIndexedHandleBase {
-};
-
-struct FUWEViewerInfo {
-    APlayerController* PlayerController;
-    TMap<AActor*, FUWEAIAwareness> AwarenessMap;
-    TWeakObjectPtr<AActor> AwarenessActor;
-};
-
 struct FWEAIBaseRotationSwitcherStateConfig {
     FRotator Rotation;
     FRuntimeFloatCurve SpeedCurve;
@@ -127150,6 +130759,277 @@ class UWEEQT_GameplayTags : public UEnvQueryTest {
 
 class UWEEQT_VolumeTags : public UEnvQueryTest {
     FGameplayTagQuery TagQuery;
+};
+
+enum class EUWEAIDirectorCreatureSpawnPriority {
+    Ambient = 0,
+    Neutral = 1,
+    Predator = 2,
+    Critical = 3,
+    EUWEAIDirectorCreatureSpawnPriority_MAX = 4,
+};
+
+enum class EUWEAIDirectorSpawnRequestSource {
+    WorldSpawner = 0,
+    GameplaySystem = 1,
+    AmbientLifeCell = 2,
+    EUWEAIDirectorSpawnRequestSource_MAX = 3,
+};
+
+struct FUWEAIAttackTicket {
+};
+
+struct FUWEAIAttackTicketPool {
+    TArray<FUWEAIAttackTicket> Tickets;
+};
+
+struct FUWEAIDirectorActiveCreatureSpawnRequest {
+    FGuid RequestID;
+    FUWEAIDirectorCreatureSpawnRequest Request;
+    uint32_t SpawnedAmount;
+};
+
+struct FUWEAIDirectorActiveRequestSave {
+    FGuid RequestID;
+    FUWEAIDirectorSpawnRequestHandle Handle;
+    FSoftObjectPath CreatureDataPath;
+    uint32_t Amount;
+    bool bIsGroup;
+    EUWEAIDirectorCreatureSpawnPriority Priority;
+    TArray<FVector> SpawnLocations;
+    bool bUseActivationDistance;
+    FVector RequestLocation;
+    float ActivationDistance;
+    bool bPerformNavSpaceCheck;
+    FGameplayTagQuery NavSpaceTagQuery;
+    float NavSpaceCheckRadius;
+    TArray<FUWEAIDirectorSpawnedActorInfo> SpawnedCreatures;
+    bool bIsLoaded;
+    bool bHasDelegates;
+};
+
+class UUWEAIDirectorAmbientLifeCellContext : public UEnvQueryContext {
+};
+
+struct FUWEAIDirectorAmbientLifeCellDebugInfo {
+};
+
+struct FUWEAIDirectorAmbientLifeCellState {
+    FUWEAIDirectorSpawnRequestHandle RequestHandle;
+    FBox CellBounds;
+    int32_t HierarchicalLevel;
+    int32_t ActiveQueryId;
+};
+
+struct FUWEAIDirectorAmbientLifeDebugSnapshot {
+};
+
+class AUWEAIDirectorAmbientLifeQueryActor : public AInfo {
+    UUWEAIDirectorAmbientLifeSubsystem* AmbientLifeSubsystem;
+};
+
+class UUWEAIDirectorAmbientLifeSubsystem : public UUWEServerWorldSubsystem {
+    TMap<FGuid, FUWEAIDirectorAmbientLifeCellState> AmbientLifeCells;
+    AUWEAIDirectorAmbientLifeQueryActor* QueryActor;
+};
+
+class UUWEAIDirectorCreatureDataAsset : public UDataAsset {
+    TSoftClassPtr<AActor> PawnClass;
+    EUWEAIDirectorCreatureSpawnPriority SpawnPriority;
+    float ActivationDistance;
+    bool bPerformNavSpaceCheck;
+    FGameplayTagQuery NavSpaceTagQuery;
+    float NavSpaceCheckRadius;
+    bool bIsGroup;
+    TArray<TSoftClassPtr<AActor>> GroupMemberTypes;
+    int32_t GroupMemberCount;
+};
+
+struct FUWEAIDirectorCreatureSpawnRequest {
+    FUWEAIDirectorSpawnRequestHandle Handle;
+    FUWEAIDirectorCreatureSpawnRequestEntry Entry;
+    EUWEAIDirectorCreatureSpawnPriority Priority;
+    TArray<FVector> SpawnLocations;
+    bool bUseActivationDistance;
+    FVector RequestLocation;
+    float ActivationDistance;
+    bool bPerformNavSpaceCheck;
+    FGameplayTagQuery NavSpaceTagQuery;
+    float NavSpaceCheckRadius;
+};
+
+struct FUWEAIDirectorCreatureSpawnRequestDebugInfo {
+};
+
+struct FUWEAIDirectorCreatureSpawnRequestEntry {
+    UUWEAIDirectorCreatureDataAsset* CreatureData;
+    uint32_t Amount;
+    bool bIsGroup;
+    TArray<TSoftClassPtr<AActor>> GroupMemberTypes;
+    int32_t GroupMemberCount;
+};
+
+class UUWEAIDirectorDeveloperSettings : public UDeveloperSettings {
+    bool bEnableSpawnerSubsystem;
+    float DeactivationHysteresisMultiplier;
+    float PendingCreatureSpawnBudgetMs;
+    float ProcessingCreatureSpawnBudgetMs;
+    float ActiveCreatureSpawnBudgetMs;
+    FUWEAIDirectorSpawnPriorityLimits SpawnPriorityLimits;
+    bool bEnableAmbientLifeSubsystem;
+    TSoftObjectPtr<UEnvQuery> AmbientLifeCellSpawnQuery;
+    TSoftObjectPtr<UUWEAIDirectorCreatureDataAsset> AmbientLifeCreatureData;
+    int32_t AmbientLifeRequestsPerCell;
+    int32_t AmbientLifeMinCreaturesPerRequest;
+    int32_t AmbientLifeMaxCreaturesPerRequest;
+    bool bUseAmbientLifeActivationDistance;
+    float AmbientLifeActivationDistance;
+};
+
+struct FUWEAIDirectorPendingCreatureSpawnRequest {
+    FGuid RequestID;
+    FUWEAIDirectorCreatureSpawnRequest Request;
+};
+
+class UUWEAIDirectorPlayerStateComponent : public UActorComponent {
+    bool IsPlayerDetected;
+};
+
+struct FUWEAIDirectorPointSpawnerCreatureSpawnEntry {
+    UUWEAIDirectorCreatureDataAsset* CreatureData;
+};
+
+struct FUWEAIDirectorProcessingCreatureSpawnRequest {
+    FGuid RequestID;
+    FUWEAIDirectorCreatureSpawnRequest Request;
+    bool bSpawnClassLoaded;
+    uint32_t SpawnedAmount;
+    int32_t NextSpawnLocationIndex;
+    int32_t ReservedCapacityAmount;
+};
+
+struct FUWEAIDirectorSaveDataCreatureDebugInfo {
+};
+
+struct FUWEAIDirectorSaveDataSourceDebugInfo {
+};
+
+struct FUWEAIDirectorSpawnPriorityBucketDebugInfo {
+};
+
+struct FUWEAIDirectorSpawnPriorityLimits {
+    int32_t Ambient;
+    int32_t Neutral;
+    int32_t Predator;
+    int32_t Critical;
+};
+
+struct FUWEAIDirectorSpawnRequestHandle {
+    EUWEAIDirectorSpawnRequestSource SourceType;
+    FGuid SourceGuid;
+    FString SourceClassName;
+};
+
+struct FUWEAIDirectorSpawnedActorInfo {
+    TSoftClassPtr<AActor> CreatureClass;
+    FTransform Transform;
+};
+
+struct FUWEAIDirectorSpawnedActorTypeDebugInfo {
+};
+
+class AUWEAIDirectorSpawnerBase : public AActor {
+    FGuid SpawnerGuid;
+};
+
+struct FUWEAIDirectorSpawnerCreatureSpawnEntry {
+    UUWEAIDirectorCreatureDataAsset* CreatureData;
+    float Proportion;
+};
+
+class AUWEAIDirectorSpawnerEQS : public AUWEAIDirectorSpawnerBase {
+    int32_t Count;
+    TArray<FUWEAIDirectorSpawnerCreatureSpawnEntry> CreatureSpawnEntries;
+    UEnvQuery* SpawnQuery;
+    bool bPreviewEQS;
+    bool bDrawPreviewLabels;
+    bool bDrawFailedPreviewItems;
+};
+
+class AUWEAIDirectorSpawnerNest : public AUWEAIDirectorSpawnerBase {
+    FUWEAIDirectorSpawnerNestCreatureSpawnEntry CreatureSpawnEntry;
+    float SpawnPointSpeed;
+    bool bShowDebug;
+    FGameplayTag GlobalTagConditionOverride;
+    FVector TargetLocationOverride;
+    UBillboardComponent* SpawnPoint;
+    UUWESaveComponent* SaveComponent;
+    FVector SaveSpawnPointLocation;
+};
+
+struct FUWEAIDirectorSpawnerNestCreatureSpawnEntry {
+    UUWEAIDirectorCreatureDataAsset* CreatureData;
+};
+
+class AUWEAIDirectorSpawnerPatrolSpline : public AUWEAIDirectorSpawnerBase {
+    FUWEAIDirectorSpawnerPatrolSplineSpawnEntry CreatureSpawnEntry;
+    float SpawnPointSpeed;
+    bool bShowDebug;
+    FGameplayTag GlobalTagConditionOverride;
+    FVector TargetLocationOverride;
+    USplineComponent* SplineComponent;
+    UBillboardComponent* SpawnPoint;
+    UUWESaveComponent* SaveComponent;
+    TWeakObjectPtr<AActor> SpawnedInstance;
+    FVector SaveSpawnPointLocation;
+};
+
+struct FUWEAIDirectorSpawnerPatrolSplineSpawnEntry {
+    UUWEAIDirectorCreatureDataAsset* CreatureData;
+};
+
+class AUWEAIDirectorSpawnerPoint : public AUWEAIDirectorSpawnerBase {
+    FUWEAIDirectorPointSpawnerCreatureSpawnEntry CreatureSpawnEntry;
+};
+
+struct FUWEAIDirectorSpawnerSave {
+    TArray<FUWEAIDirectorActiveRequestSave> ActiveRequests;
+};
+
+class UUWEAIDirectorSpawnerSubsystem : public UUWEServerWorldSubsystem {
+    UUWEAIDirectorSubsystem* CachedAIDirectorSubsystem;
+    TArray<FUWEAIDirectorPendingCreatureSpawnRequest> PendingCreatureSpawnRequests;
+    TMap<FGuid, FUWEAIDirectorProcessingCreatureSpawnRequest> ProcessingCreatureSpawnRequests;
+    TMap<FGuid, FUWEAIDirectorActiveCreatureSpawnRequest> ActiveCreatureSpawnRequests;
+    TMap<FGuid, FVector> SpawnedRequestLocationByRequestId;
+    float CachedDeactivationHysteresisMultiplier;
+    UUWESaveHandle* SaveHandle;
+    FUWEAIDirectorSpawnerSave SpawnerSaveData;
+};
+
+struct FUWEAIDirectorSpawnerSubsystemDebugSnapshot {
+};
+
+class AUWEAIDirectorSpawnerVolume : public AUWEAIDirectorSpawnerBase {
+    int32_t Count;
+    TArray<FUWEAIDirectorSpawnerCreatureSpawnEntry> CreatureSpawnEntries;
+    UBoxComponent* BoxComponent;
+};
+
+class UUWEAIDirectorSubsystem : public UUWEServerWorldSubsystem {
+    TArray<FUWEViewerInfo> Viewers;
+    TMap<uint32_t, FUWEViewerHandle> ViewerMap;
+    TMap<TWeakObjectPtr<AActor>, FUWEAIAttackTicketPool> AttackTicketPools;
+
+    void OnPlayerControllerEndPlay(AActor* Actor, uint8_t EndPlayReason);
+};
+
+struct FUWEViewerHandle : public FIndexedHandleBase {
+};
+
+struct FUWEViewerInfo {
+    APlayerController* PlayerController;
+    TMap<AActor*, bool> AwarenessMap;
 };
 
 class UUWECreatureDynamicEvent : public UUWEBaseDynamicEvent {
@@ -127271,6 +131151,7 @@ struct FUWEAIMovementAnimationLimits {
 
 struct FUWEAIMovementAnimationLocalData {
     FVector Velocity;
+    double Speed;
     FVector SteeringAcceleration;
 };
 
@@ -127284,6 +131165,7 @@ struct FUWEAIMovementAnimationRelativeData {
 
 struct FUWEAIMovementAnimationWorldData {
     FVector Velocity;
+    double Speed;
     FVector SteeringAcceleration;
     FVector AngularVelocity;
 };
@@ -127325,6 +131207,17 @@ class UUWEAIMovementBaseSettings : public UUWEPrimaryDataAssetBase {
     float SwitchOppositeDirectionAngleRestriction;
     FVector BuoyancyAcceleration;
     TMap<FGameplayTag, FUWEAIMovementBaseEnvironmentSettings> EnvironmentSettings;
+    bool StickToNavigableSpace;
+    bool RecoverFromUnnavigableSpace;
+    float ClampToNavigableRadiusMultiplier;
+    float RecoverFromUnnavigableSpaceDelay;
+    FUWEAIMovementBaseSettings_StuckDetection StuckDetection;
+};
+
+struct FUWEAIMovementBaseSettings_StuckDetection {
+    bool bEnabled;
+    int32_t MaxFailsCount;
+    int32_t MaxTeleportCount;
 };
 
 class UUWEAIMovementBlueprintFunctionLibrary : public UBlueprintFunctionLibrary {
@@ -127417,7 +131310,7 @@ class UUWEAIMovementComponent : public UPawnMovementComponent {
     void SetDesiredLookDirection(const FVector& InLookDirection);
     void SetDesiredSteeringDirection(const FVector& SteeringDirection);
     void SetMoveToForceProportion(float InForceProportion);
-    void StartMoveToLocation(const FVector& TargetLocation, float MoveToForceProportion, float ApproachDistance, const FUWEAIMovementStoppingConfig& InStoppingConfig);
+    void StartMoveToLocation(const FVector& TargetLocation, float MoveToForceProportion, float ApproachDistance, const FUWEAIMovementStoppingConfig& InStoppingConfig, bool PathfindingAllowFallbackToDirectSteering, bool PathfindingProjectMovementOnPath);
     void UpdateActorSizeData();
 };
 
@@ -127448,11 +131341,15 @@ class UUWEAIMovementComponentSettings : public UUWEPrimaryDataAssetBase {
 };
 
 class UUWEAIMovementCoreModule : public UObject {
+    UMercunaNavigationComponent* MercunaNavigationComponent;
 
     void AddAcceleration(const FVector& Acceleration);
     void AddForce(const FVector& Force);
     void AddImpulse(const FVector& Impulse);
     void AddVelocity(const FVector& Velocity);
+    void OnPathfindingMoveCompleted(FAIRequestID RequestID, uint8_t Result);
+    void OnPathfindingMoveStarted(FAIRequestID RequestID);
+    void OnPathfindingPathUpdated(uint8_t PathEvent);
     void SetDragProportion(float InDragProportion);
     void SetForceProportion(float InForceProportion);
 };
@@ -127702,6 +131599,7 @@ class UUWEAIMovementSurfaceData : public UAssetUserData {
 
 class UUWEAIMovementSwimmingModule : public UUWEAIMovementCoreModule {
     UUWEAIMovementSwimmingModuleSettings* SelfSettings;
+    UMercuna3DNavigationComponent* Mercuna3DNavigationComponent;
 };
 
 class UUWEAIMovementSwimmingModuleSettings : public UUWEAIMovementCoreModuleSettings {
@@ -127741,6 +131639,7 @@ class UUWEBTDFindSmartObject : public UBTDecorator {
     bool UseSightRadius;
     float QueryBoxHalfExtent;
     FBlackboardKeySelector SmartObjectSlotLocationKey;
+    FBlackboardKeySelector SmartObjectSlotRotationKey;
     bool TrackMovingSmartObjectSlotLocation;
     bool SelectClosestSlot;
     bool DoVisibilityTest;
@@ -127850,7 +131749,8 @@ enum class EUWEAbilityActivationPolicy {
     OnSpawn = 2,
     WhilePossessed = 3,
     None = 4,
-    EUWEAbilityActivationPolicy_MAX = 5,
+    Always = 5,
+    EUWEAbilityActivationPolicy_MAX = 6,
 };
 
 enum class EUWEAbilityConditionSource {
@@ -127900,6 +131800,13 @@ class UUUWEAbilityTask_PlayMontageAndWaitWithNotify : public UAbilityTask_PlayMo
     static UUUWEAbilityTask_PlayMontageAndWaitWithNotify* PlayMontageAndWaitWithNotify(UGameplayAbility* OwningAbility, FName TaskInstanceName, UAnimMontage* InMontageToPlay, float InRate, FName InStartSection, FName InNotifyName, bool bInStopWhenAbilityEnds, float InAnimRootMotionTranslationScale, float InStartTimeSeconds, bool bInAllowInterruptAfterBlendOut);
 };
 
+struct FUWEASCPhysicsPushParameters {
+    EUWEMovementComponentInfluenceType InfluenceType;
+    float Magnitude;
+    float MaxActorVolume;
+    bool ScaleWithMaxActorVolume;
+};
+
 class UUWEAbilityAsync_WaitGameplayTagCountChanged : public UAbilityAsync {
     FMulticastInlineDelegate CountChanged;
 
@@ -127926,6 +131833,8 @@ class UUWEAbilityCondition_AttributeRequirement : public UUWEAbilityCondition {
 };
 
 class UUWEAbilityCondition_CanActivateAbility : public UUWEAbilityCondition {
+    bool bSelf;
+    TSoftClassPtr<UUWEGameplayAbility> AbilityClass;
 };
 
 class UUWEAbilityCondition_ChildIsClass : public UUWEAbilityCondition {
@@ -127975,16 +131884,31 @@ class UUWEAbilityCondition_IsPickupable : public UUWEAbilityCondition {
 };
 
 class UUWEAbilityCondition_ParentIsClass : public UUWEAbilityCondition {
-    UClass* RequiredClass;
+    TSoftClassPtr<AActor> RequiredClass;
 };
 
 class UUWEAbilityCondition_TagRequirement : public UUWEAbilityCondition {
     FGameplayTagContainer RequiredTags;
     FGameplayTagContainer BlockingTags;
+    FGameplayTagQuery Query;
 };
 
 class UUWEAbilityCondition_WithinMaxDistance : public UUWEAbilityCondition {
     bool bUseTunableData;
+};
+
+struct FUWEAbilityCooldownData {
+    float Duration;
+    float StartTime;
+};
+
+class UUWEAbilityData : public UUWEPrimaryDataAssetBase {
+    TSoftObjectPtr<UTexture2D> Icon;
+    FText Name;
+    FText Description;
+    TSoftClassPtr<UGameplayAbility> AbilityClass;
+
+    static UUWEAbilityData* GetAbilityDataFromAbility(UClass* AbilityClass);
 };
 
 class UUWEAbilityDebugger : public UUWEImGuiComponent {
@@ -127998,6 +131922,7 @@ struct FUWEAbilityInputPrompt {
     EUWEInputPromptTargetNameSource TargetNameSource;
     bool bShowAtToolbar;
     bool bHideActorName;
+    bool bForceShowName;
     bool bHightlightTarget;
     int32_t PromptPriority;
     TArray<UUWEAbilityCondition*> Conditions;
@@ -128055,7 +131980,8 @@ class UUWEAbilitySystemComponent : public UAbilitySystemComponent {
     void SetPersistentGameplayTag(const FGameplayTag& Tag, bool bActive);
     void TagResponseEvent(const FGameplayTag Tag, int32_t NewCount, int32_t idx);
     void UWEAbilityDelegate__DelegateSignature(const UUWEAbilitySystemComponent* ASC, const FGameplayAbilitySpecHandle& AbilitySpecHandle);
-    void UWEApplyAOEDamage(float Damage, FGameplayTag DamageType, FVector Location, TArray<uint8_t> ObjectTypes, const FName& ObstacleCheckProfileName, float Radius, bool bIncludeSelf, bool bDoLOSCheck, FGameplayTagContainer ContextTags);
+    void UWEApplyAOEDamage(float Damage, FGameplayTag DamageType, FVector Location, TArray<uint8_t> ObjectTypes, const FName& ObstacleCheckProfileName, float Radius, bool bIncludeSelf, bool bDoLOSCheck, FGameplayTagContainer ContextTags, FUWEASCPhysicsPushParameters PhysicsPushParameters);
+    void UWEApplyAOEDamageAsync(float Damage, FGameplayTag DamageType, FVector Location, TArray<uint8_t> ObjectTypes, const FName& ObstacleCheckProfileName, float Radius, bool bIncludeSelf, bool bDoLOSCheck, FGameplayTagContainer ContextTags, FUWEASCPhysicsPushParameters PhysicsPushParameters);
     FActiveGameplayEffectHandle UWEApplyDamage(float Damage, FGameplayTag DamageType, AActor* DamageReceiver, FHitResult HitResult, FGameplayTagContainer ContextTags);
     FActiveGameplayEffectHandle UWEApplyDamageOverTime(float Damage, float Period, float Duration, FGameplayTag DamageType, AActor* DamageReceiver, FHitResult HitResult, FGameplayTagContainer ContextTags);
 };
@@ -128106,6 +132032,13 @@ class UUWEAbilitySystemModuleSettings : public UObject {
     TSoftClassPtr<UGameplayEffect> AddWaterGameplayEffect;
     TSoftClassPtr<UGameplayEffect> AddHealthGameplayEffect;
     TSoftClassPtr<UGameplayEffect> AddOxygenGameplayEffect;
+    TSoftClassPtr<UGameplayEffect> AddOverheatingGameplayEffect;
+    TSoftClassPtr<UGameplayEffect> AddCoolingGameplayEffect;
+    TSoftClassPtr<UGameplayEffect> SetMaxOverheatingGameplayEffect;
+    TSoftClassPtr<UGameplayEffect> SetMinOverheatingGameplayEffect;
+    TSoftClassPtr<UGameplayEffect> SetOverheatingMultiplierGameplayEffect;
+    TSoftClassPtr<UGameplayEffect> SetCoolingMultiplierGameplayEffect;
+    TSoftClassPtr<UGameplayEffect> SetOverheatingDurationGameplayEffect;
 };
 
 class UUWEAbilitySystemTagChangeAnalytics : public UActorComponent {
@@ -128123,8 +132056,10 @@ class UUWEAbilityTask_OnPossessedChanged : public UAbilityTask {
 
 class UUWEAbilityTask_PlayCharacterAnimationAndWait : public UAbilityTask {
     FMulticastInlineDelegate OnCompleted;
+    FMulticastInlineDelegate OnCancelled;
     FGameplayTag AnimationTag;
 
+    void CancelAnimation();
     void CharacterAnimationDelegate__DelegateSignature();
     static UUWEAbilityTask_PlayCharacterAnimationAndWait* PlayCharacterAnimationAndWait(UGameplayAbility* OwningAbility, FName TaskInstanceName, FGameplayTag AnimationTag, float MaxDuration);
 };
@@ -128177,6 +132112,20 @@ class UUWEAbilityTask_WaitTasksDeactivated : public UAbilityTask {
     void OnTaskDeactivated();
     void TasksEnded__DelegateSignature();
     static UUWEAbilityTask_WaitTasksDeactivated* WaitTasksDeactivated(UGameplayAbility* OwningAbility, FName FilterName);
+};
+
+class UUWEActiveAbilityViewModel : public UMVVMViewModelBase {
+    FUWEAbilityCooldownData Cooldown;
+    bool bIsActive;
+    TSoftObjectPtr<UTexture2D> Icon;
+    FText Name;
+    TWeakObjectPtr<UUWEAbilityData> AbilityData;
+    TWeakObjectPtr<UGameplayAbility> TrackedAbility;
+
+    UUWEAbilityData* GetAbilityData() const;
+    float GetCooldownFraction(UObject* WorldContextObject) const;
+    int32_t GetRemainingCooldownSeconds(UObject* WorldContextObject) const;
+    UGameplayAbility* GetTrackedAbility() const;
 };
 
 struct FUWEActiveGameplayEffectSaveData {
@@ -128304,6 +132253,7 @@ class UUWEGameplayAbility : public UGameplayAbility {
     TArray<FActiveGameplayEffectHandle> BP_ApplyPredictedGameplayEffectToTarget(FGameplayAbilityTargetDataHandle TargetData, UClass* GameplayEffectClass, int32_t GameplayEffectLevel, int32_t Stacks);
     bool CanChangeActivationGroup(EUWEAbilityActivationGroup NewGroup) const;
     bool ChangeActivationGroup(EUWEAbilityActivationGroup NewGroup);
+    void EndAbilityOnInputRelease();
     void ForceRemoveGameplayCue(FGameplayTag GameplayCueTag);
     FAbilityInfoData GetActivateAbilityInfo() const;
     bool GetActivateOnSpawn() const;
@@ -128315,6 +132265,7 @@ class UUWEGameplayAbility : public UGameplayAbility {
     UPrimitiveComponent* GetHoverComponentFromActorInfo() const;
     FUWETargetActor GetHoverInfoFromActorInfo() const;
     UUWEAbilitySystemComponent* GetUWEAbilitySystemComponentFromActorInfo() const;
+    void HandleEndAbilityOnInputRelease(float TimeHeld);
     bool HasActiveTasks(UGameplayTask* IgnoreTask, FName FilterName) const;
     bool IsInputPressed() const;
     void OnAbilityTargetDataReady(const FGameplayAbilityTargetDataHandle& TargetData);
@@ -128481,6 +132432,7 @@ class UUWEHealthSetComponent : public UUWEAttributeSetComponent {
     void HealedDelegate__DelegateSignature(AActor* SourceActor, AActor* TargetActor);
     bool IsAlive() const;
     void Kill();
+    void KillBypassRevive();
     void OnHealthChangedDelegate__DelegateSignature(AActor* SourceActor, AActor* TargetActor, float OldHealth, float NewHealth);
     void RestoreHealth();
     void RevivedDelegate__DelegateSignature(AActor* SourceActor, AActor* TargetActor);
@@ -128599,6 +132551,49 @@ class IUWEOneShotAnimInterface : public UInterface {
     void PlayAnim(const FGameplayTag& AnimationTag, const FUWEOneShotAnimData& AnimData, UAbilitySystemComponent* ASC, UGameplayAbility* Ability);
     void PlayMontageOnAnimInstance(const FGameplayTag& AnimationTag, const FUWEOneShotAnimData& AnimData, UAbilitySystemComponent* ASC, UGameplayAbility* Ability);
     void StopAnim(const FGameplayTag& AnimationTag, const FUWEOneShotAnimData& AnimData, UAbilitySystemComponent* ASC);
+};
+
+class UUWEOverheatingAttributeSet : public UUWEBaseAttributeSet {
+    float UWELowOverheatingThresholdPct;
+    float UWEHighOverheatingThresholdPct;
+    FUWEGameplayAttributeData Overheating;
+    FUWEGameplayAttributeData MaxOverheating;
+    FUWEGameplayAttributeData MinOverheating;
+    FUWEGameplayAttributeData OverheatingDuration;
+    FUWEGameplayAttributeData IncomingOverheating;
+    FUWEGameplayAttributeData IncomingCooling;
+    FUWEGameplayAttributeData OverheatingMultiplier;
+    FUWEGameplayAttributeData CoolingMultiplier;
+
+    void OnRep_CoolingMultiplier(const FUWEGameplayAttributeData& OldValue);
+    void OnRep_MaxOverheating(const FUWEGameplayAttributeData& OldValue);
+    void OnRep_MinOverheating(const FUWEGameplayAttributeData& OldValue);
+    void OnRep_Overheating(const FUWEGameplayAttributeData& OldValue);
+    void OnRep_OverheatingDuration(const FUWEGameplayAttributeData& OldValue);
+    void OnRep_OverheatingMultiplier(const FUWEGameplayAttributeData& OldValue);
+};
+
+class UUWEOverheatingSetComponent : public UUWEAttributeSetComponent {
+    FMulticastInlineDelegate OnOverheatingChanged;
+    FMulticastInlineDelegate OnOverheatedChanged;
+    float OverheatingInterpSpeed;
+
+    void AddCooling(float CoolingToAdd);
+    void AddOverheating(float OverheatingToAdd);
+    float GetMaxOverheating() const;
+    float GetMinOverheating() const;
+    float GetNormalizedOverheating() const;
+    float GetOverheating() const;
+    float GetOverheatingDuration() const;
+    float GetOverheatingTimePercent() const;
+    bool IsOverheated() const;
+    void OnOverheatedChanged__DelegateSignature(bool bIsOverheated);
+    void OnOverheatingChanged__DelegateSignature(AActor* Who);
+    void SetCoolingMultiplier(float NewValue);
+    void SetMaxOverheating(float NewValue);
+    void SetMinOverheating(float NewValue);
+    void SetOverheatingDuration(float NewValue);
+    void SetOverheatingMultiplier(float NewValue);
 };
 
 class UUWEPhysicalAttributeSet : public UUWEBaseAttributeSet {
@@ -128931,11 +132926,89 @@ class UUWEEventSubsystem : public UGameInstanceSubsystem {
     int32_t EventHistoryLen;
     bool bEnabled;
     bool bGPPDisabled;
+    int32_t MaxQueuedEvents;
 
     void BPRecordEvent(FString EventName, AActor* Player, const bool bVerbose, const TArray<FAnalyticsEventAttr>& Attributes);
     void Init();
     bool IsEnabled();
-    void SetEnabled(bool InbEnabled);
+    void SetEnabled(bool bInEnabled, bool bUserRequested);
+};
+
+enum class EUWEAmbientArcRotationMode {
+    HoldTarget = 0,
+    AimAtTarget = 1,
+    FromPreviousTarget = 2,
+    EUWEAmbientArcRotationMode_MAX = 3,
+};
+
+enum class EUWEPhysicsControlSpace {
+    WorldSpace = 0,
+    ParentSpace = 1,
+    Both = 2,
+    EUWEPhysicsControlSpace_MAX = 3,
+};
+
+enum class EUWETentacleRole {
+    Primary = 0,
+    Secondary = 1,
+    EUWETentacleRole_MAX = 2,
+};
+
+enum class EUWETentacleTargetLayer {
+    Ambient = 0,
+    Priority = 1,
+    EUWETentacleTargetLayer_MAX = 2,
+};
+
+class UUWEAnimAmbientTentacleComponent : public UActorComponent {
+    bool bAmbientTentaclesEnabled;
+    bool bEnableSurfaceReaching;
+    bool bEnableRestFallback;
+    int32_t NumTraceAttempts;
+    uint8_t TraceChannel;
+    float DefaultReach;
+    bool bOrientToSurface;
+    FVector SurfaceFacingAxisLocal;
+    float VelocityLeadTime;
+    float MaxVelocityLeadDistance;
+    bool bArcBetweenTargets;
+    float TransitionDuration;
+    float MinArcDistance;
+    float ArcInwardFraction;
+    float MaxStartDelay;
+    float DurationVariance;
+    EUWEAmbientArcRotationMode ArcRotationMode;
+    bool bStraightPlantApproach;
+    float PlantApproachDistance;
+    float PlantDescentFraction;
+    float PlantSurfaceOffset;
+    float PlantDescentEaseExponent;
+    bool bLockWhenPlanted;
+    bool bAnchorTipWhilePlanted;
+    float AnchorArrivalTolerance;
+    float AnchorArrivalAngleTolerance;
+    float GripReleaseBuffer;
+    float GripTakeBuffer;
+    float AnchorBlendDuration;
+    float SearchInterval;
+    float RefreshInterval;
+    float RetargetRotationThresholdDeg;
+    float RetargetCooldown;
+    bool bDrawDebug;
+    float DebugRayDuration;
+    float DebugDrawScale;
+
+    bool AreAmbientTentaclesEnabled() const;
+    FVector GetOwnerVelocity() const;
+    bool IsArcBetweenTargetsEnabled() const;
+    bool IsDrawDebugEnabled() const;
+    bool IsRestFallbackEnabled() const;
+    bool IsSurfaceReachingEnabled() const;
+    void SetAmbientTentaclesEnabled(bool bEnabled);
+    void SetArcBetweenTargetsEnabled(bool bEnabled);
+    void SetDrawDebugEnabled(bool bEnabled);
+    void SetRestFallbackEnabled(bool bEnabled);
+    void SetSurfaceReachingEnabled(bool bEnabled);
 };
 
 class UUWEAnimSetupDataAsset : public UUWEPrimaryDataAssetBase {
@@ -128945,6 +133018,229 @@ class UUWEAnimSetupDataAsset : public UUWEPrimaryDataAssetBase {
 struct FUWEOneShotAnimEntry {
     TSoftObjectPtr<UAnimMontage> Montage3P;
     TSoftObjectPtr<UAnimMontage> Montage1P;
+};
+
+class UUWEPhysicsControlComponent : public UPhysicsControlComponent {
+    bool bAutoInitializeOnBeginPlay;
+    FComponentReference SkeletalMeshComponentRef;
+    FComponentReference WorldComponentRef;
+    FName WorldBoneName;
+    FName InitialProfile;
+    TArray<FUWEPhysicsControlLimbOverride> LimbOverrides;
+    FName InitialConstraintProfile;
+    FName InitialPhysicalAnimationProfile;
+    UPhysicsControlAsset* LoadedPhysicsControlAsset;
+    TMap<FName, FPhysicsControlData> DefaultControlDatas;
+    TMap<FName, FPhysicsControlMultiplier> DefaultControlMultipliers;
+    TMap<FName, FPhysicsControlModifierData> DefaultBodyModifierDatas;
+    TArray<FName> LimbNames;
+    FName ActiveProfile;
+    TWeakObjectPtr<USkeletalMeshComponent> ControlledMesh;
+    bool bControlsInitialized;
+    int32_t MissingPoseTickCount;
+
+    int32_t ApplyConstraintProfileToControls(FName ConstraintProfile, FName LimbName);
+    void ApplyLimbOverride(const FUWEPhysicsControlLimbOverride& Override);
+    void ApplyLimbOverrides();
+    int32_t ApplyPhysicalAnimationProfileToControls(FName ProfileName, FName LimbName);
+    bool AreControlsInitialized() const;
+    void CaptureDefaults();
+    FName GetActiveControlProfile() const;
+    bool GetBodyModifierInfo(FName BodyModifierName, FPhysicsBodyModifier& OutBodyModifier) const;
+    TArray<FName> GetBodyModifierNamesInChain(FName RootBoneName, bool bIncludeRoot) const;
+    bool GetControlInfo(FName ControlName, FPhysicsControl& OutControl) const;
+    TArray<FName> GetControlNamesForBone(FName BoneName, EUWEPhysicsControlSpace Space) const;
+    TArray<FName> GetControlProfileNames() const;
+    USkeletalMeshComponent* GetControlledSkeletalMeshComponent() const;
+    bool GetDefaultBodyModifierData(FName BodyModifierName, FPhysicsControlModifierData& OutModifierData) const;
+    bool GetDefaultControlData(FName ControlName, FPhysicsControlData& OutControlData, FPhysicsControlMultiplier& OutControlMultiplier) const;
+    TArray<FName> GetLimbBodyModifierNames(FName LimbName) const;
+    TArray<FName> GetLimbControlNames(FName LimbName, EUWEPhysicsControlSpace Space) const;
+    TArray<FName> GetLimbNames() const;
+    bool HasCapturedDefaults() const;
+    bool HasLimb(FName LimbName) const;
+    bool InitializeControls();
+    int32_t RebuildControlConstraints();
+    int32_t RebuildControlConstraintsByName(const TArray<FName>& ControlNames);
+    int32_t RebuildLimbControlConstraints(FName LimbName, EUWEPhysicsControlSpace Space);
+    void ResetLimbToCachedBoneTransforms(FName LimbName, EResetToCachedTargetBehavior Behavior);
+    void RevertAllToDefaults();
+    void RevertBoneToDefaults(FName BoneName, EUWEPhysicsControlSpace Space);
+    void RevertChainToDefaults(FName RootBoneName, EUWEPhysicsControlSpace Space, bool bIncludeRoot);
+    void RevertLimbBodiesToDefaults(FName LimbName);
+    void RevertLimbControlsToDefaults(FName LimbName, EUWEPhysicsControlSpace Space);
+    void RevertLimbToDefaults(FName LimbName, EUWEPhysicsControlSpace Space);
+    void SetAllBodiesMovementType(EPhysicsMovementType MovementType);
+    void SetAllBodyModifierData(const FPhysicsControlModifierData& ModifierData);
+    void SetAllControlData(const FPhysicsControlData& ControlData, EUWEPhysicsControlSpace Space);
+    void SetAllControlStrengthScale(float LinearScale, float AngularScale, EUWEPhysicsControlSpace Space, bool bEnableControls);
+    void SetAllControlsEnabled(bool bEnable, EUWEPhysicsControlSpace Space);
+    void SetBodiesMovementType(const TArray<FName>& BoneNames, EPhysicsMovementType MovementType);
+    void SetBodyMovementType(FName BoneName, EPhysicsMovementType MovementType);
+    void SetBoneControlMultipliers(FName BoneName, const FPhysicsControlMultiplier& ControlMultiplier, EUWEPhysicsControlSpace Space, bool bEnableControls);
+    void SetBoneControlStrengthScale(FName BoneName, float LinearScale, float AngularScale, EUWEPhysicsControlSpace Space, bool bEnableControls);
+    void SetBoneControlsEnabled(FName BoneName, bool bEnable, EUWEPhysicsControlSpace Space);
+    void SetBoneControlsUseSkeletalAnimation(FName BoneName, bool bUseSkeletalAnimation, EUWEPhysicsControlSpace Space);
+    void SetChainControlsEnabled(FName RootBoneName, bool bEnable, EUWEPhysicsControlSpace Space, bool bIncludeRoot);
+    void SetChainMovementType(FName RootBoneName, EPhysicsMovementType MovementType, bool bIncludeRoot);
+    bool SetControlProfile(FName ProfileName);
+    bool SetControlProfileForLimb(FName ProfileName, FName LimbName, EUWEPhysicsControlSpace Space);
+    void SetLimbBodyModifierData(FName LimbName, const FPhysicsControlModifierData& ModifierData);
+    void SetLimbCollisionType(FName LimbName, uint8_t CollisionType);
+    void SetLimbControlData(FName LimbName, const FPhysicsControlData& ControlData, EUWEPhysicsControlSpace Space);
+    void SetLimbControlMultipliers(FName LimbName, const FPhysicsControlMultiplier& ControlMultiplier, EUWEPhysicsControlSpace Space, bool bEnableControls);
+    void SetLimbControlStrengthScale(FName LimbName, float LinearScale, float AngularScale, EUWEPhysicsControlSpace Space, bool bEnableControls);
+    void SetLimbControlsEnabled(FName LimbName, bool bEnable, EUWEPhysicsControlSpace Space);
+    void SetLimbGravityMultiplier(FName LimbName, float GravityMultiplier);
+    void SetLimbMovementType(FName LimbName, EPhysicsMovementType MovementType);
+    void SetLimbPhysicsBlendWeight(FName LimbName, float PhysicsBlendWeight);
+    void SetLimbsControlsEnabled(const TArray<FName>& InLimbNames, bool bEnable, EUWEPhysicsControlSpace Space);
+    void SetLimbsMovementType(const TArray<FName>& InLimbNames, EPhysicsMovementType MovementType);
+    bool SetPhysicsControlAsset(UPhysicsControlAsset* NewAsset, bool bReinitialize);
+    void TeardownControls();
+};
+
+class UUWEPhysicsControlDiagnostic : public UUWEImGuiComponent {
+};
+
+struct FUWEPhysicsControlLimbOverride {
+    FName LimbName;
+    EUWEPhysicsControlSpace ControlSpace;
+    bool bApplyControlData;
+    FPhysicsControlData ControlData;
+    bool bApplyBodyModifierData;
+    FPhysicsControlModifierData BodyModifierData;
+};
+
+struct FUWETentacleAnchorEntry {
+    FName TentacleName;
+    FTransform AnchorWorldTransform;
+    FVector SurfaceLocation;
+    FVector SurfaceNormal;
+    UPhysicalMaterial* SurfacePhysMaterial;
+};
+
+class UUWETentacleAnimComponent : public UActorComponent {
+    FMulticastInlineDelegate OnTentacleTargetUpdated;
+    FMulticastInlineDelegate OnTentacleTargetBegin;
+    FMulticastInlineDelegate OnTentacleTargetEnd;
+    FMulticastInlineDelegate OnTentacleTipAnchored;
+    UUWETentacleSetupDataAsset* TentacleSetup;
+    bool bScaleTipStrengthWithTargetLayer;
+    float AmbientTipStrengthScale;
+    float PriorityTipStrengthScale;
+    float TipAngularStrengthMultiplier;
+    EUWEPhysicsControlSpace TipStrengthControlSpace;
+    bool bAllowTipAnchoring;
+    bool bDriveTipOnlyWhileTargeted;
+    bool bEnablePhysicsAnimBlend;
+    float AnimBlend;
+    FRuntimeFloatCurve AnimWeightAlongTentacle;
+    float MinWorldSpaceStrengthScale;
+    float MaxWorldSpaceStrengthScale;
+    float MinParentSpaceStrengthScale;
+    float MaxParentSpaceStrengthScale;
+    bool bEnableControlsForBlend;
+    int32_t AlwaysKinematicRootBoneCount;
+    bool bEnableAnimCurveOverride;
+    FName AllTentaclesBlendCurveName;
+    FName AllTentaclesOverrideCurveName;
+    FName AllTentaclesPriorityOverrideCurveName;
+    FName AllTentaclesKinematicCurveName;
+    FName BlendCurveSuffix;
+    FName OverrideCurveSuffix;
+    FName PriorityOverrideCurveSuffix;
+    FName KinematicCurveSuffix;
+    int32_t KinematicTipBoneCount;
+    float TargetingSuppressionThreshold;
+    float TipTakeoverFraction;
+    float TipTakeoverControlStrengthScale;
+    float TipTakeoverRampFraction;
+    float BodyTakeoverControlStrengthScale;
+    bool bTakeoverDrivesWorldSpaceOrientation;
+    bool bCaptureTailPoseOnTakeover;
+    bool bRequireUpdateMeshWhenKinematic;
+    TArray<FUWETentacleTargetEntry> TentacleTargets;
+    TMap<FName, double> LastUpdateTimes;
+    FUWETentacleAnimData ResolvedData;
+    TArray<FUWETentacleAnchorEntry> TentacleAnchors;
+
+    void ClearAmbientTentacleTarget(FName TentacleName);
+    void ClearPriorityTargetForRole(EUWETentacleRole Role);
+    void ClearPriorityTentacleTarget(FName TentacleName);
+    bool GetCapturedTailBones(FName TentacleName, TArray<FName>& OutBoneNames) const;
+    bool GetCapturedTailPose(FName TentacleName, TArray<FTransform>& OutComponentSpaceTransforms) const;
+    bool GetDrivingTargetLayer(FName TentacleName, EUWETentacleTargetLayer& OutLayer) const;
+    bool GetPrimaryTentacleTipLocation(FVector& OutWorldLocation) const;
+    float GetTakeoverBlendAlpha(FName TentacleName) const;
+    bool GetTentacleTipLocation(FName TentacleName, FVector& OutWorldLocation) const;
+    bool GetTentacleTipTransform(FName TentacleName, FTransform& OutWorldTransform) const;
+    void GetTentaclesWithCapturedPose(TArray<FName>& OutNames) const;
+    FName GetTipControlBoneForTentacle(FName TentacleName) const;
+    bool HasAmbientTarget(FName TentacleName) const;
+    bool HasPriorityTarget(FName TentacleName) const;
+    bool HasTarget(FName TentacleName) const;
+    bool IsTentacleClaimedByAnimCurve(FName TentacleName) const;
+    void OnRep_TentacleAnchors();
+    void OnRep_TentacleTargets();
+    void RefreshTentacleControls();
+    void SetAmbientTentacleTarget(FName TentacleName, const FTransform& WorldTransform);
+    void SetPriorityTargetForRole(EUWETentacleRole Role, const FTransform& WorldTransform);
+    void SetPriorityTentacleTarget(FName TentacleName, const FTransform& WorldTransform);
+    void SetTentacleTipAnchored(FName TentacleName, bool bAnchored, const FTransform& AnchorWorldTransform, FVector SurfaceLocation, FVector SurfaceNormal, UPhysicalMaterial* SurfacePhysMaterial);
+};
+
+struct FUWETentacleAnimData {
+    TMap<FName, FUWETentacleTarget> Targets;
+};
+
+struct FUWETentacleDefinition {
+    FName Name;
+    EUWETentacleRole Role;
+    FName RootBoneName;
+    FName TipBoneName;
+    float MaxLength;
+    FVector RestPositionLocal;
+    FUWETentacleReachSettings ReachSettings;
+    FName PhysicsControlLimbName;
+    FName CurveBaseName;
+};
+
+class UUWETentacleDiagnostic : public UUWEImGuiComponent {
+};
+
+struct FUWETentacleReachSettings {
+    FVector DirectionLocal;
+    float ConeHalfAngleDeg;
+    float Distance;
+};
+
+class UUWETentacleSetupDataAsset : public UUWEPrimaryDataAssetBase {
+    TArray<FUWETentacleDefinition> Tentacles;
+
+    int32_t GetNumTentacles() const;
+    bool GetPrimaryTentacleName(FName& OutName) const;
+    bool GetTentacleCurveBaseName(FName TentacleName, FName& OutCurveBaseName) const;
+    bool GetTentacleMaxLength(FName TentacleName, float& OutMaxLength) const;
+    void GetTentacleNames(TArray<FName>& OutNames) const;
+    void GetTentacleNamesByRole(EUWETentacleRole Role, TArray<FName>& OutNames) const;
+    bool GetTentaclePhysicsControlLimbName(FName TentacleName, FName& OutLimbName) const;
+    bool GetTentacleRestPosition(FName TentacleName, FVector& OutRestPositionLocal) const;
+    bool GetTentacleRootBoneName(FName TentacleName, FName& OutRootBoneName) const;
+    bool GetTentacleTipBoneName(FName TentacleName, FName& OutTipBoneName) const;
+};
+
+struct FUWETentacleTarget {
+    FTransform Transform;
+    float TimeSinceLastUpdate;
+    bool bHasPriorityTarget;
+    bool bHasAmbientTarget;
+};
+
+struct FUWETentacleTargetEntry {
+    FName TentacleName;
+    FTransform Transform;
+    EUWETentacleTargetLayer Layer;
 };
 
 enum class EUWEPublishedStatus {
@@ -129036,6 +133332,9 @@ class UUWEAudioManagerSubsystem : public UGameInstanceSubsystem {
 
 class UUWEAudioStatics : public UBlueprintFunctionLibrary {
 
+    static int32_t GetActiveAudioOutputDeviceIndex();
+    static FString GetActiveAudioOutputDeviceName();
+    static FString GetDefaultAudioOutputDeviceName();
     static void SetOcclusionDetails(UFMODAudioComponent* AudioComponent, const FFMODOcclusionDetails& OcclusionDetails);
     static void SetOcclusionOnInstance(UFMODEvent* FMODEvent, FFMODEventInstance& EventInstance, FVector SpawnLocation, AActor* ActorToIgnore, const FFMODOcclusionDetails& OcclusionDetails);
 };
@@ -129052,6 +133351,7 @@ class UUWEBoundsTopAudioComponent : public UActorComponent {
 
 class UUWEFMODAnimNotifyPlay : public UFMODAnimNotifyPlay {
     FFMODOcclusionDetails OcclusionDetails;
+    bool bStopWhenAttachedToDestroyed;
 };
 
 class UUWEFMODAudioComponent : public UFMODAudioComponent {
@@ -129096,9 +133396,6 @@ struct FPerformanceSnapshotMetrics {
     int64_t draw_primitive_calls;
     float world_tick_time;
     int64_t num_static_mesh_triangles;
-    int64_t num_skel_mesh_triangles;
-    int64_t num_gpu_skin_vertices;
-    int64_t num_skel_mesh_draw_calls;
 };
 
 class AUWEAutoMovePath : public AActor {
@@ -129186,8 +133483,8 @@ class UUWETestingHelpers : public UBlueprintFunctionLibrary {
 struct FUWETimeSeriesStats {
     int32_t Samples;
     int32_t outliers;
-    float min;
-    float max;
+    float Min;
+    float Max;
     float avg;
     float median;
     float std_dev;
@@ -129361,6 +133658,8 @@ class UUWEBioAbilityData : public UUWEPrimaryDataAssetBase {
     TSoftObjectPtr<UUWEDialogueStoryEvent> UnlockDialogue;
     EUWEBioAbilityType BioAbilityType;
     TArray<UUWEBioScanData*> RequiredBioScans;
+    TSoftObjectPtr<UUWEStoryGoal> ForceUnlockStorygoal;
+    TSoftObjectPtr<UUWEBioAbilityData> ForceUnlockAbilityData;
 
     static TArray<UUWEBioAbilityData*> GetAllBioAbilityData(bool bOnlyUnlocked, UObject* WorldContextObject);
     static TArray<UGameplayAbility*> GetBioAbilitiesForActor(const AActor* Actor);
@@ -129401,7 +133700,7 @@ class UUWEBioAbilityViewModel : public UMVVMViewModelBase {
     void UninstallBioAbility();
 };
 
-class AUWEBioLab : public AUWEGameplayActor {
+class AUWEBioLab : public AUWEStaticGameplayActor {
     TArray<UUWEBioAbilityData*> PreInstalledBioAbilities;
     FShowLockedBiomodsEventTrackerRequirement ShowLockedBiomodsEventTrackerRequirement;
     UUWEBiomodCrafterComponent* BiomodCrafterComponent;
@@ -129409,6 +133708,7 @@ class AUWEBioLab : public AUWEGameplayActor {
     FGameplayTag InteractionTypeTag;
     FString InteractionInUsePrimaryTextString;
     FGameplayTag InteractionInUseTypeTag;
+    TSoftObjectPtr<UUWEStoryGoal> FirstInteractionStoryGoal;
     UClass* BioLabWidgetClass;
     UCommonActivatableWidget* Widget;
     UUWEWaitDistanceExceeded* DistanceTask;
@@ -129542,18 +133842,6 @@ class UUWEBiosamplerStatics : public UBlueprintFunctionLibrary {
     static UUWEItemType* GetBiosampleItemType();
 };
 
-enum class EUWEHarvestDifficultyLevel {
-    Easy = 0,
-    Medium = 1,
-    Hard = 2,
-    EUWEHarvestDifficultyLevel_MAX = 3,
-};
-
-struct FResonanceRange {
-    float MinPercent;
-    float MaxPercent;
-};
-
 struct FResourceContent {
     TSoftClassPtr<AActor> ResourceClass;
     int32_t NumResourcesToDrop;
@@ -129563,27 +133851,38 @@ struct FResourceContent {
     float AutoPickupRange;
 };
 
-class UUWEBreakableBase : public UUWEActorDataAsset {
+class UUWEBarricadeBreakableData : public UUWEActorDataAsset {
     FText ResourceNodeName;
-    TArray<FResourceContent> Content;
-    FGameplayTag BreakCueTag;
-    TSoftClassPtr<UGameplayEffect> BreakStimulusEffect;
-    FGameplayTag ResonatingCueTag;
-    FGameplayTagContainer RequiredTagsToResonate;
+    FUWEBreakEffects BreakEffects;
 
-    static UUWEBreakableBase* GetBreakableBaseDataForActor(const AActor* Actor);
-    bool InstigatorSatisfiesTagRequirements(AActor* InstigatorActor) const;
-    bool TagContainerSatisfiesTagRequirements(const FGameplayTagContainer& TagContainer) const;
+    static UUWEBarricadeBreakableData* GetBarricadeBreakableDataForActor(const AActor* Actor);
 };
 
-class UUWEBreakableData : public UUWEBreakableBase {
-    FGameplayTag HitCueTag;
-    TSoftClassPtr<UGameplayEffect> HitStimulusEffect;
-    int32_t NumHitsToBreak;
-    int32_t NumHitsToBreakWithTool;
+class IUWEBreakEffectData : public UInterface {
+
+    FUWEBreakEffects GetBreakEffects() const;
+};
+
+struct FUWEBreakEffects {
+    FGameplayTag CueTag;
+    TSoftClassPtr<UGameplayEffect> StimulusEffect;
+};
+
+class UUWEBreakableData : public UUWEActorDataAsset {
+    FText ResourceNodeName;
+    FGameplayTag ResonatingCueTag;
+    FUWEBreakableResourceDrops ResourceDrops;
+    FUWEBreakEffects BreakEffects;
+    FUWEBreakableHitData HitData;
 
     static UUWEBreakableData* GetBreakableDataForActor(const AActor* Actor);
-    static UUWEBreakableData* GetBreakableDataForComponent(UActorComponent* ActorComponent);
+};
+
+struct FUWEBreakableHitData {
+    FGameplayTag CueTag;
+    TSoftClassPtr<UGameplayEffect> StimulusEffect;
+    int32_t NumHitsToBreak;
+    int32_t NumHitsToBreakWithTool;
 };
 
 class IUWEBreakableInterface : public UInterface {
@@ -129592,24 +133891,66 @@ class IUWEBreakableInterface : public UInterface {
     void OnBreak(AActor* Instigator);
 };
 
+struct FUWEBreakableResourceDrops {
+    TArray<FResourceContent> Resources;
+};
+
 class UUWEBreakableStatics : public UBlueprintFunctionLibrary {
 
     static bool BreakBreakable(UGameplayAbility* GameplayAbility, AActor* BreakableActor);
     static bool BreakBreakableNoAbility(AActor* Instigator, AActor* BreakableActor);
+    static TScriptInterface<IUWEBreakEffectData> GetBreakEffectDataForActor(const AActor* Actor);
+    static TScriptInterface<IUWEHittableBreakable> GetHittableDataForActor(const AActor* Actor);
+    static TScriptInterface<IUWEResonatorTarget> GetResonatorTargetForActor(const AActor* Actor);
+    static TScriptInterface<IUWEResourceDropData> GetResourceDropDataForActor(const AActor* Actor);
     static bool IsBreakingDisabled(AActor* FromActor, AActor* BreakableActor, const FHitResult& HitResult);
 };
 
-class UUWECrushableData : public UUWEBreakableBase {
+class UUWECrushableData : public UUWEActorDataAsset {
+    FText ResourceNodeName;
+    float CrushTime;
+    FUWEBreakableResourceDrops ResourceDrops;
 
     static UUWECrushableData* GetCrushableDataForActor(const AActor* Actor);
 };
 
-class UUWEResonatableData : public UUWEBreakableBase {
-    FFloatRange ResonateRange;
+class IUWEHittableBreakable : public UInterface {
 
-    bool CanResonate(AActor* InstigatorActor, float Frequency) const;
+    bool CanBreakFromHit() const;
+    FUWEBreakableHitData GetHitData() const;
+};
+
+class IUWENamedResourceNode : public UInterface {
+};
+
+struct FUWEResonanceCheck {
+    FGameplayTagContainer RequiredTags;
+    FFloatRange FrequencyRange;
+};
+
+class UUWEResonatableData : public UUWEActorDataAsset {
+    FText ResourceNodeName;
+    FGameplayTag ResonatingCueTag;
+    FUWEBreakableResourceDrops ResourceDrops;
+    FUWEBreakEffects BreakEffects;
+    FUWEResonanceCheck ResonanceCheck;
+
     static UUWEResonatableData* GetResonatableDataForActor(const AActor* Actor);
-    bool IsInResonateRange(float Frequency) const;
+    bool IsFrequencyInRange(float Frequency) const;
+    bool MatchesResonatorFrequency(AActor* InstigatorActor, float Frequency) const;
+};
+
+class IUWEResonatorTarget : public UInterface {
+
+    bool AllowsInstigator(AActor* InstigatorActor) const;
+    bool AllowsTagContainer(const FGameplayTagContainer& TagContainer) const;
+    bool CanResonate() const;
+    FGameplayTag GetResonatingCueTag() const;
+};
+
+class IUWEResourceDropData : public UInterface {
+
+    FUWEBreakableResourceDrops GetResourceDrops() const;
 };
 
 struct FBudgetedCueRequest {
@@ -129634,10 +133975,16 @@ class UUWECameraAnimation : public UObject {
     UUWEFirstPersonCamera* GetFirstPersonCamera() const;
 };
 
+class UUWECameraComponent : public UCameraComponent {
+};
+
+class UUWECameraModifier_CameraShake : public UCameraModifier_CameraShake {
+};
+
 class IUWECameraSettingsInterface : public UInterface {
 };
 
-class UUWEFirstPersonCamera : public UCameraComponent {
+class UUWEFirstPersonCamera : public UUWECameraComponent {
     TArray<UClass*> AnimationClasses;
     USkeletalMeshComponent* FirstPersonMesh;
     FName CameraSocketName;
@@ -129657,6 +134004,7 @@ class UUWEFirstPersonCamera : public UCameraComponent {
     bool IsCinematicRotation() const;
     void OnAnimInitialized();
     void SetCameraLockTransitionTime(float InTransistionTime);
+    void SetPostPhysicsUpdateEnabled(FName Reason, bool bEnabled);
     void StartCinematicLocation(const UObject* Context);
     void StartCinematicRotation(const UObject* Context);
 };
@@ -129719,6 +134067,7 @@ class AUWECarryableActor : public AActor {
     UVolumeTrackerComponent* VolumeTrackerComponent;
     UUWEAssetDataComponent* AssetDataComponent;
     bool bShouldFloat;
+    bool bDisableComponentOverlaps;
     bool bReplicatedSimulatePhysics;
     bool bReplicatedCollisionEnabled;
 
@@ -129754,9 +134103,12 @@ class AUWECarryableActorPowered : public AUWECarryableActor {
 };
 
 class UUWECarryableAttachPointComponent : public USphereComponent {
+    FMulticastInlineDelegate OnCarryableAttached;
+    FMulticastInlineDelegate OnCarryableDetached;
+    FText HoveredName;
     bool bAcceptsHeavy;
     UUWESaveHandle* SaveHandle;
-    TWeakObjectPtr<AActor> AttachedActor;
+    AActor* AttachedActor;
     TSoftClassPtr<AActor> CarryableActorClass;
     FGuid CarryableSaveGuid;
 
@@ -129764,10 +134116,11 @@ class UUWECarryableAttachPointComponent : public USphereComponent {
     bool DetachCarryable();
     bool IsOccupied() const;
     void OnAttachedDestroyed(AActor* Actor);
+    void OnCarryableDelegate__DelegateSignature(AActor* CarryableActor);
     void OnOwnerDestroyed(AActor* DestroyedActor);
     void OnPhysicsWake(UPrimitiveComponent* WakingComponent, FName BoneName);
     void OnPostPickedUpItem(AActor* PickupActor);
-    void OnRep_AttachedActor(TWeakObjectPtr<AActor> OldAttachedActor);
+    void OnRep_AttachedActor(AActor* OldAttachedActor);
 };
 
 struct FUWECarryableAttachmentInfo {
@@ -129838,6 +134191,16 @@ class AUWEChildActor : public AActor {
 
     AActor* GetParentOrAttachParentActor() const;
     void OnParentActorReady(AActor* ParentActor);
+};
+
+struct FUWEChildComponentLockState {
+};
+
+class UUWEChildTransformThrottlerComponent : public UActorComponent {
+    float MaxSignificanceDistance;
+    float LowSignificanceThreshold;
+    float HysteresisBuffer;
+    TArray<FUWEChildComponentLockState> ManagedComponents;
 };
 
 class UUWECollisionProfile : public UObject {
@@ -129943,6 +134306,10 @@ class UUWELazyWidgetSlot : public UPanelSlot {
 };
 
 class UUWEModalActivatableWidget : public UModalActivatableWidget {
+};
+
+class UUWEMultiLineEditableText : public UMultiLineEditableText {
+    bool bIgnoreFontScaling;
 };
 
 class UUWENavigationInputSubsystem : public UGameInstanceSubsystem {
@@ -130168,26 +134535,7 @@ class UUWEComputerTextInterfaceDialogueData : public UUWEPrimaryDataAssetBase {
     bool ContainsGoldenPathInternal(TSet<UUWEComputerTextInterfaceDialogueData*>& VisitedDialogues);
 };
 
-enum class EUWEConsolePermission {
-    Cheat = 0,
-    Debug = 1,
-    Restricted = 2,
-    EUWEConsolePermission_MAX = 3,
-};
-
 class UUWEConsole : public UConsole {
-};
-
-struct FUWEConsoleCommand {
-    FString Command;
-    EUWEConsolePermission Permission;
-};
-
-class UUWEConsoleModuleSettings : public UObject {
-    bool bLimitToAllowedCommandsInShipping;
-    bool bLimitToAllowedCommandsInEverythingElse;
-    TArray<FUWEConsoleCommand> Commands;
-    TArray<FString> UnregisteredCommands;
 };
 
 struct FCraftingRecipeOutput {
@@ -130295,7 +134643,7 @@ class UUWECrafterComponent : public UActorComponent {
     bool CanEverUseRecipe(UUWECraftingRecipe* Recipe);
     bool CanUseRecipe(UUWECraftingRecipe* Recipe);
     ECrafterAnimationState GetCrafterAnimationState() const;
-    void HandleCraftingResult(bool Successful, const TArray<FCraftingRecipeOutput>& RecipeOutput, TScriptInterface<IUWEItemPickup> OutputInventory);
+    void HandleCraftingResult(bool Successful, const UUWECraftingRecipe* Recipe, TScriptInterface<IUWEItemPickup> OutputInventory);
     bool IsCrafterBusy() const;
     void NotifyCraftingCompleted(const TArray<FCraftingRecipeOutput> RecipeOutput, ECraftingResults Result, AActor* RecipientActor, const TScriptInterface<IUWEItemPickup> OutputInventory);
     void NotifyCraftingStarted(const TArray<FCraftingRecipeOutput> RecipeOutput, float CraftingTime, AActor* RecipientActor, const TScriptInterface<IUWEItemPickup> OutputInventory);
@@ -130645,7 +134993,7 @@ class UUWEPlayerAlertsViewModel : public UMVVMViewModelBase {
     UUWEAlertSequence* AlertToPlay;
 };
 
-class AUWEDoorBase : public AUWEGameplayActor {
+class AUWEDoorBase : public AUWEStaticGameplayActor {
     FMulticastInlineDelegate OnOpenChanged;
     bool bIsOpen;
     bool bWantsToOpen;
@@ -130804,9 +135152,10 @@ enum class EUWEDynamicItemSpawnRange {
     Short = 0,
     Medium = 1,
     Long = 2,
-    ExtraLong = 3,
-    Leviathan = 4,
-    EUWEDynamicItemSpawnRange_MAX = 5,
+    ExtraLongWPSafe = 3,
+    ExtraLong = 4,
+    Leviathan = 5,
+    EUWEDynamicItemSpawnRange_MAX = 6,
 };
 
 class UUUWEDynamicItemsSettings : public UDeveloperSettings {
@@ -130819,8 +135168,6 @@ struct FUWEDynamicItemInfo {
     double Timestamp;
     double LifeSpan;
     bool bRemoveIfOutOfRange;
-    bool bWasSimulatingPhysics;
-    AActor* Actor;
 };
 
 class UUWEDynamicItemsDiagnostic : public UUWEImGuiComponent {
@@ -130833,15 +135180,19 @@ class UUWEDynamicItemsManager : public UUWEServerWorldSubsystem {
     TMap<FGuid, AActor*> ActiveActorsByID;
     TMap<AActor*, FGuid> IDsByActor;
     TMap<AActor*, AUWEPlaceableProxy*> ActorsFromProxies;
+    UUWEProxyWorldSubsystem* ProxyWorldSubsystem;
 
     void GetActiveCountsByClassName(TMap<FString, int32_t>& ClassCounts);
+    void GetItemInfoForGuid(FGuid ID, bool& bIsValidGuid, FUWEDynamicItemInfo& OutInfo);
     int32_t GetNumActive();
     int32_t GetNumSaved();
     void GetSavedCountsByClassName(TMap<FString, int32_t>& ClassCounts);
+    bool IsGuidValidDynamicItem(FGuid ID);
     bool IsInRange(AActor* Actor);
     void OnActorDestroyed(AActor* DestroyedActor);
     void OnSavePerformed();
     static void RegisterActor(AActor* Actor);
+    static void RegisterActorAndSave(AActor* Actor);
     void Reset();
     void SetActorLifespan(AActor* Actor, float LifeSpan);
     void SetRemoveIfOutOfRange(AActor* Actor, bool bValue);
@@ -130864,6 +135215,7 @@ class AUWEPlaceableProxy : public AActor {
     FGuid Guid;
     TSoftClassPtr<AActor> ActorClass;
     bool bDisableProxyOnBeginPlay;
+    EUWEActorLifeCycleSpawnType SpawnType;
     UUWESaveComponent* SaveComponent;
     bool bShouldSpawnActorOnBeginPlay;
 
@@ -130940,6 +135292,59 @@ struct FUWEResourceDrop {
     TSoftClassPtr<AActor> ResourceClass;
     int32_t ResourcesToDrop;
     float DropChance;
+};
+
+struct FEMTTorsionComponentExtraInfo {
+    FText ExtraInfo;
+};
+
+class IUWEEMTTorsionComponentExtraInfoInterface : public UInterface {
+
+    FEMTTorsionComponentExtraInfo GetEMTPointExtraInfo() const;
+};
+
+class AUWEEMTTorsionPoint : public AActor {
+    FMulticastInlineDelegate OnApplyTorsion;
+    FMulticastInlineDelegate OnTorsionCancelled;
+    float PointVisualTurnSpeed;
+    FText NegativeTorsionStringKey;
+    FText PositiveTorsionStringKey;
+    AActor* InteractingActor;
+    UUWEAbilitySystemComponent* AbilitySystemComponent;
+    FGameplayTag TorsionedGCLoopTag;
+    FGameplayTag TorsionedFailLoopTag;
+    bool PosTorsionEnabled;
+    bool NegTorsionEnabled;
+    float VisualRotation;
+
+    void ApplyTorsion(float Multiplier, float DeltaTime);
+    void BP_SetLocalRotation(float NewRotation);
+    void ClearInteractingActor(AActor* InInstigator);
+    bool HasInteractingActor() const;
+    void NativeTorsionApplied(float Torsion, float DeltaTime, const AUWEEMTTorsionPoint* Point);
+    void OnRep_InteractingActor();
+    void SetInteractingActor(AActor* NewActor);
+    void SetTorsionEnabled_Neg(bool NewEnabled);
+    void SetTorsionEnabled_Pos(bool NewEnabled);
+    void UWEOnApplyTorsion__DelegateSignature(float Torsion, float DeltaTime, const AUWEEMTTorsionPoint* Point);
+    void UWEOnTorsionCancelled__DelegateSignature(const AUWEEMTTorsionPoint* Point);
+};
+
+class UUWEEMTViewModel : public UMVVMViewModelBase {
+    FMulticastInlineDelegate OnActiveEMTTorsionPointChanged;
+    bool bHasValidTarget;
+    FText NegativeTorsionString;
+    FText PositiveTorsionString;
+    bool bHasExtraInfo;
+    FText ExtraInfo;
+    TWeakObjectPtr<AUWEEMTTorsionPoint> ActivEMTTorsionPoint;
+    FUWETargetActor ActiveHoverActor;
+
+    AUWEEMTTorsionPoint* GetActiveEMTTorsionPoint() const;
+    FUWETargetActor GetActiveHoverActor() const;
+    void OnActiveEMTTorsionPointChanged__DelegateSignature(AUWEEMTTorsionPoint* NewActivEMTTorsionPoint);
+    void SetHoverActor(FUWETargetActor NewHoverActor, AUWEEMTTorsionPoint* EMTPoint);
+    static UUWEEMTViewModel* TryGetEMTViewModel(UObject* WorldContext);
 };
 
 class UUWEEdgeOfWorldHUDViewModel : public UMVVMViewModelBase {
@@ -131247,7 +135652,6 @@ class UUWEToolItemType : public UUWEEquippableItemType {
 };
 
 struct FUWEEventArray : public FFastArraySerializer {
-    UUWEEventTrackerComponent* Owner;
     TArray<FUWEEventEntry> Entries;
 };
 
@@ -131263,7 +135667,7 @@ struct FUWEEventKey {
 };
 
 class UUWEEventTrackerComponent : public UActorComponent {
-    FUWEEventArray ReplicatedEntries;
+    FMulticastInlineDelegate OnInitialStateReceived;
     FUWEEventArray Entries;
     TArray<FString> KeysMirroredForSave;
     TArray<int32_t> ValuesMirroredForSave;
@@ -131273,6 +135677,7 @@ class UUWEEventTrackerComponent : public UActorComponent {
     int32_t GetValue(FGameplayTag Verb, FGameplayTag Tag);
     int32_t GetValueAsset(FGameplayTag Verb, const UUWEPrimaryDataAssetBase* Asset);
     int32_t GetValueVerb(FGameplayTag Verb) const;
+    bool HasReceivedInitialState() const;
     void Notify(FGameplayTag Verb, FGameplayTag Tag, int32_t Value);
     void NotifyAsset(FGameplayTag Verb, const UUWEPrimaryDataAssetBase* Asset, int32_t Value);
     void NotifyAssetId(FGameplayTag Verb, FPrimaryAssetId AssetId, int32_t Value);
@@ -131292,6 +135697,13 @@ class UUWEEventTrackerDiagnostic : public UUWEImGuiComponent {
 
     void OnEventTrackerNotify(UUWEEventTrackerComponent* Tracker, FUWEEventKey Key, int32_t Value, bool IsNewKey);
     void OnEventTrackerSave(UUWEEventTrackerComponent* Tracker, float Duration);
+};
+
+class UUWEEventTrackerReplicatorComponent : public UActorComponent {
+
+    void ClientReceiveEntries(UUWEEventTrackerComponent* Tracker, const TArray<FUWEEventEntry> Entries);
+    void ClientReceiveSnapshotChunk(UUWEEventTrackerComponent* Tracker, const TArray<uint8_t> Chunk, int32_t CompressedSize, int32_t UncompressedSize);
+    void ServerRequestTracker(UUWEEventTrackerComponent* Tracker);
 };
 
 class UUWEEventTrackerStatics : public UBlueprintFunctionLibrary {
@@ -131414,7 +135826,7 @@ struct FUWEPlantItemActor {
     FUWEInventoryItem InventoryItem;
 };
 
-class AUWERegrowablePlant : public AUWEGameplayActor {
+class AUWERegrowablePlant : public AUWEStaticGameplayActor {
     UUWEHealthSetComponent* HealthSetComponent;
     UUWESaveComponent* SaveComponent;
     UStaticMeshComponent* StaticMeshComponent;
@@ -131450,13 +135862,15 @@ class UUWESeedData : public UUWEActorDataAsset {
 class UUWESeedGrowerComponent : public USceneComponent {
     FMulticastInlineDelegate OnSeedSpawned;
     FMulticastInlineDelegate OnSeedRemoved;
-    FMulticastInlineDelegate OnSeedPickedUp;
+    FMulticastInlineDelegate OnSeedPickedup;
     FMulticastInlineDelegate OnSeedDropped;
     FMulticastInlineDelegate OnSeedRipened;
     TSoftClassPtr<AActor> SeedClass;
     TArray<TSoftClassPtr<AActor>> SeedClassVariances;
     EUWESeedSpawnType SpawnType;
     bool bStartsGrown;
+    bool bAlwaysAllowHarvest;
+    bool bSpawnWithCollisionEnabled;
     bool HighPrioritySpawn;
     float SpawnRate;
     float SpawnTimeVariance;
@@ -131467,6 +135881,7 @@ class UUWESeedGrowerComponent : public USceneComponent {
     UUWESeedGrowerReplicatorComponent* Replicator;
     bool bInitiallySpawned;
     bool bSeedPresent;
+    bool bHarvestEnabled;
     UUWESaveHandle* SaveHandle;
     float SpawnTimerStartTime;
     int32_t SpawnedSeedClassIndex;
@@ -131478,6 +135893,7 @@ class UUWESeedGrowerComponent : public USceneComponent {
     UUWESeedProgressInteractComponent* SeedProgressInteractComponent;
     FVector SeedProgressScale;
 
+    bool GetHarvestEnabled() const;
     float GetRipenedAmount() const;
     AActor* GetSeedActor() const;
     float GetTimeRemaining() const;
@@ -131496,6 +135912,7 @@ class UUWESeedGrowerComponent : public USceneComponent {
     void SeedRipedDelegate__DelegateSignature(AActor* Seed);
     void SeedSpawnedDelegate__DelegateSignature(AActor* Seed);
     void SetGrowthRate(float NewGrowthRate);
+    void SetHarvestEnabled(bool bNewHarvestEnabled);
     bool ShowProgress() const;
     void SpawnSeed(bool bSpawnFullyRipened);
     void StartSpawnTimer();
@@ -131526,6 +135943,14 @@ class UUWESeedProgressInteractComponent : public USphereComponent {
     FString SeedProgressPrimaryHintKey;
 };
 
+enum class EFeedbackCategory {
+    General = 0,
+    BugTech = 1,
+    Translation = 2,
+    Content = 3,
+    EFeedbackCategory_MAX = 4,
+};
+
 struct FSaveInfo {
     FText SaveTimeMinutes;
     FText SaveTimestamp;
@@ -131534,7 +135959,7 @@ struct FSaveInfo {
 
 struct FUWEFeedbackRequest {
     FString Sentiment;
-    FString Response;
+    EFeedbackCategory Category;
     FString CustomMessage;
     FString ScreenshotUrl;
     FString LogUrl;
@@ -131546,10 +135971,11 @@ class UUWEFeedbackSubsystem : public UGameInstanceSubsystem {
     FMulticastInlineDelegate SaveInfoRetrievedHandle;
     UUWESaveGameSharingSubsystem* SaveGameSharingSubsystem;
 
+    void CancelFeedback();
     void OnSaveUploadCompleted(bool bSuccess, FSonarSaveGameResponse Response);
     void RequestLatestSave();
     void RequestScreenshot(bool ShowUI);
-    void SubmitFeedback(APlayerController* PC, FString Sentiment, FString Response, FString CustomMessage, bool bUploadSave, bool bUploadLog);
+    void SubmitFeedback(APlayerController* PC, FString Sentiment, EFeedbackCategory Category, FString CustomMessage, bool bUploadSave, bool bUploadLog);
 };
 
 enum class ESurveyStatus {
@@ -131584,6 +136010,101 @@ class UUWEFeedbackSurveyViewModel : public UMVVMViewModelBase {
     bool Initialize(UObject* WorldContext);
     void OnSurveysRequested(bool bSuccess, TArray<FSonarSurveyResponse> Response);
     void UpdateCompletedSurveys();
+};
+
+struct FUWEActiveFloodRateEffect {
+    FUWEFloodEffect Effect;
+    FUWEFloodRateEffectHandle Handle;
+};
+
+class AUWEBoxFloodVolume : public AActor {
+    UBoxVolumeComponent* RootFloodVolume;
+    UChildActorComponent* AirVolumeChildActorComponent;
+    UChildActorComponent* WaterVolumeChildActorComponent;
+    UUWESaveComponent* SaveComponent;
+    FUWEWaterLightSettings WaterLightingSettings;
+    FPostProcessSettings WaterPostProcessSettings;
+    FPostProcessSettings AirPostProcessSettings;
+    float NormalizedFloodHeight;
+    float MaxNormalizedFloodHeight;
+
+    float GetNormalizedFloodHeight() const;
+    void OnAirVolumeChildActorComponentCreate(AActor* InActor);
+    void OnFloodWatersDepleted();
+    void OnWaterVolumeChildActorComponentCreate(AActor* InActor);
+};
+
+struct FUWEFloodEffect {
+    float FloodRate;
+    FGameplayTagContainer EffectTags;
+    bool ShouldSaveLoad;
+};
+
+class IUWEFloodManager : public UInterface {
+
+    bool HasTagInFloodEffects(FGameplayTag Tag);
+    bool IsActiveHandle(FUWEFloodRateEffectHandle Handle);
+    FUWEFloodRateEffectHandle RegisterNewFloodEffect(FUWEFloodEffect FloodEffect);
+    void SetFloodHeight(float Height);
+    void SetNormalizedFloodHeight(float Height);
+    void UnregisterFloodEffect(FUWEFloodRateEffectHandle Handle);
+};
+
+class AUWEFloodPoint : public AActor {
+    UVolumeTrackerComponent* VolumeTracker;
+    UUWEAbilitySystemComponent* AbilitySystemComponent;
+    UUWESaveComponent* SaveComponent;
+    AActor* FloodManagerActor;
+    FUWEFloodEffect FloodEffect;
+    FGameplayTag UnderWaterCue;
+    FGameplayTag AboveWaterCue;
+    FGameplayTag ActiveCue;
+    bool bDeactivated;
+    FUWEFloodRateEffectHandle FloodEffectHandle;
+    TScriptInterface<IUWEFloodManager> FloodManager;
+
+    void Activate();
+    void Deactivate();
+    void OnRep_Deactivated();
+    void OnVolumeTypeChanged(EVolumeType VolumeType);
+};
+
+struct FUWEFloodRateEffectHandle {
+    int32_t Handle;
+};
+
+struct FUWEFloodTrackSynced {
+    bool IsValid;
+    double StartTime;
+    float FloodHeightAtStart;
+    float FloodRate;
+};
+
+class UUWEFloodVolumeDriver : public UActorComponent {
+    FMulticastInlineDelegate OnFillRateChanged;
+    float DefaultFillRate;
+    float MaxFillRate;
+    float DefaultFillHeightOffset;
+    float MaxFillHeight;
+    bool ClampMaxHeightToBounds;
+    bool ClampMinHeightToBounds;
+    TArray<FUWEActiveFloodRateEffect> ActiveFloodEffects;
+    int32_t CurrentReadyEffectHandle;
+    FUWEFloodTrackSynced SyncedFloodTrack;
+    UUWESaveHandle* SaveHandle;
+
+    float GetCurrentHeight() const;
+    float GetCurrentRate() const;
+    float GetMaxRate() const;
+    void OnFillRateChanged__DelegateSignature(float NewFillRate);
+    void OnRep_SyncedFloodTrack();
+    void RecalculatePathOnServer(double StartTime, float StartingHeight, float NewRate);
+};
+
+class IUWEFloodable : public UInterface {
+
+    FBoxSphereBounds GetFloodBounds() const;
+    void SetNormalizedFloodHeight(float NewHeight);
 };
 
 enum class EUWEFrontendMenuReturnReason {
@@ -131931,7 +136452,6 @@ class UUWEGameInstance : public UGameInstance {
 class AUWEGameModeBase : public AGameModeBase {
     FMulticastInlineDelegate OnPlayerJoined;
     AUWEPlayerStart* PlayerStart;
-    TMap<APlayerController*, AUWEStreamingSourceProxyActor*> TempPlayerSpawnStreamingProxies;
     EUWEVoiceChatMode VoiceChatMode;
 
     AUWEPlayerStart* GetPlayerStart() const;
@@ -131974,20 +136494,7 @@ class UUWEGameTimeCustomSaveInfo : public UUWESaveGameCustomInfoBase {
     int32_t GameDays;
 };
 
-class AUWEGameplayActor : public AActor {
-    UUWEAbilitySystemData* AbilitySystemData;
-    UUWEAbilitySystemComponent* UWEAbilitySystemComponent;
-
-    UUWEAbilitySystemComponent* GetASC() const;
-};
-
-class AUWEGameplayCharacter : public ACharacter {
-    UUWEAbilitySystemComponent* UWEAbilitySystemComponent;
-
-    UUWEAbilitySystemComponent* GetASC() const;
-};
-
-class AUWEGameplayPawn : public APawn {
+class AUWEGameplayBaseActor : public AActor {
     UUWEAbilitySystemComponent* UWEAbilitySystemComponent;
 
     UUWEAbilitySystemComponent* GetASC() const;
@@ -132048,8 +136555,11 @@ class AUWEPlayerStart : public APlayerStart {
 class AUWESpectatorPawn : public ASpectatorPawn {
 };
 
-class AUWEStreamingSourceProxyActor : public AActor {
-    UWorldPartitionStreamingSourceComponent* StreamingSourceComponent;
+class AUWEStaticGameplayActor : public AActor {
+    UUWEAbilitySystemData* AbilitySystemData;
+    UUWEAbilitySystemComponent* UWEAbilitySystemComponent;
+
+    UUWEAbilitySystemComponent* GetASC() const;
 };
 
 enum class EUWEEffectActivationThreshold {
@@ -132370,7 +136880,8 @@ enum class UWEParamFetchFunction {
     Scale = 9,
     Energy = 10,
     Oxygen = 11,
-    UWEParamFetchFunction_MAX = 12,
+    SurfaceType = 12,
+    UWEParamFetchFunction_MAX = 13,
 };
 
 struct FUWEReplicatedCueData : public FFastArraySerializerItem {
@@ -132493,9 +137004,11 @@ class UUWEGameplayTimeComponent : public UActorComponent {
 
 class UUWEADGBroadcastComponent_Bool : public UUWEActorDataBroadcastComponent {
     FUWEActorDataChange_Bool CurrentBoolChange;
+    TSoftObjectPtr<UUWEStoryGoal> AutoEnabledWorldStoryGoal;
 
     bool GetValue() const;
     void OnRep_CurrentBoolChange();
+    void OnStoryGoalUnlocked(UUWEStoryGoal* UnlockedStoryGoal, AActor* ReceivingActor);
     void StartBoolChange(const FUWEActorDataChange_Bool& DataChange);
 };
 
@@ -132585,6 +137098,7 @@ struct FUWESimulationTickEvent {
 
 class UUWEAbilityTask_UpdateGravitize : public UAbilityTask {
     FMulticastInlineDelegate OnCancelled;
+    FGameplayTag GravitizeCueTag;
     TWeakObjectPtr<AActor> GravitizeableActor;
     FVector Offset;
 
@@ -132595,16 +137109,41 @@ class UUWEAbilityTask_UpdateGravitize : public UAbilityTask {
 };
 
 class UUWEGravitizeableData : public UUWEActorDataAsset {
+    bool bShouldShowToolHint;
+    bool bDestroyOnGravitize;
+    TArray<TSoftClassPtr<UGameplayEffect>> TargetGrantedEffects;
     TArray<TSoftClassPtr<UGameplayEffect>> GrantedEffects;
     TArray<TSoftClassPtr<UGameplayAbility>> GrantedAbilities;
+    FGameplayTag GravitizeStartCue;
+    FGameplayTag GravitizeDropCue;
+    FGameplayTag GravitizeShootCue;
+    FGameplayTag GravitizeLoopCue;
+    TSoftObjectPtr<UUWEStoryGoal> StoryGoal;
+    FVector Offset;
 
     static UUWEGravitizeableData* GetGravitizeableDataForActor(AActor* Actor);
+    static void UnlockGravitizeableStoryGoal(AActor* ForPlayer, AActor* GravitizeableActor);
+};
+
+class AUWEGravitizeableDoor : public AUWEStaticGameplayActor {
+    float MaxAngle;
+    bool bReverseDirection;
+    float CurrentAngle;
+    UUWESaveComponent* SaveComponent;
+    USceneComponent* Hinge;
+    UStaticMeshComponent* DoorMesh;
+    float SwingInterpSpeed;
+    UUWESaveHandle* SaveHandle;
+
+    void OnRep_CurrentAngle();
+    void SetCurrentAngle(float NewAngle);
 };
 
 class UUWEGravitizeableStatics : public UBlueprintFunctionLibrary {
 
     static TArray<FGameplayAbilitySpecHandle> GrantGravitizeableAbilities(AActor* GravitizeableActor, AActor* TargetActor);
-    static TArray<FActiveGameplayEffectHandle> GrantGravitizeableEffects(AActor* GravitizeableActor, AActor* TargetActor);
+    static TArray<FActiveGameplayEffectHandle> GrantGravitizeableEffects(AActor* SourceActor, AActor* TargetActor, TArray<TSoftClassPtr<UGameplayEffect>> GrantedEffects);
+    static AActor* ReplaceWorldPopActorWithDynamicActor(AActor* Actor);
 };
 
 class UUWEDiagnosticsDiagnostic : public UUWEImGuiComponent {
@@ -132750,10 +137289,12 @@ class UUWEInputActionSettings : public UObject {
     TSoftObjectPtr<UInputAction> NoaSelectAction;
     TSoftObjectPtr<UInputAction> KeybindingsClearInput;
     TSoftObjectPtr<UInputAction> KeybindingsResetInputAction;
+    TSoftObjectPtr<UInputAction> DialoguePlaybackAction;
     TSoftObjectPtr<UInputAction> OpenConsoleAction;
     TSoftObjectPtr<UInputAction> CameraDistanceCloser;
     TSoftObjectPtr<UInputAction> CameraDistanceFarther;
     TSoftObjectPtr<UInputAction> SetLabelAction;
+    TSoftObjectPtr<UInputAction> CollapseChassisAction;
     TSoftObjectPtr<UInputAction> DrumTuneUp;
     TSoftObjectPtr<UInputAction> DrumTuneDown;
     TSoftObjectPtr<UInputAction> DrumA;
@@ -132771,6 +137312,10 @@ class UUWEInputActionSettings : public UObject {
     TSoftObjectPtr<UInputAction> SelectNextCameraAction;
     TSoftObjectPtr<UInputAction> DropItemAction;
     TSoftObjectPtr<UInputAction> ActivateBioAbilityAction;
+    TSoftObjectPtr<UInputAction> IngameFeedbackAction;
+    TSoftObjectPtr<UInputAction> IngameFeedbackGamepadAction;
+    TSoftObjectPtr<UInputAction> TadpoleLightAction;
+    TSoftObjectPtr<UInputAction> SeafrogDashAction;
 };
 
 class UUWEInputModifierAdjustForFrametime : public UInputModifier {
@@ -132784,6 +137329,10 @@ class UUWEInputModifierConditionalDecelerate : public UInputModifier {
 
 class UUWERemappableInputActionsSettings : public UDeveloperSettings {
     TArray<TSoftObjectPtr<UInputMappingContext>> InputMappings;
+    int32_t ControlSchemeVersion;
+    FText ControlsResetTitle;
+    FText ControlsResetMessage;
+    TSoftObjectPtr<UTexture2D> ControlsResetIcon;
 };
 
 class UUWEHoverTargetDebugger : public UUWEImGuiComponent {
@@ -132792,6 +137341,7 @@ class UUWEHoverTargetDebugger : public UUWEImGuiComponent {
 class IUWEHoveredName : public UInterface {
 
     FText GetHoveredName() const;
+    float GetHoveredNameDistance() const;
 };
 
 class UUWEInteractComponent : public UActorComponent {
@@ -132865,12 +137415,19 @@ enum class ETextOverrideType {
     ETextOverrideType_MAX = 3,
 };
 
+enum class EUWEActorLifeCycleSpawnType {
+    Default = 0,
+    StaticProxy = 1,
+    EUWEActorLifeCycleSpawnType_MAX = 2,
+};
+
 enum class EUWEMovementComponentInfluenceType {
     Force = 0,
     Acceleration = 1,
     Impulse = 2,
     Velocity = 3,
-    EUWEMovementComponentInfluenceType_MAX = 4,
+    None = 4,
+    EUWEMovementComponentInfluenceType_MAX = 5,
 };
 
 class IInteractable : public UInterface {
@@ -132899,15 +137456,36 @@ class IKnifeTarget : public UInterface {
     void KnifeHit(AController* Controller, APawn* Pawn);
 };
 
+class IUWEAIPawnPatrolSpline : public UInterface {
+};
+
 class IUWEActorLifeCycle : public UInterface {
 
     void HandleDynamicItemDespawned();
     void HandleDynamicItemDestroyed();
+    void HandleDynamicItemPostSpawn(EUWEActorLifeCycleSpawnType SpawnType);
+    void HandleDynamicItemPreSpawn(EUWEActorLifeCycleSpawnType SpawnType);
 };
 
 class IUWECarryableActorInterface : public UInterface {
 
     bool IsCarryDisabled(AActor* ForActor);
+};
+
+class IUWEDeconstructionBlockerInterface : public UInterface {
+
+    bool HasContentsBlockingDeconstruction();
+};
+
+class IUWEGravitizeMovementHandler : public UInterface {
+
+    void HandleGravitizeMovement(float DeltaTime, const FVector& TargetLocation, const AActor* CausingActor);
+};
+
+class IUWEGravitizeableInterface : public UInterface {
+
+    void StartGravitize(AActor* Instigator);
+    void StopGravitize(AActor* Instigator);
 };
 
 class UUWEInterfacesStatics : public UBlueprintFunctionLibrary {
@@ -133057,6 +137635,7 @@ class AUWEBaseItem : public AActor {
     FMulticastInlineDelegate OnSetLifeSpanDelegate;
     UUWEChaosPhysicsController* PhysicsController;
     UVolumeTrackerComponent* VolumeTrackerComponent;
+    UUWEAssetDataComponent* AssetDataComponent;
     FMulticastInlineDelegate OnPostPickupItem;
     float UWEItemMaxAutoPickupTime;
     float UWEItemMagnetismInterpSpeed;
@@ -133146,6 +137725,7 @@ class UUWEEquipmentComponent : public UActorComponent {
     bool CanEquipFromWorld(AUWEBaseItem* Equippable, FGameplayTag& Reason);
     USceneComponent* GetAttachComponent() const;
     AUWEBaseItem* GetEquippableInSlot(FGameplayTag SlotTag);
+    TArray<AUWEBaseItem*> GetEquippedItems() const;
     AUWEBaseItem* GetEquippedTool();
     UUWEInventoryComponent* GetOwnerInventory();
     UUWEToolbarComponent* GetOwnerToolbar() const;
@@ -133204,6 +137784,7 @@ class UUWEInventoryComponent : public UActorComponent {
     bool bDespawned;
     bool bAllowMultipleUnique;
     FGameplayTagContainer AllowedTags;
+    FGameplayTagContainer ProhibitedTags;
     int32_t InventoryId;
     bool AllowAddingAnyItems;
     float InteractionCancelDistance;
@@ -133497,7 +138078,7 @@ class IUWEToolInterface : public UInterface {
     float GetToolAmmoPercent();
     UUWEItemType* GetToolAmmoType();
     AUWEBaseItem* ReleaseToolAmmo();
-    FUWEInventoryItem ReplaceToolAmmo(FUWEInventoryItem NewAmmo);
+    FUWEInventoryItem ReplaceToolAmmo(const FUWEInventoryItem& NewAmmo);
 };
 
 class UUWEToolbarComponent : public UActorComponent {
@@ -133572,6 +138153,9 @@ class UUWEToolbarComponent : public UActorComponent {
     void SetEquippingAllowed(bool bInEquippingAllowed);
     void SetNumSlots(int32_t NewNumSlots);
     void UnEquipEquippedTool();
+};
+
+class UUWEToolbarDebugger : public UUWEImGuiComponent {
 };
 
 struct FUWEToolbarItem {
@@ -133667,6 +138251,7 @@ class UUWELightingManagerSubsystem : public UUWENetModeTrackingWorldSubsystem {
     static UUWELightingManagerSubsystem* Get(const UObject* WorldContextObject);
     static int32_t GetMaxNumShadowCastingLightsByScalability();
     static float GetUpdateFrequencyDelta();
+    void MarkAsNonManaged(ULightComponentBase* InLight);
     void SetUpdateFrequency(float NewUpdateFrequency);
 };
 
@@ -133796,8 +138381,8 @@ struct FUWEDynamicRandomFloatRangeConfig {
 };
 
 struct FUWEIntBounds {
-    FIntVector min;
-    FIntVector max;
+    FIntVector Min;
+    FIntVector Max;
 };
 
 class UUWEMathBlueprintLibrary : public UBlueprintFunctionLibrary {
@@ -133854,24 +138439,55 @@ class UUWETransformedShapeComponent : public UPrimitiveComponent {
     FUWEShapeTransformed GetShape();
 };
 
-class UUWEMercunaNavExclusionVolumeComponent : public UActorComponent {
-    bool RebuildAutomatically;
-    bool BoundCalculationIncludeNonColliding;
-    bool BoundCalculationIncludeFromChildActors;
-    AMercunaNavExclusionVolume* ExclusionVolumeActor;
-
-    void CreateVolume();
-    void DestroyVolume();
-    AMercunaNavExclusionVolume* GetExclusionVolumeActor() const;
-    bool IsVolumeCreated() const;
-    void RebuildNavigationData();
+enum class EUWEMercunaMoveAsyncActionType {
+    None = 0,
+    ActorToActor = 1,
+    ActorToLocation = 2,
+    LocationToActor = 3,
+    LocationToLocation = 4,
+    EUWEMercunaMoveAsyncActionType_MAX = 5,
 };
 
-class UUWEMercunaSubsystem : public UWorldSubsystem {
+class UUWEBTDecorator_Mercuna3D_Navigable : public UBTDecorator {
+    FBlackboardKeySelector SourceActor;
+    FBlackboardKeySelector Destination;
+};
 
-    AMercunaNavGraph2D* FindClosestNavGraph2D(const FVector& position, const FMercunaAgentType& AgentType, float SearchRadius);
+class UUWEMercunaMoveAsyncAction : public UAbilityTask {
+    FMulticastInlineDelegate OnMovementUpdate;
+    FMulticastInlineDelegate OnArrived;
+    FMulticastInlineDelegate OnFailure;
+    TWeakObjectPtr<AActor> StartActor;
+    TWeakObjectPtr<AActor> EndActor;
+    TWeakObjectPtr<AMercunaNavOctree> NavOctree;
+    UMercunaSmoothPath* MercunaPath;
+
+    static UUWEMercunaMoveAsyncAction* MoveFromActorToActor(UGameplayAbility* OwningAbility, AMercunaNavOctree* _NavOctree, float _NavigationRadius, AActor* _StartActor, AActor* _EndActor, float _EndDistance, float _Speed, float _PathMaxAcceleration, float _MaxPathLength, bool _UsePartialPath);
+    static UUWEMercunaMoveAsyncAction* MoveFromActorToActorWithBestNavOctree(UGameplayAbility* OwningAbility, float _NavigationRadius, AActor* _StartActor, AActor* _EndActor, float _EndDistance, float _Speed, float _PathMaxAcceleration, float _MaxPathLength, bool _UsePartialPath);
+    static UUWEMercunaMoveAsyncAction* MoveFromActorToLocation(UGameplayAbility* OwningAbility, AMercunaNavOctree* _NavOctree, float _NavigationRadius, AActor* _StartActor, const FVector& _EndLocation, float _EndDistance, float _Speed, float _PathMaxAcceleration, float _MaxPathLength, bool _UsePartialPath);
+    static UUWEMercunaMoveAsyncAction* MoveFromActorToLocationWithBestNavOctree(UGameplayAbility* OwningAbility, float _NavigationRadius, AActor* _StartActor, const FVector& _EndLocation, float _EndDistance, float _Speed, float _PathMaxAcceleration, float _MaxPathLength, bool _UsePartialPath);
+    static UUWEMercunaMoveAsyncAction* MoveFromLocationToActor(UGameplayAbility* OwningAbility, AMercunaNavOctree* _NavOctree, float _NavigationRadius, const FVector& _StartLocation, AActor* _EndActor, float _EndDistance, float _Speed, float _PathMaxAcceleration, float _MaxPathLength, bool _UsePartialPath);
+    static UUWEMercunaMoveAsyncAction* MoveFromLocationToActorWithBestNavOctree(UGameplayAbility* OwningAbility, float _NavigationRadius, const FVector& _StartLocation, AActor* _EndActor, float _EndDistance, float _Speed, float _PathMaxAcceleration, float _MaxPathLength, bool _UsePartialPath);
+    static UUWEMercunaMoveAsyncAction* MoveFromLocationToLocation(UGameplayAbility* OwningAbility, AMercunaNavOctree* _NavOctree, float _NavigationRadius, const FVector& _StartLocation, const FVector& _EndLocation, float _EndDistance, float _Speed, float _PathMaxAcceleration, float _MaxPathLength, bool _UsePartialPath);
+    static UUWEMercunaMoveAsyncAction* MoveFromLocationToLocationWithBestNavOctree(UGameplayAbility* OwningAbility, float _NavigationRadius, const FVector& _StartLocation, const FVector& _EndLocation, float _EndDistance, float _Speed, float _PathMaxAcceleration, float _MaxPathLength, bool _UsePartialPath);
+    void OnMercunaPathUpdated(uint8_t PathEvent);
+};
+
+struct FUWEMercunaNavExclusionUpdate {
+};
+
+class UUWEMercunaStatic : public UBlueprintFunctionLibrary {
+
+    static void DrawDebugPath(UMercunaPath* MercunaPath, FLinearColor Color, float Lifetime, uint8_t DepthPriority, float Thickness);
+};
+
+class UUWEMercunaSubsystem : public UTickableWorldSubsystem {
+    TArray<FUWEMercunaNavExclusionUpdate> PostponedNavExclusionUpdates;
+
+    AMercunaNavGraph2D* FindClosestNavGraph2D(const FVector& Position, const FMercunaAgentType& AgentType, float SearchRadius);
     FVector GetClosestPointToVolume(AMercunaNavVolume* Volume, const FVector& Location);
-    void RebuildQueriedChangesInAllNavGraphs();
+    void OnAnyBaseChanged(AUWESculpturalBaseActor* SculpturalBaseActor, const FUWECellUpdateList& CellUpdates);
+    void OnProxyUpdateFinished(AUWESculpturalBaseProxy* SculpturalBaseProxy, EUWEProxyUpdateType UpdateType);
 };
 
 class UUWEMercunaSurfaceNavigationComponent : public UMercunaSurfaceNavigationComponent {
@@ -133910,6 +138526,8 @@ struct FFindWallResult {
     TWeakObjectPtr<UPhysicalMaterial> PhysMaterial;
     FVector_NetQuantize Normal;
     float Traction;
+    float FacingAngle;
+    float SignedFacingAngle;
 };
 
 struct FSubmarineInput {
@@ -133931,6 +138549,7 @@ class UUWECharacterMovementComponent : public UUWECharacterMovementComponentBase
     float HeightChangeTransitionTime;
     float BuoyancyForce;
     float SurfaceUpwardsFriction;
+    float MaxWadeDepth;
     bool PushImpactedObjectAlongFloor;
     UCapsuleComponent* CapsuleComponent;
 
@@ -134101,6 +138720,7 @@ class UUWESubmersibleMovementComponent : public UUWEVehicleMovementComponent {
     float WaterGravityMultiplier;
     bool bCanEverClimb;
     float ClimbWallDistance;
+    float MaxClimbFacingAngle;
     bool bBlockClimbing;
     float MaxWalkAcceleration;
     float MaxSwimAcceleration;
@@ -134111,6 +138731,10 @@ class UUWESubmersibleMovementComponent : public UUWEVehicleMovementComponent {
     FMulticastInlineDelegate OnCapsuleHeightChanged;
 
     void CapsuleHeightChanged__DelegateSignature(float HalfHeight);
+    static float ComputeSignedWallFacingAngle(const FVector& Facing, const FVector& WallNormal);
+    static float ComputeWallFacingAngle(const FVector& Facing, const FVector& WallNormal);
+    float GetSignedWallFacingAngle() const;
+    float GetWallFacingAngle() const;
 };
 
 class UUWEVehicleMovementComponent : public UUWECharacterMovementComponentBase {
@@ -134124,6 +138748,19 @@ class UUWEBaseMovementMode : public UBaseMovementMode {
 };
 
 struct FUWEMovementInputs : public FMoverDataStructBase {
+};
+
+class UUWEMovementMode_SubmersiblePhysics : public UChaosMovementMode {
+    TArray<uint8_t> PassThroughObjectTypes;
+    bool bPassThroughKinematicBodies;
+    TArray<uint8_t> ImmovableAgainstObjectTypes;
+    float ThrustAcceleration;
+    float LinearDeceleration;
+    float AngularDeceleration;
+    float YawAcceleration;
+    FRotator MoveInputOffset;
+    float MaxSpeed;
+    float MaxAngularSpeed;
 };
 
 class UUWEMovementMode_Water : public UUWEBaseMovementMode {
@@ -134141,11 +138778,12 @@ class UUWEMovementMode_Water : public UUWEBaseMovementMode {
     float RotateYawSpeed;
     float RotationAcceleration;
     float RotationDeceleration;
-    float CollisionDeflection;
+    float CollisionSelfDeflection;
+    TArray<uint8_t> DeflectableObjectChannels;
+    float DeflectionStrengthScale;
 };
 
 class UUWEMovementSettings : public UObject {
-    FName InWaterMovementModeName;
     FGameplayTag InWaterTag;
 };
 
@@ -134411,11 +139049,12 @@ struct FNotificationData {
 class UUWEMessageBoxAsync : public UBlueprintAsyncActionBase {
     FMulticastInlineDelegate Confirm;
     FMulticastInlineDelegate Cancel;
+    TSoftObjectPtr<UTexture2D> Image;
 
     void Close(bool bCancel);
     void OnCancel();
     void OnConfirm();
-    static UUWEMessageBoxAsync* ShowMessageBox(UObject* WorldContextObject, FText Message, FText Title, EUWEMessageBoxType Type);
+    static UUWEMessageBoxAsync* ShowMessageBox(UObject* WorldContextObject, FText Message, FText Title, EUWEMessageBoxType Type, TSoftObjectPtr<UTexture2D> Image);
 };
 
 class UUWEMessageBoxViewModel : public UMVVMViewModelBase {
@@ -134423,6 +139062,7 @@ class UUWEMessageBoxViewModel : public UMVVMViewModelBase {
     FText Text;
     EUWEMessageBoxType Type;
     UWorld* World;
+    TSoftObjectPtr<UTexture2D> Image;
     UClass* WidgetClass;
     FMulticastInlineDelegate OnConfirm;
     FMulticastInlineDelegate OnCancel;
@@ -134486,6 +139126,7 @@ class UUWENotificationViewModel : public UMVVMViewModelBase {
     FText Text;
     FText ButtonText;
     UInputAction* InputAction;
+    UInputAction* ModifierInputAction;
     FString InputActionString;
     EUWENotificationType Type;
     TSoftObjectPtr<UUWEPrimaryDataAssetBase> DataAsset;
@@ -134673,6 +139314,7 @@ struct FUWEAttachmentState {
     EUWEAttachmentInterpolateToSocketStage InterpolateToSocketStage;
     EUWEAttachmentAnimationStage AnimationStage;
     bool AwaitingDetachmentByAnimMontageNotify;
+    USkeletalMeshComponent* MontageSkeletalMeshComponent;
     FVector AttachmentPreviousLocation;
     bool Client_NeedsServerConfirmation;
     double StateChangeTime;
@@ -134707,6 +139349,7 @@ struct FUWEENetworkedAttachmentConfig {
     FUWENetworkedAttachmentAnimationConfig DetachAnimationConfig;
     bool ChangeInputMappingContext;
     TArray<TSoftClassPtr<UGameplayAbility>> GrantedAbilities;
+    TArray<TSoftClassPtr<UGameplayEffect>> GrantedEffects;
     UInputMappingContext* InputMappingContext;
     EUWEENetworkedAttachmentVelocityCalculation VelocityCalculation;
     FGameplayTagContainer GrantedTagsForAttachment;
@@ -134798,6 +139441,7 @@ class AUWEPawnAttachmentOverlapTrigger : public AActor {
 class UUWEPawnAttachmentOwner : public UActorComponent {
     TMap<FName, FUWEENetworkedAttachmentConfig> Configs;
     bool bSetChildCollisionToQueryOnly;
+    bool bAllowAttachWhileSimulatingPhysics;
     TArray<FUWEAttachmentState> States;
     FUWEAttachmentReplicationStateArray ReplicationStates;
     TArray<FUWEAttachmentStateSaveData> StateSaveData;
@@ -134976,6 +139620,77 @@ struct FUWEScalabilityQualityLevels {
     int32_t clouds_quality;
 };
 
+struct FIndexBlock {
+};
+
+class AUWEFoliageProxy : public AActor {
+    UUWEPhysicalFoliagePlantDefinition* PlantDefinition;
+    UStaticMeshComponent* ProxyMesh;
+    UUWEPhysicalFoliagePoseableMesh* SkeletalMeshComp;
+    FUWEPhysicalFoliageSkinnedMeshData ComponentData;
+
+    void RefreshComponentData();
+    void ToggleSkinnedMesh(bool NewShow);
+};
+
+struct FUWEPhysFoliageNiagaraSystemsTracker {
+    UNiagaraSystem* NiagaraSystem;
+    UNiagaraComponent* NiagaraComponent;
+    TArray<UUWEPhysicalFoliagePoseableMesh*> PlantComponents;
+};
+
+class UUWEPhysicalFoliagePlantDefinition : public UDataAsset {
+    UStaticMesh* ProxyMesh;
+    USkinnedAsset* SkeletalMesh;
+    bool bUseSkeleton;
+    UNiagaraSystem* FoliageSystem;
+    float SimulationDistanceOverride;
+    UStaticMesh* Root;
+    UStaticMesh* Middle;
+    UStaticMesh* End;
+    int32_t MiddleSegmentCount;
+};
+
+class UUWEPhysicalFoliagePoseableMesh : public UPoseableMeshComponent {
+    AUWEFoliageProxy* FoliageProxy;
+};
+
+struct FUWEPhysicalFoliageSkeletonBoneCache {
+};
+
+struct FUWEPhysicalFoliageSkinnedMeshData {
+    UUWEPhysicalFoliagePoseableMesh* Component;
+    int32_t PoolStartIndex;
+    UNiagaraSystem* NiagaraSystem;
+};
+
+class UUWEPhysicalFoliageSubsystem : public ULocalPlayerSubsystem {
+    TMap<USkinnedAsset*, FUWEPhysicalFoliageSkeletonBoneCache> CachedBoneNames;
+    FUWESkeletalFoliageFixedIndexAllocator IndexPool;
+    int32_t MaxBonesBudget;
+    TArray<bool> InActiveStates;
+    TArray<FVector> InPositions;
+    TArray<FQuat> InRotations;
+    TArray<int32_t> InClusterID;
+    TArray<FVector> OutPositions;
+    TArray<FQuat> OutRotations;
+    TArray<USkinnedAsset*> SkinnedMeshes;
+    TArray<FUWEPhysFoliageNiagaraSystemsTracker> NiagaraSystemsTracker;
+    float ProxyCutoffDistance;
+
+    bool CheckProxyDistance(FUWEPhysicalFoliageSkinnedMeshData& ComponentData) const;
+    void DeRegisterFoliageProxy(FUWEPhysicalFoliageSkinnedMeshData& ComponentData);
+    int32_t GetSkinnedMeshID(USkinnedAsset* Asset);
+    void ReadBoneTransforms(UNiagaraComponent* NiagaraComponent, TArray<FVector>& PositionArray, TArray<FQuat>& RotationArray);
+    void RegisterFoliageProxy(FUWEPhysicalFoliageSkinnedMeshData& ComponentData);
+    void SleepMesh(FUWEPhysicalFoliageSkinnedMeshData& ComponentData);
+    void WakeMesh(FUWEPhysicalFoliageSkinnedMeshData& ComponentData);
+    void WriteInitialBoneTransforms(FUWEPhysFoliageNiagaraSystemsTracker& NiagaraTracker);
+};
+
+struct FUWESkeletalFoliageFixedIndexAllocator {
+};
+
 enum class EUWEChaosPhysicsControllerBuoyancyMode {
     None = 0,
     PhysicsFormula = 1,
@@ -134985,11 +139700,13 @@ enum class EUWEChaosPhysicsControllerBuoyancyMode {
 
 class UUUWEPhysicsBPLibrary : public UBlueprintFunctionLibrary {
 
+    static void AddExternalInfluenceToActor(AActor* Actor, EUWEMovementComponentInfluenceType InfluenceType, const FVector& Value);
+    static void AddExternalVelocityToActor(AActor* Actor, FVector Velocity, float MaxActorVolume, bool ScaleWithMaxActorVolume);
     static bool ApproximateConeTrace(const UObject* WorldContextObject, const FVector& Start, const FVector& Direction, const float Distance, const float Angle, const TArray<uint8_t>& ObjectTypes, TArray<AActor*>& OutOverlappingActors, const TArray<AActor*>& ActorsToIgnore, const TArray<uint8_t>& BlockingObjectTypes);
     static bool FindTeleportSpotAroundObstacle(const UObject* WorldContextObject, AActor* Target, AActor* Obstacle, bool TestOnlyObstacleRootCollision, bool TestCurrentTargetLocation, FVector& OutTeleportLocation, bool Debug);
     static UUWEChaosPhysicsController* GetOrAddPhysicsController(AActor* Target, bool bAddVolumeTracker);
     static bool LineRetraceComplex(FHitResult InputHit, FHitResult& Hit, uint8_t TraceChannel);
-    static bool SphereOverlapBlockingTestByProfile(const UObject* WorldContextObject, FName ProfileName, const FVector& position, const float& SphereRadius, const TArray<AActor*>& IgnoreActors);
+    static bool SphereOverlapBlockingTestByProfile(const UObject* WorldContextObject, FName ProfileName, const FVector& Position, const float& SphereRadius, const TArray<AActor*>& IgnoreActors);
 };
 
 class UUWEChaosPhysicsController : public UActorComponent {
@@ -135004,21 +139721,24 @@ class UUWEChaosPhysicsController : public UActorComponent {
     bool WeldedBodiesDoNotAffectRequiredBuoyancy;
     float BespokeBuoyancyAcceleration;
     bool SimulateOnlyAroundLoadedCollision;
+    TSet<FName> WorldPartitionGrids;
     float WorldPartitionQueryInterval;
     float WorldPartitionQueryRadiusMult;
 
     void AddAcceleration(const FVector& Acceleration);
     void AddForce(const FVector& Force);
-    void AddForceAtPosition(const FVector& Force, const FVector& position);
+    void AddForceAtPosition(const FVector& Force, const FVector& Position);
     void AddImpulse(const FVector& Impulse);
-    void AddImpulseAtPosition(const FVector& Impulse, const FVector& position);
+    void AddImpulseAtPosition(const FVector& Impulse, const FVector& Position);
     void AddVelocity(const FVector& Velocity);
     void ForceToSleep();
     void ForceToWake();
+    float GetBespokeBuoyancyAcceleration();
     FBox GetBodyBounds() const;
     FVector GetBodySize() const;
     bool GetIsPhysicsEnabled() const;
     void OnVolumeTypeChanged(EVolumeType VolumeType);
+    void SetBespokeBuoyancyAcceleration(float InBespokeBuoyancyAcceleration);
     void SetEnvironmentSettings(const FUWEChaosPhysicsControllerEnvironmentSettings& EnvironmentSetting);
     void SetPhysicsEnabled(bool Enabled);
 };
@@ -135030,16 +139750,18 @@ struct FUWEChaosPhysicsControllerEnvironmentSettings {
 
 class UUWECollisionImpactComponent : public UActorComponent {
     bool IsEnabled;
+    bool DisableApplyingForces;
     FName ColliderTag;
+    float CoefficientOfRestitution;
     bool BounceOffStaticObjects;
     TArray<FUWECollisionImpactGameplayCue> ImpactGameplayCues;
-    float CoefficientOfRestitution;
     float SelfMassMult;
     float SelfVelocityMult;
     float MaxAchievableVelocity;
     FMulticastInlineDelegate OnCollisionImpact;
 
     void OnHitCallback(UPrimitiveComponent* SelfComponent, AActor* OtherActor, UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit);
+    void SetEnabled(bool NewIsEnabled);
 };
 
 struct FUWECollisionImpactGameplayCue {
@@ -135052,19 +139774,41 @@ struct FUWECollisionImpactGameplayCue {
 struct FUWECollisionImpactObjectData {
 };
 
+class UUWEKinematicShoveComponent : public UActorComponent {
+    TArray<uint8_t> ShoveObjectTypes;
+    float ShoveSpeedMultiplier;
+    float MaxShoveSpeed;
+    float DepenetrationTime;
+    float LookAheadTime;
+    UPrimitiveComponent* ShapeComponent;
+
+    void SetShapeComponent(UPrimitiveComponent* InShapeComponent);
+};
+
 class UUWEOverlapDetectorComponent : public UActorComponent {
     bool DefaultEnabled;
     FName OverlapColliderTag;
     bool ProcessOverlapsOnTick;
+    bool AsyncOverlapQueries;
+    bool EmulateNativeOverlapEvents;
+    TArray<FUWEOverlapDetectorComponentAsyncCollider> AsyncColliders;
+    FMulticastInlineDelegate OnBeginOverlapEvent;
+    FMulticastInlineDelegate OnEndOverlapEvent;
 
     void Enable(bool Enable);
     void OnComponentBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32_t OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
     void OnComponentEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32_t OtherBodyIndex);
 };
 
+struct FUWEOverlapDetectorComponentAsyncCollider {
+    UPrimitiveComponent* Collider;
+    TMap<TWeakObjectPtr<UPrimitiveComponent>, TWeakObjectPtr<AActor>> OverlappingComponents;
+};
+
 struct FUWEOverlapDetectorComponentOverlap {
     UPrimitiveComponent* OverlappedComponent;
     TWeakObjectPtr<AActor> Actor;
+    TWeakObjectPtr<UPrimitiveComponent> OtherComp;
     bool IsOverlapped;
 };
 
@@ -135100,6 +139844,7 @@ class UUWEPhysicsHandleComponent : public UPhysicsHandleComponent {
 };
 
 class UUWERestoreRotationComponent : public UActorComponent {
+    bool bDisableWhileNotSimulating;
     EVolumeType OnlyInVolumeType;
     bool RestorePitch;
     float PitchAngle;
@@ -135113,13 +139858,18 @@ class UUWERestoreRotationComponent : public UActorComponent {
 };
 
 class UUWESweepTestEnforceComponent : public UUWEOverlapDetectorComponent {
+
+    TArray<AActor*> GetOverlappedActors() const;
 };
 
 class UUWEVisibilityOverlapDetectorComponent : public UActorComponent {
     FName OverlapColliderTag;
+    FName VisibilityTargetTag;
     uint8_t TraceChannel;
     FMulticastInlineDelegate OnDetected;
     FMulticastInlineDelegate OnUndetected;
+    UPrimitiveComponent* OverlapCollider;
+    UPrimitiveComponent* VisibilityTarget;
     TSet<TWeakObjectPtr<UPrimitiveComponent>> DetectedComponents;
     TSet<TWeakObjectPtr<UPrimitiveComponent>> VisibleComponents;
 
@@ -135326,17 +140076,30 @@ class UUWEPlayerCustomizationItemPatternSwapDA : public UUWEPlayerCustomizationI
     FColor UISwatchColorRight;
 };
 
+class UUWEPlayerCustomizationItemTextureSwapDA : public UUWEPlayerCustomizationItemDA {
+    FName ParameterName;
+    TSoftObjectPtr<UTexture> Texture;
+};
+
 struct FUWEPlayerCustomizationLinkedMesh {
     EUWEPlayerCustomizationPartType PartType;
     TSoftObjectPtr<USkeletalMesh> MeshAsset;
 };
 
+struct FUWEPlayerCustomizationParameter {
+    FName Name;
+    float Value;
+};
+
 struct FUWEPlayerCustomizationSet {
     TArray<TSoftObjectPtr<UUWEPlayerCustomizationItemDA>> Parts;
     TArray<TSoftObjectPtr<UUWEPlayerCustomizationItemPatternSwapDA>> MaterialSwaps;
+    TArray<TSoftObjectPtr<UUWEPlayerCustomizationItemTextureSwapDA>> TextureSwaps;
+    TArray<FUWEPlayerCustomizationParameter> Parameters;
     FString CharacterName;
     TSoftObjectPtr<UTexture2D> UIImage;
     TSoftObjectPtr<UTexture2D> Icon;
+    FName MorphTargetName;
 };
 
 class UUWEPlayerCustomizationSetDA : public UUWEPrimaryDataAssetBase {
@@ -135350,6 +140113,7 @@ class UUWEPlayerCustomizationSubsystem : public ULocalPlayerSubsystem {
 class IUWEPlayerCustomizationTargetInterface : public UInterface {
 
     USkeletalMeshComponent* GetMeshForPart(EUWEPlayerCustomizationPartType PartType);
+    void UpdateCustomizationFromSetFinished();
 };
 
 enum class EUWEPlayerReadyDependencies {
@@ -135421,12 +140185,14 @@ class UUWEPowerGeneratorSimulation : public UUWEPowerNodeSimulation {
     float BasePowerGeneration;
     float PowerGenerationScale;
 
+    float GetBasePowerGeneration() const;
     void SetBasePowerGeneration(float NewBasePowerGen);
 };
 
 class UUWEPowerNodeComponent : public UActorComponent {
     FMulticastInlineDelegate OnDirectLinkAdded;
     FMulticastInlineDelegate OnDirectLinkRemoved;
+    FMulticastInlineDelegate OnPowerSystemChanged;
     FMulticastInlineDelegate OnInitNewPowerSimulation;
     bool bProximityTransmissionEnabled;
     float TransmissionRadius;
@@ -135468,6 +140234,7 @@ class UUWEPowerNodeComponent : public UActorComponent {
     void OnRep_DirectLinks();
     void OnRep_PowerSystem();
     void OnTickSimulation();
+    void RemoveFromSimulation();
     void SetProximityTransmissionEnabled(bool Enabled);
     void UpdatePowerSystem(int32_t NewStructureId);
 };
@@ -135631,6 +140398,7 @@ class UUWEPoweredApplianceComponent : public UUWEPowerNodeComponent {
     bool CanConsumePowerInstant(float Amount) const;
     float GetContinuousPowerDrain() const;
     bool GetIsPowered() const;
+    bool IsPowerOverridden() const;
     void OnPoweredStateChanged__DelegateSignature(bool NewIsPowered);
     void OnRep_IsPowered();
     void SetContinuousPowerDrain(const float PowerDrain);
@@ -135662,6 +140430,98 @@ class AUWEPrototypeActor : public AActor {
     UUWEPhysicalSetComponent* PhysicalSetComponent;
 
     void UpdateMaxSpeed();
+};
+
+struct FUWEOffsetComponent {
+    UPrimitiveComponent* Component;
+    FTransform CachedTransform;
+};
+
+class IUWEProxyWorldAwareInterface : public UInterface {
+
+    void OnActorAddedToProxyWorld(AUWEProxyWorldHostActor* ProxyWorldHost);
+};
+
+class AUWEProxyWorldHostActor : public AActor {
+    FMulticastInlineDelegate OnActorAdded;
+    FMulticastInlineDelegate OnActorRemoved;
+    FUWEProxyWorldId ProxyWorldId;
+    FTransform RealWorldTransform;
+    AActor* ProxyWorldOwnerActor;
+    TArray<FUWEOffsetComponent> OffsetComponents;
+    TArray<ULightComponent*> OffsetLights;
+    TArray<UUWECameraComponent*> OffsetCameras;
+    TSet<TWeakObjectPtr<AActor>> AddedActorsInProxySpace;
+    bool bRequiresReadyState;
+    bool bIsProxyWorldReady;
+
+    void AddActorToProxy(AActor* Actor);
+    bool GetIsWorldReady() const;
+    FUWEProxyWorldId GetProxyWorldId() const;
+    AActor* GetProxyWorldOwnerActor() const;
+    FTransform GetRealWorldTransform() const;
+    bool GetRequiresReadyState() const;
+    void NetMulticast_AddReplicatedActorToProxySpace(AActor* Actor);
+    void NetMulticast_RemoveReplicatedActorFromProxySpace(AActor* Actor);
+    void OnActorRegisteredNewComponent(AActor* Actor, UActorComponent* Component);
+    void OnRegisteredActorEndPlay(AActor* Actor, uint8_t EndPlayReason);
+    void OnRepProxyWorldId();
+    void RemoveActorFromProxy(AActor* Actor);
+    void ServerAddReplicatedActorToProxy(AActor* Actor);
+    void ServerRemoveReplicatedActorFromProxy(AActor* Actor);
+    void SetProxyWorldOwnerActor(AActor* OwnerActor);
+    void SetRealWorldTransform(const FTransform& Transform);
+    void SetWorldReady(bool bIsWorldReady);
+    void TeleportActorBackToWorldSpace(AActor* Actor);
+    void TeleportActorIntoProxySpace(AActor* Actor);
+};
+
+struct FUWEProxyWorldId {
+    FIntVector2 Cell;
+};
+
+class UUWEProxyWorldInternalActorMapper : public UActorComponent {
+    UClass* TargetClass;
+    FName ComponentTag;
+    bool bRetryUpdateObjectMapping;
+    UObject* CachedMappedObject;
+
+    UObject* GetMappedObject() const;
+};
+
+class IUWEProxyWorldMapped : public UInterface {
+
+    void OnProxyWorldActorMapped(UObject* CorrespondingObject);
+};
+
+struct FUWEProxyWorldPreRegisteredActorList {
+    TArray<AActor*> Actors;
+};
+
+struct FUWEProxyWorldSaveData {
+    FTransform RealWorldTransform;
+    bool bRequiresReadyState;
+};
+
+class UUWEProxyWorldSubsystem : public UWorldSubsystem {
+    TMap<FUWEProxyWorldId, AUWEProxyWorldHostActor*> ProxyWorldActors;
+    TMap<FUWEProxyWorldId, FUWEProxyWorldSaveData> SavedProxyWorldData;
+    TMap<FUWEProxyWorldId, FUWEProxyWorldPreRegisteredActorList> PreRegisteredActors;
+    TArray<AUWEProxyWorldHostActor*> OffsetActors;
+    UUWESaveHandle* SaveHandle;
+
+    static AUWEProxyWorldHostActor* GetActorProxyWorld(AActor* Actor);
+    static FTransform GetActorRealWorldTransform(AActor* Actor);
+    static FTransform GetActorTransformInProxySpace(AActor* Actor);
+    AUWEProxyWorldHostActor* GetProxyWorldHost(FUWEProxyWorldId WorldId) const;
+    FVector GetRealWorldLocation(const FVector& Location);
+    static bool IsActorInProxyWorld(AActor* Actor);
+    static bool IsValidProxyWorldId(const FUWEProxyWorldId& WorldId);
+    FUWEProxyWorldId RegisterNewProxyWorldHost(AActor* ProxyWorldOwner, const FTransform& RealWorldTransform, const bool bRequiresReadyState);
+    void UpdateProxyWorldAssociationForActorTeleport(const FVector& PreviousLocation, AActor* Actor);
+};
+
+class UUWELeviathanRangeTracker : public UUWERangeTracker {
 };
 
 class UUWEListenPlayerInRange : public UBlueprintAsyncActionBase {
@@ -135752,11 +140612,11 @@ class UMaterialExpressionClipOutput : public UMaterialExpressionCustomOutput {
 };
 
 class UMaterialExpressionDistanceToNearestMediaVolume : public UMaterialExpression {
-    FExpressionInput position;
+    FExpressionInput Position;
 };
 
 class UMaterialExpressionInsideMediaVolume : public UMaterialExpression {
-    FExpressionInput position;
+    FExpressionInput Position;
     FExpressionInput Bias;
     float BiasValue;
 };
@@ -135891,15 +140751,6 @@ enum class EUWESaveHandleUpgradeResult {
     FailedCatastrophic = 2,
     Success = 3,
     EUWESaveHandleUpgradeResult_MAX = 4,
-};
-
-enum class EUWESaveSlotFilter {
-    Standalone = 0,
-    ListenServer = 1,
-    CloudHosted = 2,
-    AnyMultiplayer = 3,
-    Any = 4,
-    EUWESaveSlotFilter_MAX = 5,
 };
 
 enum class EUWESaveSystemInitResult {
@@ -136047,6 +140898,16 @@ struct FUWESaveContainerInfoReadContext {
 
 struct FUWESaveDataReadOnlyContext {
     UUWESaveGame* SaveGame;
+};
+
+struct FUWESaveFileInspection {
+    UUWESaveGameCollection* Collection;
+    TArray<UUWESaveGame*> DeserializedSaveGames;
+};
+
+class UUWESaveFilesDiagnostic : public UUWEImGuiComponent {
+    USaveGame* SelectedSaveContents;
+    TArray<FUWESaveFileInspection> Inspections;
 };
 
 class UUWESaveGame : public USaveGame {
@@ -136297,6 +141158,7 @@ class UUWESaveGameSharingSubsystem : public UGameInstanceSubsystem {
     void InternalLoadSaveDataCompleted(FString SlotName, TArray<uint8_t>& Data, FUWESaveGameCollectionInfo& Info);
     bool IsOperationPending();
     void OnCancelSaveGameTransferCommand(const TArray<FString>& Args);
+    void OnDownloadSaveGameAndRunCommand(const TArray<FString>& Args);
     void OnDownloadSaveGameCommand(const TArray<FString>& Args);
     void OnUploadSaveGameCommand(const TArray<FString>& Args);
     void StartSaveGameDownload(FString SaveId);
@@ -136334,7 +141196,6 @@ class UUWESaveGameSubsystem : public UGameInstanceSubsystem {
     TMap<AActor*, FGuid> PendingGuids;
 
     static FDateTime GetLastSaveToDiscTimeStamp();
-    bool IsCurrentSaveDirty() const;
     static TArray<FUWESaveGameCollectionInfo> ScanForExistingSaves(FString GameMode, FString LevelName, const EUWESaveGameNetMode NetMode);
 };
 
@@ -136364,7 +141225,10 @@ class UUWESaveGameUploadViewModel : public UMVVMViewModelBase {
 };
 
 class UUWESaveGamesTab : public UUWESaveGameDiagnosticTab {
+    TArray<UTexture2D*> ThumbnailTextures;
     UUWEGameTimeCustomSaveInfoStub* GameTimeInfoObj;
+
+    void OnUpgradeCompleted(bool bResult);
 };
 
 class UUWESaveHandle : public UObject {
@@ -136477,6 +141341,7 @@ class UUWESaveSystemSettings : public UDeveloperSettings {
     uint8_t AutoSaveThumbnailFrequency;
     float SaveBackupPeriodInMinutes;
     bool bSaveBackupsEnabled;
+    FText DefaultDisplayName;
 
     static int32_t GetDurationInSecondsToWaitAfterLastSavePromptSaveOnExit();
 };
@@ -136504,7 +141369,7 @@ class UUWEScreenshotDiagnostic : public UUWEImGuiComponent {
     UTexture2D* ThumbnailTexture;
 };
 
-class UUWEScreenshotReadback : public UUWEServerWorldSubsystem {
+class UUWEScreenshotReadback : public UTickableWorldSubsystem {
 };
 
 struct FUWESlotInfoSimple {
@@ -136705,7 +141570,8 @@ enum class EUWEBaseLockFlags {
     UWEBaseLockFlags_Hard = 2,
     UWEBaseLockFlags_EmbeddedActor = 4,
     UWEBaseLockFlags_LockedByGhost = 8,
-    UWEBaseLockFlags_MAX = 9,
+    UWEBaseLockFlags_ExteriorActor = 16,
+    UWEBaseLockFlags_MAX = 17,
 };
 
 enum class EUWEBuilderRemovalMode {
@@ -136864,11 +141730,6 @@ struct FSerializedEditAction {
     TArray<uint8_t> BinaryData;
 };
 
-struct FSerializedSlotRules {
-    FIntVector Slot;
-    FUWERuntimeAdjacentModuleRules Rules;
-};
-
 struct FSupportPriorityElement {
     int32_t VerticalPriority;
     float HorizontalStrength;
@@ -136915,6 +141776,7 @@ struct FUWEAllowedPieces {
 };
 
 class UUWEBaseCellLockComponent : public UActorComponent {
+    FUWECoordinateSet OriginalEditedCells;
     FGuid BaseGUID;
     int32_t LockGroupID;
     FGuid OwnerGuid;
@@ -136924,6 +141786,7 @@ class UUWEBaseCellLockComponent : public UActorComponent {
     FIntVector GetCenterCell() const;
     FGameplayTag GetCenterCellBrushType() const;
     TSet<FIntVector> GetLockedCells() const;
+    TSet<FIntVector> GetOriginalEditedCells() const;
     void OnBasesReplicated();
     void OnRep_BaseGuid();
     void OnRep_OwnerGuid();
@@ -136933,6 +141796,7 @@ class UUWEBaseDecorator : public UUWEPrimaryDataAssetBase {
     TMap<FIntVector, FUWEAllowedPieces> Pieces;
     FIntVector SeedCell;
     bool AffectsLegality;
+    bool IgnoreInteriorLocks;
     FVector Offset;
     FQuat RelativeRotation;
     TSoftClassPtr<AActor> DecoratorActor;
@@ -136940,6 +141804,7 @@ class UUWEBaseDecorator : public UUWEPrimaryDataAssetBase {
     FGameplayTag DecoratorLayer;
     int32_t Priority;
     bool Enabled;
+    bool BlockedByLocks;
 };
 
 class IUWEBaseEditAction : public UInterface {
@@ -136977,6 +141842,7 @@ class UUWEBaseModule : public UUWEPrimaryDataAssetBase {
     TArray<FUWEBuildAheadCollisions> BuildAheadCollisions;
     TSet<FIntVector> BuildaheadRequiredEmptyCells;
     TArray<FUWEModuleGhostMesh> GhostMeshes;
+    TArray<FUWECollisionMesh> CollisionOnlyMeshes;
     FUWEOverlapMesh OverlapMesh;
     FVector MeshOffset;
     FUWEBaseModuleRuleGenParams RuleGenerationParams;
@@ -137036,6 +141902,9 @@ struct FUWEBaseModuleVariant {
 };
 
 class UUWEBasePieceMatchingSubsystem : public UEngineSubsystem {
+    UUWESculpturalBaseRulesData* RulesData;
+
+    static UUWESculpturalBaseRulesData* GetRulesData();
 };
 
 class AUWEBaseRefundActor : public AActor {
@@ -137141,6 +142010,7 @@ struct FUWEBrushTypeSettings {
     bool UsesFacingDirectionsForSolve;
     bool DisableDefaultOverlap;
     bool IsAdditive;
+    FGameplayTag TypeAliasForDeconstruct;
 };
 
 struct FUWEBuildAheadCollisions {
@@ -137149,6 +142019,8 @@ struct FUWEBuildAheadCollisions {
     FGameplayTagContainer AffectedItemBrushes;
     FIntVector HitCoords;
     FIntVector Normal;
+    bool OverrideEditedCells;
+    TSet<FIntVector> EditedCellsOverride;
     bool OverrideSelectionSize;
     FUWESelectionSize SelectionSizeOverride;
     bool OverridePieceRotation;
@@ -137200,6 +142072,11 @@ class UUWEChangeVariantEditAction : public UObject {
     int32_t IndexIncrement;
 
     static UUWEChangeVariantEditAction* Create(AUWESculpturalBaseActor* base, FGameplayTag BrushType, int32_t IndexIncrement, FString AnalyticsActionName);
+};
+
+struct FUWECollisionMesh {
+    UStaticMesh* Mesh;
+    bool IgnoreForAutoRuleGeneration;
 };
 
 struct FUWEConstructionProgressMaterial {
@@ -137435,6 +142312,7 @@ class AUWESculpturalBaseActor : public AActor {
     bool IsIndividualGrid;
     FVector IndividualGridLockingDirection;
     bool GeneratePowerSystemsForStructures;
+    FGameplayTag EditLayer;
     UUWESavedBaseData* InitialBaseData;
     TMap<FIntVector, FUWESculpturalBaseCell> CellMap;
     int32_t NumSavedCells;
@@ -137467,6 +142345,7 @@ class AUWESculpturalBaseActor : public AActor {
     UUWESculpturalBaseSerializationWorker* SerializationWorker;
 
     void BroadcastMarkPropsRemovedByBase(const TArray<FUWERemovedProp> PropsToRemove);
+    void DeferredSpawnDecorator(int32_t ToSpawnID);
     void ForceFullBaseUpdate(bool ForInitialSetup, bool UpdateCells, bool UpdateProxies);
     TArray<AActor*> GetActorsAttachedToStructure(uint8_t StructureId) const;
     void GetActorsOfClassAttachedToStructure(UClass* Class, uint8_t StructureId, TArray<AActor*>& OutActors) const;
@@ -137527,6 +142406,7 @@ class UUWESculpturalBaseModuleSettings : public UObject {
     TSoftObjectPtr<UMaterialInstance> PlayerBlockingHighlightMaterial;
     float BlockingHighlightFadeInDuration;
     float BlockingHighlightFadeOutDuration;
+    TArray<FName> BlockingHighlightExcludedComponentTags;
     TMap<TSoftObjectPtr<UMaterialInterface>, FUWEConstructionProgressMaterial> ConstructionProgressMaterialOverrides;
     TSoftObjectPtr<UMaterialInterface> ModuleEditorVisualizeMaterial;
     TSoftObjectPtr<UStaticMesh> CellOverlapMesh;
@@ -137594,16 +142474,34 @@ class UUWESculpturalBaseProxyStreamingSubsystem : public UUWEServerWorldSubsyste
 class UUWESculpturalBaseRuleConfig : public UObject {
     TMap<TSoftObjectPtr<UUWEBaseModule>, uint32_t> ModuleToVersionNumber;
     uint32_t VersionHash;
-    TArray<FUWESerializedBasePieceRules> SerializedRules;
-    TArray<FUWESerializedBaseBrushTypePieceHashes> SerializedHashes;
-    TMap<FUWERuntimeBaseModulePieceID, FUWEModuleRuleset> PieceIdToRuleset;
-    TMap<FGameplayTag, FUWEPiecesByHash> PiecesByHashByBrushType;
-    TArray<FUWESerializedDecorators> SerializedDecorators;
 
     static void LoadRules();
 };
 
+class UUWESculpturalBaseRulesData : public UUWEPrimaryDataAssetBase {
+    TMap<FUWERuntimeBaseModulePieceID, FUWEModuleRuleset> PieceIdToRuleset;
+    TMap<FGameplayTag, FUWEPiecesByHash> PiecesByHashByBrushType;
+    TMap<FUWEBaseModulePieceID, FUWEDecoratorCandidates> PieceIDToDecorator;
+    TArray<FUWERuntimeBaseModulePieceID> SerializedRulesetsIds;
+    TArray<FUWEModuleRuleset> SerializedRulesets;
+    TArray<FUWESerializedBaseBrushTypePieceHashes> SerializedHashes;
+    TArray<FUWEBaseModulePieceID> SerializedDecoratorIds;
+    TArray<FUWEDecoratorCandidates> SerializedDecorators;
+};
+
 class UUWESculpturalBaseSerializationWorker : public UObject {
+};
+
+class AUWESculpturalBaseSpawner : public AActor {
+    FMulticastInlineDelegate OnSculpturalBaseSpawned;
+    TSoftClassPtr<AUWESculpturalBaseActor> InitialPieceActorClass;
+    bool bHasSpawnedBase;
+    FGuid BaseNetworkGUID;
+    AUWESculpturalBaseActor* SculpturalBaseActor;
+    UUWESaveComponent* SaveComponent;
+
+    void OnBaseRegisteredWithSubsystem(AUWESculpturalBaseActor* base);
+    void OnSculpturalBaseSpawned__DelegateSignature(AUWESculpturalBaseActor* base);
 };
 
 class UUWESculpturalBaseWorldSubsystem : public UWorldSubsystem {
@@ -137718,11 +142616,6 @@ struct FUWESerializedBasePieceHashes {
     TArray<FUWERuntimeModuleMatch> Matches;
 };
 
-struct FUWESerializedBasePieceRules {
-    FString PieceIdString;
-    TArray<FString> RulesArray;
-};
-
 struct FUWESerializedDecorators {
     FUWEBaseModulePieceID PieceId;
     FUWEDecoratorCandidates Decorators;
@@ -137791,7 +142684,7 @@ class UUWEUpdateProgressReporter : public UObject {
 };
 
 struct FUWEVertexData {
-    FVector position;
+    FVector Position;
     FVector Normal;
 };
 
@@ -137869,6 +142762,9 @@ class AUWESerializedLevelSequenceActor : public AReplicatedLevelSequenceActor {
     void OnSequencePlay();
 };
 
+class UUWESignificanceManagerSubsystem : public UTickableWorldSubsystem {
+};
+
 enum class ESkeletalMeshScalabilityGroup {
     Misc = 0,
     Resource = 1,
@@ -137886,6 +142782,7 @@ class UUWESkeletalMeshComponentManaged : public USkeletalMeshComponentBudgeted {
     int32_t ReducedWork_UpdateRate;
     int32_t ReducedWork_EvaluationRate;
     int32_t ReducedWork_BaseNonRenderedUpdateRate;
+    bool bDisableSimulatePhysicsUpdates;
     bool ReducedWork_SimulatePhysics;
 
     bool IsShowingSkeletal() const;
@@ -138039,6 +142936,7 @@ class UUWESmoketestComp : public UActorComponent {
     void ClientCheckConnectedResponse();
     void ClientCheckServerLogIncludesResponse(bool bSuccess, FString SearchString, bool bExcludes);
     void ClientCheckServerLogMaxOccurrencesResponse(bool bSuccess, int32_t MaxOccurrences, int32_t FoundOccurrences, FString SearchString, const TArray<FString> FoundLines);
+    void ClientConsoleCommand(FString Command);
     void DoServerExit();
     UUWESmoketestSubsystem* GetSubsystem();
     void ServerCheckBuildNumber(int32_t ClientBuildNumber);
@@ -138287,6 +143185,7 @@ class UUWEMultiplayerHostedSessionViewModel : public UMVVMViewModelBase {
 };
 
 class UUWEOnlineSessionSubsystem : public UCommonSessionSubsystem {
+    bool bNotifyPlatformMultiplayerFeaturesInUse;
     UUWESearchSessionResult* PendingInvite;
     UUWESearchSessionResult* InProgressJoin;
     bool bUsePresenceDefault;
@@ -139666,7 +144565,7 @@ enum class ETriggeredNotificationTriggerType {
 
 class UUWETriggeredNotificationData : public UUWEPrimaryDataAssetBase {
     FText TriggeredNotificationText;
-    UInputAction* InputAction;
+    TSoftObjectPtr<UInputAction> InputAction;
     FString InputActionString;
     float Duration;
     ETriggeredNotificationTriggerType TriggerType;
@@ -139684,10 +144583,13 @@ class UUWETriggeredNotificationData : public UUWEPrimaryDataAssetBase {
     int32_t RemovalCount;
     TSoftObjectPtr<UUWEStoryGoal> RemovalStoryGoal;
     float RemovalTimeSeconds;
-    UClass* TargetActorClass;
+    TSoftClassPtr<AActor> TargetActorClass;
     float SearchRadius;
     FVector Offset;
     TArray<TSoftClassPtr<AActor>> VisibilityCheckActorsToIgnore;
+
+    UInputAction* ResolveInputAction() const;
+    UClass* ResolveTargetActorClass() const;
 };
 
 class IUWETriggeredNotificationOverActorInterface : public UInterface {
@@ -139844,7 +144746,7 @@ class UUWEBuildInfo : public UBlueprintFunctionLibrary {
 
 struct FUWECachedActorHiddenState {
     TWeakObjectPtr<AActor> TargetActor;
-    TMap<int32_t, bool> ComponentVisibilityMap;
+    TMap<TWeakObjectPtr<USceneComponent>, bool> ComponentVisibilityMap;
 };
 
 class UUWECachedActorHiddenStateFunctionLibrary : public UBlueprintFunctionLibrary {
@@ -139912,6 +144814,7 @@ class UUWEUtilitiesBPLibrary : public UBlueprintFunctionLibrary {
     static USceneComponent* FindSocketOwnerComponentOnActor(const AActor* Actor, const FName& SocketName);
     static bool ForceModify(AActor* Actor);
     static void ForceUpdateOverlaps(UPrimitiveComponent* PrimitiveComponent);
+    static FName GetActorFolderPath(AActor* Actor);
     static TArray<AActor*> GetComponentChildActorsOfType(USceneComponent* ParentComponent, UClass* Type);
     static FString GetCurrentLogfileCopy();
     static TArray<float> GetCustomDataForIndex(UInstancedStaticMeshComponent* Component, int32_t Index);
@@ -139932,6 +144835,7 @@ class UUWEUtilitiesBPLibrary : public UBlueprintFunctionLibrary {
     static FVector RandomPointInSphere(FVector Center, float Radius);
     static FVector RandomPointOnSphere(FVector Center, float Radius);
     static FVector RandomPointWithinCircles(FVector Center, float InnerCircleRadius, float OuterCircleRadius);
+    static void SetActorFolderPath(AActor* Actor, FName FolderPath);
     static void SetComponentIsEditorOnly(USceneComponent* Component, const bool bIsEditorOnly);
     static void SetCustomDataValueForAllInstances(UInstancedStaticMeshComponent* Component, TSet<int32_t> Indices, const int32_t NewValueIndex, const float NewValue);
     static void SetPixelProgrammableDistance(UStaticMeshComponent* StaticMeshComponent, const float Distance);
@@ -139951,6 +144855,7 @@ class UUWEUtilitiesStatics : public UBlueprintFunctionLibrary {
     static TSet<FString> ActiveReleases(bool bForceRefresh);
     static TSet<FString> AllReleases(bool bForceRefresh);
     static void FlushNetDormancyIfNecessary(AActor* Actor);
+    static void GetAllBlockingHits(TArray<FHitResult>& OutHits, const UObject* WorldContextObject, FVector Start, const FVector& End, uint8_t TraceChannel, TArray<AActor*> ActorsToIgnore);
     static UPrimitiveComponent* GetComponentWithMaxBounds(const TArray<UPrimitiveComponent*>& Components);
     static UWorld* GetMainPlayWorld();
     static TArray<FString> GetPublishedInReleaseOptions();
@@ -139961,32 +144866,10 @@ class UUWEUtilitiesStatics : public UBlueprintFunctionLibrary {
     static void LobbyReached();
 };
 
-enum class EUWEChassisState {
-    Collapsed = 0,
-    Deployed = 1,
-    Collapsing = 2,
-    Deploying = 3,
-    EUWEChassisState_MAX = 4,
-};
-
 enum class EUWEVehicleMovementType {
     Submersible = 0,
     Exosuit = 1,
     EUWEVehicleMovementType_MAX = 2,
-};
-
-class AUWEVehicleChassis : public AUWECarryableActor {
-    UStaticMesh* CollapsedCollision;
-    UStaticMesh* DeployedCollision;
-    USceneComponent* CollapsedComponent;
-    USceneComponent* DeployedComponent;
-    UUWEAbilitySystemComponent* AbilitySystemComponent;
-    EUWEChassisState ChassisState;
-    UUWEVehicleChassisData* ChassisData;
-
-    void Collapse();
-    void Deploy();
-    void OnRep_ChassisState(EUWEChassisState OldChassisState);
 };
 
 class UUWEVehicleChassisData : public UUWEActorDataAsset {
@@ -140321,7 +145204,8 @@ class UVolumeTrackerComponent : public USceneComponent {
 enum class EBiomeBlendType {
     XYZ = 0,
     XYSeperateZ = 1,
-    EBiomeBlendType_MAX = 2,
+    XYSeparateZ = 2,
+    EBiomeBlendType_MAX = 3,
 };
 
 enum class EBiomeRegionType {
@@ -140344,6 +145228,11 @@ class UUWEBiomeMapComponent : public USceneComponent {
     FVector4 WorldToBiomeMapScaleAndOffset;
 };
 
+class UUWEBiomeNode : public UObject {
+    TWeakObjectPtr<UUWEBiomeVolumeComponent> Biome;
+    TArray<UUWEBiomeNode*> Children;
+};
+
 class UUWEBiomePostProcessComponent : public UPostProcessComponent {
 };
 
@@ -140352,6 +145241,7 @@ class UUWEBiomeTrackerSubsystem : public UTickableWorldSubsystem {
     TArray<UUWEBiomeVolumeComponent*> Volumes;
     UMaterialParameterCollection* BiomeMaterialParameterCollection;
     UNiagaraParameterCollection* BiomeNiagaraParameterCollection;
+    UUWEBiomeNode* RootNode;
 };
 
 class UUWEBiomeVolumeComponent : public USceneComponent {
@@ -140377,6 +145267,7 @@ class AUWEWaterBiomeRegionActor : public AActor {
     UStaticMesh* InternalWaterPlaneMesh;
     TArray<FName> UserDefinedProperties;
 
+    FTransform GetBoundsTransform() const;
     void RecreateMaterials();
     void SetAirLightSettings();
     void SetWaterFogOpacityWeight(float Value);
@@ -140818,6 +145709,169 @@ class UUWESplineWorldForceVisualizer : public UActorComponent {
     FColor Color;
 };
 
+enum class EUWEWorldInteractionForceApplicationMode {
+    Continuous = 0,
+    Impulse = 1,
+    EUWEWorldInteractionForceApplicationMode_MAX = 2,
+};
+
+enum class EUWEWorldInteractionForceType {
+    Uniform = 0,
+    RadialOutward = 1,
+    EUWEWorldInteractionForceType_MAX = 2,
+};
+
+enum class EUWEWorldInteractionForceWriteMode {
+    Additive = 0,
+    Override = 1,
+    EUWEWorldInteractionForceWriteMode_MAX = 2,
+};
+
+enum class EUWEWorldInteractionSourceShape {
+    Sphere = 0,
+    Capsule = 1,
+    EUWEWorldInteractionSourceShape_MAX = 2,
+};
+
+enum class EUWEWorldInteractionSourceTransformMode {
+    Owner = 0,
+    Socket = 1,
+    EUWEWorldInteractionSourceTransformMode_MAX = 2,
+};
+
+struct FUWEInteractionSourceHistory {
+};
+
+class UUWENiagaraDataInterfaceWorldInteractionSources : public UNiagaraDataInterface {
+    int32_t MaxSources;
+};
+
+struct FUWETrackedInteractionSource {
+    TWeakObjectPtr<UActorComponent> Source;
+};
+
+struct FUWEWorldInteractionConstantForceSettings {
+    EUWEWorldInteractionForceType Type;
+    EUWEWorldInteractionForceWriteMode WriteMode;
+    FVector LocalDirection;
+    float Strength;
+    float MaxVelocity;
+    float Falloff;
+    int32_t Priority;
+};
+
+class UUWEWorldInteractionFXConfig : public UPrimaryDataAsset {
+    UNiagaraSystem* SolverSystem;
+    UNiagaraParameterCollection* WorldInteractionNPC;
+    UMaterialParameterCollection* WorldInteractionMPC;
+    float FineHistorySafetyCells;
+    float FineHistoryBlendCells;
+    FUWEWorldInteractionFXGridConfig FineGrid;
+    FUWEWorldInteractionFXGridConfig CoarseGrid;
+};
+
+class UUWEWorldInteractionFXForceSourceComponent : public UActorComponent {
+    bool bEnabled;
+    TArray<FUWEWorldInteractionForcePoint> InjectionPoints;
+    bool bDebugDraw;
+
+    float GetBurstTimeNormalized() const;
+    FTransform GetPointTransformWS(const FUWEWorldInteractionForcePoint& Point) const;
+    void SetAllPointsActive(bool bNewActive);
+    void SetEnableAsBurst(float Lifetime);
+    void SetPointDirectionWS(FName SocketName, FVector LookAtDirection, int32_t Index);
+    void SetPointEnabled(const FName& SocketName, bool bNewEnabled, int32_t Index);
+    void SetPointFalloff(const FName& SocketName, float NewFalloff, int32_t Index);
+    void SetPointRadius(const FName& SocketName, float NewRadius, int32_t Index);
+    void SetPointRelativeLocation(const FName& SocketName, FVector InDelta, int32_t Index);
+    void SetPointStrength(const FName& SocketName, float NewStrength, int32_t Index);
+};
+
+struct FUWEWorldInteractionFXGridConfig {
+    bool bEnabled;
+    FVector SimGridExtents;
+    float TargetVoxelSize;
+    float GridCenterOffsetZ;
+    FVector DynamicWindLocalPivot;
+    float RecenterThresholdXY;
+    float RecenterThresholdZ;
+    float GridSourceCullPadding;
+    int32_t MaxSphereSourcesPerGrid;
+    FName NiagaraNumCellsXName;
+    FName NiagaraNumCellsYName;
+    FName NiagaraNumCellsZName;
+    FName NiagaraSimGridExtentsName;
+    FName NiagaraLocalPivotName;
+    FName NiagaraGridCenterName;
+    FName NiagaraGridOffsetName;
+    FName NiagaraSkipUpdateName;
+    FName NiagaraGridShiftCellsName;
+    FName NiagaraWorldInteractionSourceDIName;
+    FName NiagaraEmitterName;
+    FName MPCWorldGridExtentsName;
+    FName MPCDynamicWindLocationName;
+    FName MPCLocalPivotName;
+    FName MPCHistoryAnchorName;
+    FName MPCHistoryParamsName;
+};
+
+class UUWEWorldInteractionFXSettings : public UDeveloperSettings {
+    TSoftObjectPtr<UUWEWorldInteractionFXConfig> DefaultConfig;
+    TSoftObjectPtr<UUWEWorldInteractionFXConfig> LowConfig;
+    TSoftObjectPtr<UUWEWorldInteractionFXConfig> MediumConfig;
+    TSoftObjectPtr<UUWEWorldInteractionFXConfig> HighConfig;
+    TSoftObjectPtr<UUWEWorldInteractionFXConfig> EpicConfig;
+    TSoftObjectPtr<UUWEWorldInteractionFXConfig> CinematicConfig;
+};
+
+class UUWEWorldInteractionFXSourceComponent : public UActorComponent {
+    bool bEnabled;
+    TArray<FUWEWorldInteractionSourcePoint> Sources;
+    bool bDebugDraw;
+
+    void RefreshSourceComponents();
+};
+
+class IUWEWorldInteractionFXSourceProvider : public UInterface {
+};
+
+class UUWEWorldInteractionFXSubsystem : public UTickableWorldSubsystem {
+    UUWEWorldInteractionFXConfig* Config;
+    UNiagaraComponent* SolverComponent;
+    TArray<FUWETrackedInteractionSource> RegisteredSources;
+};
+
+struct FUWEWorldInteractionForcePoint {
+    FName SocketName;
+    FComponentReference SocketSourcePicker;
+    UMeshComponent* SocketSource;
+    FVector RelativeOffset;
+    float Radius;
+    bool bEnabled;
+    FUWEWorldInteractionConstantForceSettings ConstantForce;
+};
+
+struct FUWEWorldInteractionSourcePoint {
+    bool bEnabled;
+    FName SourceName;
+    EUWEWorldInteractionSourceTransformMode TransformMode;
+    FComponentReference SourceComponentPicker;
+    FName SocketName;
+    FTransform LocalTransform;
+    EUWEWorldInteractionSourceShape Shape;
+    float SphereRadius;
+    float CapsuleRadius;
+    float CapsuleHalfHeight;
+    float Strength;
+    float Falloff;
+    float RelativeVelocityScale;
+    float MinVelocitySpeed;
+    float OccupancyStrength;
+    float OccupancyFalloff;
+    float OccupancyRadiusScale;
+    USceneComponent* SourceComponent;
+};
+
 enum class ECreatureSpawnStatus {
     Invalid = 0,
     Unloaded = 1,
@@ -141149,6 +146203,11 @@ struct FUWEWorldPopLocationDebugInfo {
 class IUWEWorldPopManagedCreature : public UInterface {
 };
 
+class IUWEWorldPopManagedPCG : public UInterface {
+
+    FGameplayTag GetWorldPopRegionTag() const;
+};
+
 class UUWEWorldPopRegionConfigDA : public UPrimaryDataAsset {
     TMap<TSoftObjectPtr<UUWEWorldPopResourceDA>, FUWEWorldPopRuleSetArray> Rules;
 };
@@ -141160,6 +146219,7 @@ class AUWEWorldPopResourceBaseActor : public AActor {
     FGuid ResourceId;
     bool bHasBeenModified;
     FUWEResourceActorSourceInfo SourceInfo;
+    FGuid SourcePCGActorGuid;
     UStaticMeshComponent* StaticMesh;
     UUWEAssetDataComponent* AssetData;
 
@@ -141398,6 +146458,7 @@ class UUdpMessagingSettings : public UObject {
     float MaxSendRate;
     uint32_t AutoRepairAttemptLimit;
     uint16_t WorkQueueSize;
+    float ReliableQueuePriority;
     bool bStopServiceWhenAppDeactivates;
     FString UnicastEndpoint;
     FString MulticastEndpoint;
@@ -141407,6 +146468,7 @@ class UUdpMessagingSettings : public UObject {
     TArray<FString> ExcludedEndpoints;
     bool bShareKnownNodesWithActiveConnections;
     uint32_t MaxConcurrentDeserializationTasks;
+    float ConnectionTimeoutPeriod;
     bool EnableTunnel;
     FString TunnelUnicastEndpoint;
     FString TunnelMulticastEndpoint;
@@ -141677,6 +146739,13 @@ enum class EBuoyancyEvent {
     EBuoyancyEvent_MAX = 2,
 };
 
+enum class EWaterBodyQueryError {
+    UnknownError = 0,
+    WaterBodyNotRegistered = 1,
+    NullWaterSplineMetadata = 2,
+    EWaterBodyQueryError_MAX = 3,
+};
+
 enum class EWaterBodyType {
     River = 0,
     Lake = 1,
@@ -141817,7 +146886,7 @@ class URiverGenerator : public UWaterBodyGenerator {
 struct FShallowWaterSimulationGrid {
     TArray<FVector4> ArrayValues;
     FIntVector2 NumCells;
-    FVector position;
+    FVector Position;
     FVector2D Size;
     FVector2D Dx;
     UTexture2D* BakedTexture;
@@ -141942,7 +147011,7 @@ class UWaterBodyComponent : public UPrimitiveComponent {
     UMaterialInstanceDynamic* GetWaterMaterialInstance();
     UWaterSplineComponent* GetWaterSpline() const;
     UMaterialInstanceDynamic* GetWaterStaticMeshMaterialInstance();
-    void GetWaterSurfaceInfoAtLocation(const FVector& InLocation, FVector& OutWaterSurfaceLocation, FVector& OutWaterSurfaceNormal, FVector& OutWaterVelocity, float& OutWaterDepth, bool bIncludeDepth) const;
+    bool GetWaterSurfaceInfoAtLocation(const FVector& InLocation, FVector& OutWaterSurfaceLocation, FVector& OutWaterSurfaceNormal, FVector& OutWaterVelocity, float& OutWaterDepth, bool bIncludeDepth) const;
     float GetWaterVelocityAtSplineInputKey(float InKey) const;
     FVector GetWaterVelocityVectorAtSplineInputKey(float InKey) const;
     UWaterWavesBase* GetWaterWaves() const;
@@ -142143,6 +147212,7 @@ class UWaterMeshComponent : public UMeshComponent {
     TSet<UMaterialInterface*> UsedMaterials;
     TMap<UMaterialInterface*, UMaterialInstanceDynamic*> MaterialToMID;
     bool bUseFarMeshWithoutOcean;
+    double FarDistanceMeshHeightWithoutOcean;
     int32_t TessellationFactor;
     float LODScale;
 
@@ -142200,6 +147270,8 @@ class UWaterSubsystem : public UTickableWorldSubsystem {
     static int32_t GetShallowWaterMaxImpulseForces();
     static int32_t GetShallowWaterSimulationRenderTargetSize();
     float GetSmoothedWorldTimeSeconds() const;
+    static float GetUnderwaterCollisionTraceDistance();
+    static float GetUnderwaterPreciseTraceDistance();
     float GetWaterTimeSeconds() const;
     bool IsShallowWaterSimulationEnabled() const;
     bool IsUnderwaterPostProcessEnabled() const;
@@ -142401,6 +147473,10 @@ struct FWorldConditionContextDataRef {
 };
 
 struct FWorldConditionEditable {
+    uint8_t ExpressionDepth;
+    EWorldConditionOperator Operator;
+    bool bInvert;
+    FInstancedStruct Condition;
 };
 
 struct FWorldConditionItem {
@@ -142414,6 +147490,7 @@ struct FWorldConditionQuery {
 struct FWorldConditionQueryDefinition {
     FSharedStruct SharedDefinition;
     UClass* SchemaClass;
+    TArray<FWorldConditionEditable> EditableConditions;
 };
 
 struct FWorldConditionQuerySharedDefinition {

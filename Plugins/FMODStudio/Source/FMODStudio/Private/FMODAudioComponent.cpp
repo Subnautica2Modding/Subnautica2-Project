@@ -1,4 +1,4 @@
-// Copyright (c), Firelight Technologies Pty, Ltd. 2012-2025.
+// Copyright (c), Firelight Technologies Pty, Ltd. 2012-2026.
 
 #include "FMODAudioComponent.h"
 #include "FMODStudioModule.h"
@@ -10,7 +10,6 @@
 #include "Misc/App.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
-#include "FMODStudioPrivatePCH.h"
 #include "Components/BillboardComponent.h"
 #if WITH_EDITORONLY_DATA
 #include "Engine/Texture2D.h"
@@ -99,7 +98,7 @@ void UFMODAudioComponent::OnRegister()
     if (IsActive() && bAutoActivate)
     {
         FMOD_STUDIO_PLAYBACK_STATE state = FMOD_STUDIO_PLAYBACK_STOPPED;
-        if (StudioInstance->isValid())
+        if (StudioInstance && StudioInstance->isValid())
         {
             StudioInstance->getPlaybackState(&state);
         }
@@ -142,6 +141,7 @@ void UFMODAudioComponent::PostEditChangeProperty(FPropertyChangedEvent &e)
         (PropertyName == GET_MEMBER_NAME_CHECKED(UFMODAudioComponent, ParameterCache) && ParameterCache.Num() == 0))
     {
         ParameterCache.Empty();
+        AutomatedParameterCache.Empty();
         bDefaultParameterValuesCached = false;
     }
     UpdateCachedParameterValues();
@@ -320,21 +320,6 @@ void UFMODAudioComponent::ApplyVolumeLPF()
     }
 }
 
-bool UFMODAudioComponent::ShouldCacheParameter(const FMOD_STUDIO_PARAMETER_DESCRIPTION& ParameterDescription)
-{
-    const UFMODSettings& Settings = *GetDefault<UFMODSettings>();
-
-    if (((ParameterDescription.flags & FMOD_STUDIO_PARAMETER_GLOBAL) == 0) &&
-        (ParameterDescription.type == FMOD_STUDIO_PARAMETER_GAME_CONTROLLED) &&
-        ParameterDescription.name != Settings.OcclusionParameter &&
-        ParameterDescription.name != Settings.AmbientVolumeParameter &&
-        ParameterDescription.name != Settings.AmbientLPFParameter)
-    {
-        return true;
-    }
-    return false;
-}
-
 void UFMODAudioComponent::CacheDefaultParameterValues()
 {
     if (Event)
@@ -343,9 +328,13 @@ void UFMODAudioComponent::CacheDefaultParameterValues()
         Event->GetParameterDescriptions(ParameterDescriptions);
         for (const FMOD_STUDIO_PARAMETER_DESCRIPTION &ParameterDescription : ParameterDescriptions)
         {
-            if (!ParameterCache.Find(ParameterDescription.name) && ShouldCacheParameter(ParameterDescription))
+            if (FMODUtils::isParameterAutomated(ParameterDescription))
             {
-                ParameterCache.Add(ParameterDescription.name, ParameterDescription.defaultvalue);
+                AutomatedParameterCache.FindOrAdd(ParameterDescription.name, ParameterDescription.minimum);
+            }
+            else
+            {
+                ParameterCache.FindOrAdd(ParameterDescription.name, ParameterDescription.defaultvalue);
             }
         }
         bDefaultParameterValuesCached = true;
@@ -354,13 +343,17 @@ void UFMODAudioComponent::CacheDefaultParameterValues()
 
 void UFMODAudioComponent::UpdateCachedParameterValues()
 {
-    if (bDefaultParameterValuesCached)
+    if (!bDefaultParameterValuesCached)
+    {
+        CacheDefaultParameterValues();
+    }
+    else
     {
         TArray<FMOD_STUDIO_PARAMETER_DESCRIPTION> ParameterDescriptions;
         Event->GetParameterDescriptions(ParameterDescriptions);
         for (const FMOD_STUDIO_PARAMETER_DESCRIPTION& ParameterDescription : ParameterDescriptions)
         {
-            if (ParameterCache.Find(ParameterDescription.name) && !ShouldCacheParameter(ParameterDescription))
+            if (ParameterCache.Find(ParameterDescription.name) && FMODUtils::isParameterAutomated(ParameterDescription))
             {
                 ParameterCache.Remove(ParameterDescription.name);
                 FString paramName(ParameterDescription.name);
@@ -735,8 +728,7 @@ void UFMODAudioComponent::PlayInternal(EFMODSystemContext::Type Context, bool bR
 {
     Stop();
 
-    if (!FMODUtils::IsWorldAudible(GetWorld(), Context == EFMODSystemContext::Editor
-        || Context == EFMODSystemContext::Auditioning))
+    if (!FMODUtils::IsWorldAudible(GetWorld(), Context == EFMODSystemContext::Auditioning))
     {
         return;
     }
@@ -757,19 +749,28 @@ void UFMODAudioComponent::PlayInternal(EFMODSystemContext::Type Context, bool bR
 
         const UFMODSettings &Settings = *GetDefault<UFMODSettings>();
         FMOD_STUDIO_PARAMETER_DESCRIPTION paramDesc = {};
-        FString param = Settings.OcclusionParameter;
-        if (!param.IsEmpty())
+        FString param = "";
+
+        if (OcclusionDetails.bEnableOcclusion)
         {
-            if (EventDesc->getParameterDescriptionByName(TCHAR_TO_UTF8(*Settings.OcclusionParameter), &paramDesc) == FMOD_OK)
+            param = Settings.OcclusionParameter;
+            if (!param.IsEmpty() && AutomatedParameterCache.Find(*param))
             {
-                OcclusionID = paramDesc.id;
-                bApplyOcclusionParameter = true;
+                if (EventDesc->getParameterDescriptionByName(TCHAR_TO_UTF8(*param), &paramDesc) == FMOD_OK)
+                {
+                    OcclusionID = paramDesc.id;
+                    bApplyOcclusionParameter = true;
+                }
+            }
+            else
+            {
+                UE_LOG(LogFMOD, Warning, TEXT("Event '%s' does not contain Occlusion Parameter: %s"), *Event->GetName(), *param);
             }
         }
 
         paramDesc = {};
         param = Settings.AmbientVolumeParameter;
-        if (!param.IsEmpty())
+        if (!param.IsEmpty() && AutomatedParameterCache.Find(*param))
         {
             if (EventDesc->getParameterDescriptionByName(TCHAR_TO_UTF8(*param), &paramDesc) == FMOD_OK)
             {
@@ -781,9 +782,9 @@ void UFMODAudioComponent::PlayInternal(EFMODSystemContext::Type Context, bool bR
 
         paramDesc = {};
         param = Settings.AmbientLPFParameter;
-        if (!param.IsEmpty())
+        if (!param.IsEmpty() && AutomatedParameterCache.Find(*param))
         {
-            if (EventDesc->getParameterDescriptionByName(TCHAR_TO_UTF8(*Settings.AmbientLPFParameter), &paramDesc) == FMOD_OK)
+            if (EventDesc->getParameterDescriptionByName(TCHAR_TO_UTF8(*param), &paramDesc) == FMOD_OK)
             {
                 AmbientLPFID = paramDesc.id;
                 LastLPF = -1.0f;     // Invalidate LastLPF so the AmbientLPFParameter of the Event will be set later on
@@ -863,7 +864,7 @@ void UFMODAudioComponent::ResumeInternal(PauseContext Pauser)
 void UFMODAudioComponent::Stop()
 {
     UE_LOG(LogFMOD, Verbose, TEXT("UFMODAudioComponent %p Stop"), this);
-    if (StudioInstance->isValid())
+    if (StudioInstance && StudioInstance->isValid())
     {
         StudioInstance->stop(FMOD_STUDIO_STOP_ALLOWFADEOUT);
     }
@@ -887,13 +888,14 @@ void UFMODAudioComponent::Shutdown()
 void UFMODAudioComponent::ReleaseEventCache()
 {
     ParameterCache.Empty();
+    AutomatedParameterCache.Empty();
     bDefaultParameterValuesCached = false;
     ReleaseEventInstance();
 }
 
 void UFMODAudioComponent::ReleaseEventInstance()
 {
-    if (StudioInstance->isValid())
+    if (StudioInstance && StudioInstance->isValid())
     {
         if (NeedDestroyProgrammerSoundCallback)
         {
