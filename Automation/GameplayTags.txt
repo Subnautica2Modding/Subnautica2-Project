@@ -2703,6 +2703,7 @@ Notify
 Notify.HelpMe
 Notify.Severity
 Notify.Severity.Info
+Notify.Severity.Warning
 NotSuppressDamageVisuals
 Pawn
 Pawn.InTrigger

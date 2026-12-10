@@ -1,7 +1,7 @@
 Subnautica2/AssetRegistry.bin | 25042043
 Subnautica2/Config/Custom/SteamEOS/DefaultEngine.ini | 378
 Subnautica2/Config/DefaultDeviceProfiles.ini | 818
-Subnautica2/Config/DefaultEngine.ini | 103030
+Subnautica2/Config/DefaultEngine.ini | 103077
 Subnautica2/Config/DefaultGame.ini | 54695
 Subnautica2/Config/DefaultGameplayTags.ini | 129848
 Subnautica2/Config/DefaultGameplayTagsList.ini | 10905
@@ -8096,7 +8096,7 @@ Subnautica2/Content/Art/Environment/Biome/Generic/Organic/Blueprints/BP_PomePlan
 Subnautica2/Content/Art/Environment/Biome/Generic/Organic/Blueprints/BP_PomePlant_01c.uasset | 10568
 Subnautica2/Content/Art/Environment/Biome/Generic/Organic/Blueprints/BP_SandPlus_01.uasset | 3373
 Subnautica2/Content/Art/Environment/Biome/Generic/Organic/Blueprints/BP_SpiralTongue_01a.uasset | 5041
-Subnautica2/Content/Art/Environment/Biome/Generic/Organic/Blueprints/BP_Swissy_02.uasset | 4933
+Subnautica2/Content/Art/Environment/Biome/Generic/Organic/Blueprints/BP_Swissy_02.uasset | 4894
 Subnautica2/Content/Art/Environment/Biome/Generic/Organic/Blueprints/BP_TallKelp_01.uasset | 7368
 Subnautica2/Content/Art/Environment/Biome/Generic/Organic/Blueprints/BP_TallKelp_02.uasset | 14094
 Subnautica2/Content/Art/Environment/Biome/Generic/Organic/BP_FlatTop_01a.uasset | 18665
@@ -10367,10 +10367,10 @@ Subnautica2/Content/Art/Environment/Biome/WorldTree/Roots/SM_WT_RootVent_01a.ubu
 Subnautica2/Content/Art/Environment/Biome/WorldTree/Roots/SM_WT_RootVent_01b.uasset | 241409
 Subnautica2/Content/Art/Environment/Biome/WorldTree/Roots/SM_WT_RootVent_01b.ubulk | 798172
 Subnautica2/Content/Art/Environment/Blockout/BenHale/PCG_Hale/BP_Spline_CliffTool.uasset | 6361
-Subnautica2/Content/Art/Environment/Blockout/BenHale/PCG_Hale/BP_Spline_CliffTool_Tufa.uasset | 8542
-Subnautica2/Content/Art/Environment/Blockout/BenHale/PCG_Hale/BP_Spline_CliffTool_Tufa_2x.uasset | 8731
+Subnautica2/Content/Art/Environment/Blockout/BenHale/PCG_Hale/BP_Spline_CliffTool_Tufa.uasset | 8584
+Subnautica2/Content/Art/Environment/Blockout/BenHale/PCG_Hale/BP_Spline_CliffTool_Tufa_2x.uasset | 8689
 Subnautica2/Content/Art/Environment/Blockout/BenHale/PCG_Hale/BP_Spline_PlatformTool.uasset | 6715
-Subnautica2/Content/Art/Environment/Blockout/BenHale/PCG_Hale/BP_Spline_PlatformTool_Tufa.uasset | 5158
+Subnautica2/Content/Art/Environment/Blockout/BenHale/PCG_Hale/BP_Spline_PlatformTool_Tufa.uasset | 5119
 Subnautica2/Content/Art/Environment/Blockout/BenHale/PCG_Hale/PCG_Loop_IncrementalRotation.uasset | 54857
 Subnautica2/Content/Art/Environment/Blockout/BenHale/PCG_Hale/PCG_Spline_CliffTool.uasset | 134560
 Subnautica2/Content/Art/Environment/Blockout/BenHale/PCG_Hale/PCG_Spline_PlatformTool.uasset | 85243
@@ -11486,7 +11486,7 @@ Subnautica2/Content/Art/Environment/Set/Alterra/Props/TestTubeVial_01/SM_TestTub
 Subnautica2/Content/Art/Environment/Set/Alterra/Props/TestTubeVial_01/SM_TestTubeVial_01_Vial_Red.ubulk | 1032
 Subnautica2/Content/Art/Environment/Set/Alterra/Props/TestTubeVial_01/SM_TestTubeVial_01_Vial_Yellow.uasset | 28118
 Subnautica2/Content/Art/Environment/Set/Alterra/Props/TestTubeVial_01/SM_TestTubeVial_01_Vial_Yellow.ubulk | 1032
-Subnautica2/Content/Art/Environment/Set/Axum/Blockout/BP_Axum_PlatformBlockoutTool.uasset | 12419
+Subnautica2/Content/Art/Environment/Set/Axum/Blockout/BP_Axum_PlatformBlockoutTool.uasset | 12380
 Subnautica2/Content/Art/Environment/Set/Axum/Blockout/BP_BO_Axum_Lamppost_01a.uasset | 8207
 Subnautica2/Content/Art/Environment/Set/Axum/Blockout/KarakorumPowerPlant/SM_Axum_PowerCell_02.uasset | 95879
 Subnautica2/Content/Art/Environment/Set/Axum/Blockout/KarakorumPowerPlant/SM_Axum_PowerCell_02.ubulk | 2121348
@@ -13350,7 +13350,7 @@ Subnautica2/Content/Art/Resources/SM_Resource_Gold_02a.uasset | 150294
 Subnautica2/Content/Art/Resources/SM_Resource_Gold_02a.ubulk | 3801134
 Subnautica2/Content/Art/Resources/SM_Resource_Gold_02b.uasset | 298495
 Subnautica2/Content/Art/Resources/SM_Resource_Gold_02b.ubulk | 13551187
-Subnautica2/Content/Art/Resources/SM_Resource_Item_PlaceholderGeneric.uasset | 474265
+Subnautica2/Content/Art/Resources/SM_Resource_Item_PlaceholderGeneric.uasset | 474204
 Subnautica2/Content/Art/Resources/SM_Resource_Item_PlaceholderGeneric.ubulk | 6931430
 Subnautica2/Content/Art/Resources/SM_Resource_LeadNode_02a.uasset | 288690
 Subnautica2/Content/Art/Resources/SM_Resource_LeadNode_02a.ubulk | 16095552
@@ -16388,7 +16388,7 @@ Subnautica2/Content/Blueprints/AbandonedBases/KitPieces/Supports/BP_BaseModule_P
 Subnautica2/Content/Blueprints/AbandonedBases/KitPieces/Supports/BP_BaseModule_PlatformTop_03c.uasset | 79668
 Subnautica2/Content/Blueprints/AbandonedBases/KitPieces/Supports/BP_BaseModule_Platform_01a.uasset | 68926
 Subnautica2/Content/Blueprints/AbandonedBases/KitPieces/Supports/BP_BaseModule_Platform_01a_NoLegs.uasset | 52867
-Subnautica2/Content/Blueprints/AbandonedBases/KitPieces/Supports/BP_BaseModule_Platform_02a.uasset | 59206
+Subnautica2/Content/Blueprints/AbandonedBases/KitPieces/Supports/BP_BaseModule_Platform_02a.uasset | 59225
 Subnautica2/Content/Blueprints/AbandonedBases/KitPieces/Supports/BP_BaseModule_Platform_02a_NoLegs.uasset | 75567
 Subnautica2/Content/Blueprints/AbandonedBases/KitPieces/UpperFloors/BP_BaseModule_BottomWall_02e1.uasset | 17787
 Subnautica2/Content/Blueprints/AbandonedBases/KitPieces/UpperFloors/BP_BaseModule_RoomWallArch_01a.uasset | 21270
@@ -18132,9 +18132,9 @@ Subnautica2/Content/Blueprints/Environment/Generic/BP_TechSiteMarker.uasset | 19
 Subnautica2/Content/Blueprints/Environment/Generic/BP_Zap_Area.uasset | 8016
 Subnautica2/Content/Blueprints/Environment/OvergrownRuins/BP_GatewaySpire_Booster.uasset | 8039
 Subnautica2/Content/Blueprints/Environment/Splines/BP_BakedSplineActor.uasset | 4603
-Subnautica2/Content/Blueprints/Environment/Splines/BP_SplineTentacle.uasset | 45662
-Subnautica2/Content/Blueprints/Environment/Splines/BP_SplineTentacleBlight.uasset | 3731
-Subnautica2/Content/Blueprints/Environment/Splines/BP_Spline_AxumTarCanal_01.uasset | 3488
+Subnautica2/Content/Blueprints/Environment/Splines/BP_SplineTentacle.uasset | 45623
+Subnautica2/Content/Blueprints/Environment/Splines/BP_SplineTentacleBlight.uasset | 3773
+Subnautica2/Content/Blueprints/Environment/Splines/BP_Spline_AxumTarCanal_01.uasset | 3485
 Subnautica2/Content/Blueprints/Flooding/BP_EMTFloodableVolume.uasset | 16591
 Subnautica2/Content/Blueprints/Flooding/BP_FloodableVolume_Base.uasset | 29478
 Subnautica2/Content/Blueprints/Flooding/BP_FloodAirVolume.uasset | 6483
@@ -18638,7 +18638,7 @@ Subnautica2/Content/Blueprints/Revive/BPC_ReviveableComponent.uasset | 5693
 Subnautica2/Content/Blueprints/SonicResonatorBlockers/BP_BlightWall.uasset | 6384
 Subnautica2/Content/Blueprints/SonicResonatorBlockers/BP_BlightWall_Dissolve.uasset | 5656
 Subnautica2/Content/Blueprints/SonicResonatorBlockers/BP_SonicResonator_DestructibleBlocker_1x1x1.uasset | 2268
-Subnautica2/Content/Blueprints/TechSites/BP_Bunker_02_SetDressing.uasset | 76495
+Subnautica2/Content/Blueprints/TechSites/BP_Bunker_02_SetDressing.uasset | 76476
 Subnautica2/Content/Blueprints/TechSites/BP_Bunker_02_Shell.uasset | 240410
 Subnautica2/Content/Blueprints/TechSites/BP_ColonistBunker_01.uasset | 297066
 Subnautica2/Content/Blueprints/TechSites/BP_ColonistBunker_01_Details.uasset | 78588
@@ -18646,7 +18646,7 @@ Subnautica2/Content/Blueprints/TechSites/BP_ColonistBunker_04.uasset | 228114
 Subnautica2/Content/Blueprints/TechSites/BP_ColonistBunker_04_Details.uasset | 68441
 Subnautica2/Content/Blueprints/TechSites/BP_ColonistBunker_05new.uasset | 382823
 Subnautica2/Content/Blueprints/TechSites/BP_ColonistBunker_05_Details.uasset | 68016
-Subnautica2/Content/Blueprints/TechSites/BP_ColonistBunker_06.uasset | 239224
+Subnautica2/Content/Blueprints/TechSites/BP_ColonistBunker_06.uasset | 239300
 Subnautica2/Content/Blueprints/TechSites/BP_ColonistBunker_06_Details.uasset | 51641
 Subnautica2/Content/Blueprints/TechSites/BP_ColonistBunker_07.uasset | 308854
 Subnautica2/Content/Blueprints/TechSites/BP_ColonistBunker_07_Details.uasset | 53641
@@ -18655,7 +18655,7 @@ Subnautica2/Content/Blueprints/TechSites/BP_UpgradeTerminal.uasset | 22638
 Subnautica2/Content/Blueprints/TechSites/BP_UpgradeTerminal_UpgradeDataAsset.uasset | 1021
 Subnautica2/Content/Blueprints/TechSites/DA_InventoryUpgrade_DataAsset.uasset | 714
 Subnautica2/Content/Blueprints/TechSites/DA_ToolbarUpgrade_DataAsset.uasset | 698
-Subnautica2/Content/Blueprints/Threats/LightningBolt/BP_LightningBolt_Spawner.uasset | 12316
+Subnautica2/Content/Blueprints/Threats/LightningBolt/BP_LightningBolt_Spawner.uasset | 12232
 Subnautica2/Content/Blueprints/Threats/LightningBolt/GE_LightningBolt_Damage.uasset | 1086
 Subnautica2/Content/Blueprints/Tutorials/BP_TriggeredNotificationOverActor.uasset | 21080
 Subnautica2/Content/Blueprints/UI/Biomods/biolab/WBP_BioLabScreen.uasset | 93551
@@ -19336,7 +19336,7 @@ Subnautica2/Content/Blueprints/World/PowerPlant/BP_PowerPlant_Turbine.uasset | 1
 Subnautica2/Content/Blueprints/World/PowerPlant/LS_PowerPlantNeedleActivated.uasset | 53171
 Subnautica2/Content/Blueprints/World/PowerPlant/LS_PowerPlantNeedleLoop.uasset | 22041
 Subnautica2/Content/Blueprints/World/PowerPlant/LS_PowerPlantNeedleStartingPosition.uasset | 12720
-Subnautica2/Content/Blueprints/World/ResourceDeposits/BP_FulguriteSpawner_Prototype.uasset | 13185
+Subnautica2/Content/Blueprints/World/ResourceDeposits/BP_FulguriteSpawner_Prototype.uasset | 13189
 Subnautica2/Content/Blueprints/World/ResourceDeposits/BP_ResourceDeposit_Atacamite.uasset | 3069
 Subnautica2/Content/Blueprints/World/ResourceDeposits/BP_ResourceDeposit_AxumRebar.uasset | 8466
 Subnautica2/Content/Blueprints/World/ResourceDeposits/BP_ResourceDeposit_Celestine.uasset | 3255
@@ -22705,7 +22705,7 @@ Subnautica2/Content/Data/ItemType/Resource/DA_Rubber_ItemType.uasset | 1384
 Subnautica2/Content/Data/ItemType/Resource/DA_Salt_ItemType.uasset | 1778
 Subnautica2/Content/Data/ItemType/Resource/DA_Silver_ItemType.uasset | 1810
 Subnautica2/Content/Data/ItemType/Resource/DA_Sulfur_ItemType.uasset | 1789
-Subnautica2/Content/Data/ItemType/Resource/DA_TarGraphene_ItemType.uasset | 1806
+Subnautica2/Content/Data/ItemType/Resource/DA_TarGraphene_ItemType.uasset | 1830
 Subnautica2/Content/Data/ItemType/Resource/DA_Titanium_ItemType.uasset | 2088
 Subnautica2/Content/Data/ItemType/Resource/DA_Troilite_ItemType.uasset | 1564
 Subnautica2/Content/Data/ItemType/Resource/DA_Tungsten_ItemType.uasset | 1210
@@ -30769,7 +30769,7 @@ Subnautica2/Content/Gameplay/Input/IMC_BuilderEquipped.uasset | 4480
 Subnautica2/Content/Gameplay/Input/IMC_Builder_Alternate.uasset | 1575
 Subnautica2/Content/Gameplay/Input/IMC_DownedPlayer.uasset | 8016
 Subnautica2/Content/Gameplay/Input/IMC_PilotBigSub.uasset | 13849
-Subnautica2/Content/Gameplay/Input/IMC_PlayerCharacter.uasset | 29130
+Subnautica2/Content/Gameplay/Input/IMC_PlayerCharacter.uasset | 29138
 Subnautica2/Content/Gameplay/Input/IMC_PlayerCharacter_Alternate.uasset | 10851
 Subnautica2/Content/Gameplay/Input/IMC_PlayerDrumKit.uasset | 6480
 Subnautica2/Content/Gameplay/Input/IMC_Tadpole.uasset | 16678
