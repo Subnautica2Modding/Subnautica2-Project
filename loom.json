@@ -1,0 +1,13 @@
+{
+  "roots": [
+    "/Game/Mods",
+    "Plugins/*/Content"
+  ],
+  "exclude": [
+    "Plugins/SN2ModLib/Content"
+  ],
+  "instancing": {
+    "deny": ["/Game"],
+    "allow": ["/Game/Mods"]
+  }
+}
