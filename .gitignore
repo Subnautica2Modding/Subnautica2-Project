@@ -81,3 +81,7 @@ ue-mcp.local.yml
 /.claude/
 /.ue-mcp/
 /ue-mcp.yml
+
+# Loom
+!Plugins/Loom/Binaries/**
+loom.local.json
