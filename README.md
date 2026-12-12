@@ -117,15 +117,13 @@ All you need to do, is open `GameInstallDirectory.txt` and paste in the location
 
 Now when you open the editor, the game content should all be visible!
 
-> [!NOTE]
-> Content in the editor is read-only, meaning that even if it allows you to edit the asset, the package cannot be saved and the value will be lost the next time you open the editor. Later on, I will show you how to create uncooked copies of some assets which you can use in your mods.
+**Important:** Content in the editor is read-only, meaning that even if it allows you to edit the asset, the package cannot be saved and the value will be lost the next time you open the editor. Later on, I will show you how to create uncooked copies of some assets which you can use in your mods.
 
 </details>
 
 ## Guides
 
-<details>
-<summary><span style="font-size: 1.5em">Navigating the project</span><hr></summary>
+###  Navigating the project
 
 Once the project is open and you can see all the content, there are some additional tips you need to know to use it properly (aside from common UE editor actions):
 - When opening levels, you can search for `BP_Ocean` in the details panel and click the eye icon to hide it, so everything is not blurry
@@ -139,16 +137,12 @@ Once the project is open and you can see all the content, there are some additio
     - Right click on FMOD events and click "Play" or "Stop" to play or stop the audio
 - You can directly ctrl+c ctrl+v cooked data assets (and other simple asset types) into your mods. This is especially useful for making new items (see the section below on adding custom items for more info) by copying off of game data assets.
 - If you open `L_Main`, open the World Partition viewer and select a small (emphasis on small) box to load in the region of objects there. SMALL! SMALL! If you select a large area, it will consume an extreme amount of RAM and take a long time to load!
-- To enable/disable certain dev blockouts or "layers" of the main world, go to `Window` > `Data Layers`, then check/check layers as you see fit.
+- To enable/disable certain dev blockouts or "layers" of the main world, go to `Window` > `World Partition` > `Data Layers`, then check/check layers as you see fit.
 
-</details>
+### Making your first plugin mod
 
-<details>
-<summary><span style="font-size: 1.5em">Making mods</span><hr></summary>
-
-## Making your first plugin mod
-
-The term "plugin mod" refers to a mod which is installed into the `<game install dir>\Subnautica2\Mods` directory as a content-only plugin, where the engine natively loads the assets and configs from that location. 
+> [!NOTE]
+> The term "plugin mod" refers to a mod which is installed into the `<game install dir>\Subnautica2\Mods` directory as a content-only plugin, where the engine natively loads the assets and configs from that location. 
 
 The following features are available from plugin mods, over storing mods in the `Content/Mods/` folder:
 - You can add new entries to any `.ini` files that the game uses, and the engine will merge those into the game's ones automatically. So if you mod involves defining new `.ini` changes, you don't need to ask users to add them in manually, which reduces room for human error. It also means that when the mod is uninstalled, configs are not left behind in the game's install files
@@ -158,7 +152,7 @@ The following features are available from plugin mods, over storing mods in the 
 - The plugin's asset registry (which is basically a manifest of files in the mod) is merged with the game's at startup, which allows for the below section to be possible `Creating new items, recipes, biomods, scannables, buildings, databank entries or story goals`
 - Blueprint mod loading, if using SN2ModLib plugin as a dependency for loading your blueprint `ModActor`
 
-### Creating the plugin
+#### Creating the plugin
 
 First, navigate to the Plugins menu:
 
@@ -180,9 +174,10 @@ Now right click the plugin and go to Plugin > Edit:
 
 ![alt text](Docs/Images/Edit-Plugin.png)
 
-In the window that appears, set the "Friendly Name" of your plugin, which is the name that is shown to users. Typically you set this to your plugin name but with spaces in, e.g. "MyPlugin" -> "My Plugin". You can also set dependencies, version, is beta etc. None of those URL fields are used in-game but you can set them anyway if you wish to.
+> [!TIP]
+> In the window that appears, set the "Friendly Name" of your plugin, which is the name that is shown to users. Typically you set this to your plugin name but with spaces in, e.g. "MyPlugin" -> "My Plugin". You can also set dependencies, version, is beta etc. None of those URL fields are used in-game but you can set them anyway if you wish to.
 
-### Using SN2ModLib to load your blueprint
+#### Using SN2ModLib to load your blueprint
 
 If SN2ModLib is loaded, it will scan all plugin mods for a blueprint actor called `ModActor` in their roots. 
 
@@ -203,7 +198,7 @@ Double clicking on the interfaces `ModPreBeginPlay` and `ModBeginPlay` will spaw
 Use `ModPreBeginPlay` for:
 - Registering keybinds
 - Pre-init mod setup
-- Editing blueprint object templates
+- Editing [blueprint object templates](https://github.com/Dmgvol/UE_Modding/blob/main/BPModding/DefaultObjects.md)
 
 Use `ModBeginPlay` for anything other normal blueprint logic.
 
@@ -212,7 +207,7 @@ Use `ModBeginPlay` for anything other normal blueprint logic.
 
 And that's it! Now follow the part below about packaging your plugin (super quick n easy!) and make sure you follow the part where it says you need to depend on the SN2ModLib plugin.
 
-### Packaging your plugin
+#### Packaging your plugin
 
 First, click on the Alpakit button in the toolbar:
 
@@ -232,7 +227,7 @@ Then simply find your mod plugin and click "Cook & Install". If you want to do m
 
 Your mod will be installed to the `<game install dir>/Subnautica 2/Mods/` directory.
 
-## Creating new items, recipes, biomods, scannables, buildings, databank entries or story goals
+### Creating new items, recipes, biomods, scannables, buildings, databank entries or story goals
 
 Subnautica 2 uses data assets to define various gameplay content which are scanned in when the game is loaded - there is NO hardcoding and NO hacky workarounds required to "hook" into this system! The following content can be added into the game using only this project:
 - Items (tools, intermediates, food, upgrades etc - stuff that goes in your inventory)
@@ -244,13 +239,14 @@ Subnautica 2 uses data assets to define various gameplay content which are scann
 - Building categories
 - Databank entries
 - Story goals
+- Creatures
 - And more..
 
 Most of the game's existing data assets (DAs) are stored in `Content/Data` and here are some folder names of things that you can also add in yourself:
 
 ![alt text](Docs/Images/Game-DA-List.png)
 
-### Example: Creating a drinkable acid bottle (made of acid)
+#### Example: Creating a drinkable acid bottle (made of acid)
 
 So let's say I want to add a new water bottle, but its made from acid and drinking it damages you. Because why not?
 
@@ -336,7 +332,7 @@ And yeah, its basically all the same process for whatever else you are adding in
 
 If you have 1 hour 20 mins to spare (just kidding, watch it on the side), I released a commentry video of me showing you how to make a plugin mod with SN2ModLib and other random modkit tips and tricks.
 
-[![Watch the video](https://img.youtube.com/vi/7F4wbRgKQr0/0.jpg)](www.youtube.com/watch?v=7F4wbRgKQr0)
+[![Watch the video](https://img.youtube.com/vi/7F4wbRgKQr0/0.jpg)](https://www.youtube.com/watch?v=7F4wbRgKQr0)
 
 I also released a commentary video of me adding a new RGB disco light. It's 1 hour long and in the middle I'm mostly trying to figure out why it's not working - but the first 20 mins and last 20 mins are the most useful parts!
 
@@ -347,8 +343,7 @@ I also released a commentary video of me adding a new RGB disco light. It's 1 ho
 <details>
 <summary><span style="font-size: 1.5em">Guides archive</span><hr></summary>
 
-> [!WARNING]
-> This section contains archived guides using methods no longer recommended.
+**Warning**: This section contains archived guides using methods no longer recommended.
 
 ### Making your first blueprint mod
 
@@ -384,8 +379,7 @@ Open the asset, set `Cook Rule` to `Always Cook`, and check `Label Assets in My 
 
 Enter a number between `1` and `300` in this chunk Id field and press Ok. **Do not enter 0 for the Id!**
 
-> [!IMPORTANT]
-> Each mod **must** use a seperate pak chunk number to get packaged seperately from each other! Take note of each pak chunk Id you are assigning to files in each mod.
+**Important:** Each mod **must** use a seperate pak chunk number to get packaged seperately from each other! Take note of each pak chunk Id you are assigning to files in each mod.
 
 ![Paking-Step-4](Docs/Images/Paking-Step-4.png)
 
