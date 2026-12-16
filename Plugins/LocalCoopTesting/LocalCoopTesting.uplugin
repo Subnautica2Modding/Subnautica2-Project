@@ -1,0 +1,23 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "Local Coop Testing",
+	"Description": "Helps you test your mods in local co-op",
+	"Category": "Other",
+	"CreatedBy": "Buckminsterfullerene",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"CanContainContent": true,
+	"IsBetaVersion": false,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Plugins": [
+		{
+			"Name": "SN2ModLib",
+			"Enabled": true
+		}
+	]
+}
