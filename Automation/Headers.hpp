@@ -36161,8 +36161,8 @@ class UKismetMathLibrary : public UBlueprintFunctionLibrary {
     static float PerlinNoise1D(const float Value);
     static bool PointsAreCoplanar(const TArray<FVector>& Points, float Tolerance);
     static FVector ProjectPointOnToPlane(FVector Point, FVector PlaneBase, FVector PlaneNormal);
+    static FVector ProjectVectorOnToPlane(FVector V, FVector PlaneNormal);
     static FVector ProjectVectorOnToVector(FVector V, FVector Target);
-    static FVector ProjectVectorOntoPlane(FVector V, FVector PlaneNormal);
     static float Quat_AngularDistance(const FQuat& A, const FQuat& B);
     static void Quat_EnforceShortestArcWith(FQuat& A, const FQuat& B);
     static FVector Quat_Euler(const FQuat& Q);
@@ -119696,6 +119696,7 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void EditorCameraCoords(FString Coordinates);
     void EnableWeather(const bool bEnabled);
     void EnsureClient();
+    void Equip(FString TagName);
     void EquipAll();
     void EquipAll_EquipNext();
     void ExecuteCue(FString TagName);
@@ -119784,6 +119785,7 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void SaveGame(int32_t Index);
     void ScanAllForPSO();
     void ScanAll_ScanNext();
+    void SeaFrog();
     void Sensitivity(float Multiplier);
     void SentryEvent(FString Message);
     void ServerTraceSend(FString Channels);
@@ -119865,9 +119867,7 @@ class USN2CheatManager : public USN2BaseCheatManager {
     void Warp(float X, float Y, float Z);
     void WorldPopRemove(FString ResourceName);
     void WreckTrident();
-    void equip(FString TagName);
     void ffe(bool bAffectsLeftLarge, bool bAffectsLeftSmall, bool bAffectsRightLarge, bool bAffectsRightSmall, float Intensity);
-    void seafrog();
 };
 
 class ASN2CheatStation : public AActor {
@@ -121168,6 +121168,7 @@ class USN2InventoryItemViewModel : public UMVVMViewModelBase {
 
     bool CanItemGoInQuickSlot() const;
     void Drop();
+    void Equip();
     TArray<FText> GetActiveWarnings() const;
     TArray<FConsumableInfo> GetConsumableInfo() const;
     FUWEInventoryItem GetInventoryItem();
@@ -121195,7 +121196,6 @@ class USN2InventoryItemViewModel : public UMVVMViewModelBase {
     void SetTertiaryActionDescription(FText Desc);
     void SetTertiaryActionWithModifierDescription(FText Desc);
     void SetToolbarNumSlots(int32_t NewSize);
-    void equip();
 };
 
 class USN2InventoryScreenViewModel : public UMVVMViewModelBase {
@@ -137844,6 +137844,7 @@ class UUWEInventoryComponent : public UActorComponent {
     void OnItemAddedToInventory(const int32_t& InInventoryId, const FUWEInventoryItem& Item);
     void OnItemRemovedFromInventory(const int32_t& InInventoryId, const FUWEInventoryItem& Item);
     void OnRep_MaxItems();
+    bool Pickup(AActor* ActorToPickup, bool bNotify);
     bool PickupAndGetID(AActor* ActorToPickup, FUWEInventoryItemId& OutItemID, bool bNotify);
     bool PickupItem(AActor* ActorToPickup, bool bCanOverflow);
     bool PickupItemAndGetID(AActor* ActorToPickup, FUWEInventoryItemId& OutItemID, bool bCanOverflow);
@@ -137856,7 +137857,6 @@ class UUWEInventoryComponent : public UActorComponent {
     void SetMaxItems(int32_t NewMaxItems);
     bool TryGetItemAtIndex(int32_t Index, FUWEInventoryItem& Item);
     bool UsesAFilter() const;
-    bool pickup(AActor* ActorToPickup, bool bNotify);
 };
 
 struct FUWEInventoryContainer : public FFastArraySerializer {
