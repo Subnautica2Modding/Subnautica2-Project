@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "{4E01C282-4B2C-D6CD-D6FC-F8913E38A52B}",
+	"EngineAssociation": "",
 	"Category": "",
 	"Description": "",
 	"Modules": [
@@ -34,6 +34,10 @@
 		},
 		{
 			"Name": "Alpakit",
+			"Enabled": true
+		},
+		{
+			"Name": "Meatload",
 			"Enabled": true
 		},
 		{
@@ -689,10 +693,6 @@
 		},
 		{
 			"Name": "EnhancedInput",
-			"Enabled": true
-		},
-		{
-			"Name": "Meatload",
 			"Enabled": true
 		}
 	]

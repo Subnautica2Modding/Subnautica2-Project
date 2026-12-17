@@ -65,6 +65,7 @@ Plugins/**/Saved/*
 !Plugins/ExamplePluginMod/Content/*
 !Plugins/Prefabricator/Content/*
 !Plugins/SN2ModLib/Content/*
+!Plugins/LocalCoopTesting/Content/*
 
 # Native FMOD DLLs are Firelight copyright. Copy from the official FMOD download via setup-fmod.ps1.
 Plugins/FMODStudio/Binaries/Win64/fmod*.dll
