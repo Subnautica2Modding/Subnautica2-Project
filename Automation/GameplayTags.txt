@@ -235,6 +235,8 @@ AI.Archetype.CollectorLeviathan.OuterBounds
 AI.Archetype.CollectorLeviathan.SparsePlains
 AI.Archetype.CoralCrab
 AI.Archetype.Coward
+AI.Archetype.Custom
+AI.Archetype.Custom.Peeper
 AI.Archetype.DeepwingLeviathan
 AI.Archetype.DefenderVep
 AI.Archetype.Descender
@@ -283,6 +285,8 @@ AI.Archetype.OuterBoundsLeviathan.Child
 AI.Archetype.OuterBoundsLeviathan.Mother
 AI.Archetype.Pneumo
 AI.Archetype.Quadrate
+AI.Archetype.ReaperLeviathan
+AI.Archetype.Reefback
 AI.Archetype.Removeme
 AI.Archetype.Sandspear
 AI.Archetype.Sandspear.Juvenile
@@ -2501,6 +2505,12 @@ ItemType.Carryable.ScoutRay
 ItemType.Carryable.WorkLight
 ItemType.Custom
 ItemType.Custom.RGBSpotlight
+ItemType.Custom.GargantuanLeviathan
+ItemType.Custom.GhostLeviathan
+ItemType.Custom.ReaperLeviathanCreature
+ItemType.Custom.Reefback
+ItemType.Custom.SeaDragon
+ItemType.Custom.SeaEmperor
 ItemType.Equippable
 ItemType.Equippable.Back
 ItemType.Equippable.Back.OxygenTank
